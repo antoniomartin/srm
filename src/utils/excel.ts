@@ -170,89 +170,128 @@ export const formatPasosForExcel = (pasos?: PasoInteraccion[]): string => {
 };
 
 /**
- * Robustly parses interaction steps from Excel cells (supports multi-line, [HECHO], (Hecho), JSON, etc.)
+ * Robustly parses interaction steps from Excel cells (supports multi-line, [HECHO], (Hecho), semicolons, bullets, JSON, etc.)
  */
-export const parsePasosFromExcel = (raw: string): PasoInteraccion[] => {
-  if (!raw || typeof raw !== 'string' || raw.trim() === '') return [];
-
-  const trimmed = raw.trim();
+export const parsePasosFromExcel = (raw: string, defaultDate?: string): PasoInteraccion[] => {
+  if (!raw || typeof raw !== 'string') return [];
+  let text = raw.trim();
+  if (!text) return [];
 
   // 1. JSON Array format check
-  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+  if (text.startsWith('[') && text.endsWith(']')) {
     try {
-      const parsed = JSON.parse(trimmed);
+      const parsed = JSON.parse(text);
       if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'object') {
         return parsed.map((item: any) => ({
           texto: String(item.texto || item.text || item.title || '').trim(),
-          fecha: parseExcelDate(item.fecha || item.date || new Date().toISOString().slice(0, 10)),
+          fecha: parseExcelDate(item.fecha || item.date || defaultDate || new Date().toISOString().slice(0, 10)),
           completado: Boolean(item.completado || item.completed || item.done)
         })).filter(p => p.texto.length > 0);
       }
     } catch {
-      // not JSON, continue with line-by-line parsing
+      // not JSON, continue with intelligent parsing
     }
   }
 
-  // 2. Split lines by newline or semicolon or pipe
-  const lines = raw
-    .split(/\r?\n|;(?=\s*\[)|\|(?=\s*\[)/)
-    .map(l => l.trim())
-    .filter(Boolean);
+  // 2. Normalize Excel newlines
+  text = text.replace(/_x000D_\n?/g, '\n').replace(/\r\n?/g, '\n');
+
+  // 3. Multi-line, date brackets, semicolon or bullet decomposition
+  let rawItems: string[] = [];
+
+  if (text.includes('\n')) {
+    rawItems = text.split('\n');
+  } else if (/\[\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\]|\[\d{1,2}[-/.]\d{1,2}[-/.]\d{4}\]/.test(text)) {
+    // Contains dates in brackets: split before subsequent brackets or on '; ['
+    rawItems = text.split(/(?:;|\s*\|)?\s*(?=\[\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\]|\[\d{1,2}[-/.]\d{1,2}[-/.]\d{4}\])/);
+  } else if (text.includes(';')) {
+    rawItems = text.split(';');
+  } else if (text.includes('|')) {
+    rawItems = text.split('|');
+  } else if (/(?:^|\s+)(?:•|\-|\*|\d+[\.\)])\s+/.test(text)) {
+    rawItems = text.split(/(?:^|\s+)(?:•|\-|\*|\d+[\.\)])\s+/).filter(Boolean);
+  } else {
+    rawItems = [text];
+  }
+
+  // Flatten if any item still contains nested delimiters
+  const flattened: string[] = [];
+  for (const item of rawItems) {
+    const t = item.trim();
+    if (!t) continue;
+    if (t.includes(';') && (t.includes('[') || t.includes('('))) {
+      flattened.push(...t.split(';'));
+    } else if (t.includes('•')) {
+      flattened.push(...t.split('•'));
+    } else {
+      flattened.push(t);
+    }
+  }
 
   const steps: PasoInteraccion[] = [];
 
-  for (const line of lines) {
-    if (!line) continue;
+  for (const candidate of flattened) {
+    let piece = candidate.trim();
+    if (!piece) continue;
+
+    // Strip leading numbering or bullets: '1. ', '1) ', '• ', '- ', '* '
+    piece = piece.replace(/^(?:\d+[\.\)]|\u2022|\-|\*)\s*/, '').trim();
+    if (!piece) continue;
 
     let fecha = '';
     let completado = false;
-    let texto = line;
 
-    // Extract date in [YYYY-MM-DD] or [DD/MM/YYYY]
-    const dateMatch = texto.match(/^\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\]\s*/);
-    if (dateMatch) {
-      fecha = parseExcelDate(dateMatch[1]);
-      texto = texto.substring(dateMatch[0].length).trim();
+    // Extract date in [YYYY-MM-DD] or [DD/MM/YYYY] or [DD-MM-YYYY]
+    const datePrefix = piece.match(/^\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\]\s*/);
+    if (datePrefix) {
+      fecha = parseExcelDate(datePrefix[1]);
+      piece = piece.substring(datePrefix[0].length).trim();
     }
 
     // Extract [HECHO] / [PENDIENTE] / [COMPLETADO] bracket
-    const statusBracketMatch = texto.match(/^\[(HECHO|PENDIENTE|COMPLETAD[OA]|FINALIZAD[OA]|DONE|PENDING|SI|NO)\]\s*/i);
-    if (statusBracketMatch) {
-      const tag = statusBracketMatch[1].toUpperCase();
-      completado = tag === 'HECHO' || tag === 'COMPLETADO' || tag === 'COMPLETADA' || tag === 'FINALIZADO' || tag === 'FINALIZADA' || tag === 'DONE' || tag === 'SI';
-      texto = texto.substring(statusBracketMatch[0].length).trim();
+    const statusBracket = piece.match(/^\[(HECHO|PENDIENTE|COMPLETAD[OA]|FINALIZAD[OA]|DONE|PENDING|SI|NO)\]\s*/i);
+    if (statusBracket) {
+      const tag = statusBracket[1].toUpperCase();
+      completado = (tag === 'HECHO' || tag === 'COMPLETADO' || tag === 'COMPLETADA' || tag === 'FINALIZADO' || tag === 'FINALIZADA' || tag === 'DONE' || tag === 'SI');
+      piece = piece.substring(statusBracket[0].length).trim();
     }
 
-    // Check for trailing (Hecho) / (Completado)
-    const trailingMatch = texto.match(/\s*\((hecho|completad[oa]|finalizad[oa]|done)\)\s*$/i);
-    if (trailingMatch) {
-      completado = true;
-      texto = texto.substring(0, trailingMatch.index).trim();
+    // Check trailing (Hecho) / (Completado) / (Pendiente)
+    const trailingStatus = piece.match(/\s*\((hecho|completad[oa]|finalizad[oa]|done|pendiente|pending)\)\s*$/i);
+    if (trailingStatus) {
+      const s = trailingStatus[1].toLowerCase();
+      if (s !== 'pendiente' && s !== 'pending') {
+        completado = true;
+      }
+      piece = piece.substring(0, trailingStatus.index).trim();
     }
 
-    // Fallback date if not matched at beginning: search any date in brackets
+    // Extract date in brackets anywhere in the string if not at start
     if (!fecha) {
-      const anyDateMatch = line.match(/\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\]/);
+      const anyDateMatch = piece.match(/\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\]/);
       if (anyDateMatch) {
         fecha = parseExcelDate(anyDateMatch[1]);
-      } else {
-        fecha = new Date().toISOString().slice(0, 10);
+        piece = piece.replace(anyDateMatch[0], '').trim();
       }
     }
 
-    if (texto) {
+    if (!fecha) {
+      fecha = defaultDate ? parseExcelDate(defaultDate) : new Date().toISOString().slice(0, 10);
+    }
+
+    if (piece) {
       steps.push({
-        texto,
+        texto: piece,
         fecha,
         completado
       });
     }
   }
 
-  if (steps.length === 0 && trimmed.length > 0) {
+  if (steps.length === 0 && text.length > 0) {
     return [{
-      texto: trimmed,
-      fecha: new Date().toISOString().slice(0, 10),
+      texto: text,
+      fecha: defaultDate ? parseExcelDate(defaultDate) : new Date().toISOString().slice(0, 10),
       completado: false
     }];
   }
@@ -449,6 +488,15 @@ const getRowField = (normRow: Record<string, any>, possibleKeys: string[]): any 
   for (const k of possibleKeys) {
     if (normRow[k] !== undefined && normRow[k] !== null && String(normRow[k]).trim() !== '') {
       return normRow[k];
+    }
+  }
+  for (const [normKey, val] of Object.entries(normRow)) {
+    if (val !== undefined && val !== null && String(val).trim() !== '') {
+      for (const k of possibleKeys) {
+        if (normKey.includes(k)) {
+          return val;
+        }
+      }
     }
   }
   return undefined;
@@ -1310,9 +1358,9 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const lugar = safeString(getRowField(normRow, ['lugar', 'ubicacion', 'sitio', 'direccion', 'location']));
           const archivo = safeString(getRowField(normRow, ['archivo', 'adjunto', 'file', 'documento']));
 
-          // Parse Interaction Steps accurately
-          const pasosRaw = safeString(getRowField(normRow, ['pasos', 'acciones', 'tareas', 'siguientespasos']));
-          const pasos = parsePasosFromExcel(pasosRaw);
+          // Parse Interaction Steps accurately into individual steps
+          const pasosRaw = safeString(getRowField(normRow, ['pasos', 'pasosintermedios', 'plandepasos', 'compromisos', 'acciones', 'tareas', 'siguientespasos', 'checklist', 'subtareas']));
+          const pasos = parsePasosFromExcel(pasosRaw, fecha);
 
           const rawInterTags = getRowField(normRow, ['tags', 'etiquetas', 'categorias', 'tag']);
           const tags = rawInterTags ? String(rawInterTags).split(/[,;\n\r]/).map(s => s.trim()).filter(Boolean) : [];

@@ -22,7 +22,7 @@ import {
 } from 'firebase/firestore';
 
 // Types & Custom Components
-import { Empresa, Contacto, Interaccion, Documento, Relacion, GrupoRelacion, UNSPSC_OPTIONS, UnspscCode } from './types';
+import { Empresa, Contacto, Interaccion, Documento, Relacion, GrupoRelacion, UNSPSC_OPTIONS, UnspscCode, PasoInteraccion } from './types';
 import { CompanyCard } from './components/CompanyCard';
 import { ContactCard } from './components/ContactCard';
 import { InteractionCard } from './components/InteractionCard';
@@ -39,7 +39,7 @@ import { Logo } from './components/Logo';
 import { WipeDatabaseModal } from './components/modals/WipeDatabaseModal';
 
 // Utilities
-import { exportToExcel, parseExcelFile, downloadExcelTemplate } from './utils/excel';
+import { exportToExcel, parseExcelFile, downloadExcelTemplate, parsePasosFromExcel } from './utils/excel';
 import { generateCompanyReportPDF } from './utils/pdf';
 
 export default function App() {
@@ -1249,7 +1249,7 @@ export default function App() {
         // Resolve parsed individual steps
         const resolvedSteps = (interRow.pasos && interRow.pasos.length > 0)
           ? interRow.pasos
-          : (interRow.pasosRaw ? [{ texto: interRow.pasosRaw, fecha: interRow.fecha, completado: interRow.estado === 'completada' }] : []);
+          : (interRow.pasosRaw ? parsePasosFromExcel(interRow.pasosRaw, interRow.fecha) : []);
 
         // Try to match existing interaction by ID first, then fallback to heuristic matching
         let existingInter = cleanInterId ? localInteracciones.find(i => i.id === cleanInterId) : undefined;
@@ -1290,15 +1290,24 @@ export default function App() {
           const existingContIds = existingInter.contactoIds?.length ? existingInter.contactoIds : (existingInter.contactoId ? [existingInter.contactoId] : []);
           const mergedContactoIds = [...new Set([...existingContIds, ...matchedContactoIds])];
 
-          // Merge steps without duplicate text + date
-          const existingSteps = existingInter.pasos || [];
-          const mergedSteps = [...existingSteps];
-          resolvedSteps.forEach(newP => {
-            const isDup = mergedSteps.some(m => m.texto.trim().toLowerCase() === newP.texto.trim().toLowerCase() && m.fecha === newP.fecha);
-            if (!isDup) {
-              mergedSteps.push(newP);
+          // Determine accurate steps: if imported Excel has steps, adopt them cleanly
+          let finalPasos: PasoInteraccion[] = [];
+          if (resolvedSteps.length > 0) {
+            finalPasos = resolvedSteps;
+          } else {
+            // If Excel row had no steps column/value, check existing steps for any legacy un-split string
+            const rawExisting = existingInter.pasos || [];
+            if (rawExisting.length === 1 && rawExisting[0].texto && (
+              rawExisting[0].texto.includes(';') || 
+              rawExisting[0].texto.includes('\n') || 
+              rawExisting[0].texto.includes('•') ||
+              (rawExisting[0].texto.includes('[') && rawExisting[0].texto.includes(']'))
+            )) {
+              finalPasos = parsePasosFromExcel(rawExisting[0].texto, existingInter.fecha);
+            } else {
+              finalPasos = rawExisting;
             }
-          });
+          }
 
           const updatedInteraccion: Partial<Interaccion> = {
             tipo: interRow.tipo || existingInter.tipo,
@@ -1316,7 +1325,7 @@ export default function App() {
             resolucion: interRow.resolucion || existingInter.resolucion || '',
             archivo: interRow.archivo || existingInter.archivo || null,
             tags: [...new Set([...(existingInter.tags || []), ...(interRow.tags || [])])],
-            pasos: mergedSteps,
+            pasos: finalPasos,
           };
 
           await saveDocument('interacciones', updatedInteraccion, existingInter.id, true);

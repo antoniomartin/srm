@@ -6,6 +6,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Trash2, Pencil, Plus } from 'lucide-react';
 import { Interaccion, Contacto, Empresa, PasoInteraccion } from '../../types';
+import { parsePasosFromExcel } from '../../utils/excel';
 import { SearchSelect } from '../SearchSelect';
 import { TagInput } from '../TagInput';
 
@@ -435,6 +436,21 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
     );
   }
   // ── END CREATION MODE ──────────────────────────────────────────────────────
+
+  // Auto-decompose legacy joined single-line steps if present in existing interaction
+  useEffect(() => {
+    if (!selectedInteraccion || isCreating) return;
+    const rawPasos = selectedInteraccion.pasos || [];
+    if (rawPasos.length === 1 && rawPasos[0].texto) {
+      const txt = rawPasos[0].texto;
+      if (txt.includes(';') || txt.includes('\n') || (txt.includes('[') && txt.includes(']')) || txt.includes('•')) {
+        const decomposed = parsePasosFromExcel(txt, selectedInteraccion.fecha);
+        if (decomposed.length > 1) {
+          actualizarInteraccion({ pasos: decomposed });
+        }
+      }
+    }
+  }, [selectedInteraccion?.id]);
 
   const actualizarInteraccion = (campos: Partial<Interaccion>) => {
     onUpdateInteraccion({
