@@ -18,7 +18,7 @@ interface CompanyCardProps {
     label: string;
     dias: number | null;
   };
-  selectedTag: string | null;
+  selectedTags?: string[];
   onTagClick: (tag: string) => void;
   onClick: () => void;
 }
@@ -27,7 +27,7 @@ export const CompanyCard: React.FC<CompanyCardProps> = ({
   empresa,
   contactCount,
   score,
-  selectedTag,
+  selectedTags = [],
   onTagClick,
   onClick,
 }) => {
@@ -204,7 +204,7 @@ export const CompanyCard: React.FC<CompanyCardProps> = ({
                   onTagClick(tag);
                 }}
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors cursor-pointer border ${
-                  selectedTag === tag
+                  selectedTags.includes(tag)
                     ? 'bg-indigo-600 text-white border-indigo-700'
                     : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                 }`}

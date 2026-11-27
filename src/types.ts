@@ -147,6 +147,7 @@ export interface Contacto {
   intereses?: string[];
   notas: string;
   notasHistorial?: NotaItem[];
+  tags?: string[];
   fecha_creacion: string;
   estado: 'activo' | 'inactivo';
   motivoInactivo?: string;
@@ -176,6 +177,7 @@ export interface Interaccion {
   resolucion: string;
   archivo?: string | null;
   pasos?: PasoInteraccion[];
+  tags?: string[];
 }
 
 export interface Relacion {

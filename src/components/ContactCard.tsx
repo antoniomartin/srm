@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { User, Mail, Phone, ExternalLink, MessageCircle, ArrowDownRight, Linkedin } from 'lucide-react';
+import { User, Mail, Phone, ExternalLink, MessageCircle, ArrowDownRight, Linkedin, Tag } from 'lucide-react';
 import md5 from 'blueimp-md5';
 import { Contacto } from '../types';
 
@@ -13,6 +13,8 @@ interface ContactCardProps {
   empresaNombre: string;
   pendingCount: number;
   superiorNombre?: string | null;
+  selectedTags?: string[];
+  onTagClick?: (tag: string) => void;
   onClick: () => void;
 }
 
@@ -21,6 +23,8 @@ export const ContactCard: React.FC<ContactCardProps> = ({
   empresaNombre,
   pendingCount,
   superiorNombre,
+  selectedTags = [],
+  onTagClick,
   onClick,
 }) => {
   const isInactive = contacto.estado === 'inactivo';
@@ -149,6 +153,36 @@ export const ContactCard: React.FC<ContactCardProps> = ({
             </p>
           )}
         </div>
+        {contacto.tags && contacto.tags.length > 0 && (
+          <div className="flex flex-wrap gap-1 mb-2">
+            {contacto.tags.slice(0, 2).map((tag, idx) => (
+              <span
+                key={idx}
+                onClick={(e) => {
+                  if (onTagClick) {
+                    e.stopPropagation();
+                    onTagClick(tag);
+                  }
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors border ${
+                  onTagClick ? 'cursor-pointer' : ''
+                } ${
+                  selectedTags.includes(tag)
+                    ? 'bg-indigo-600 text-white border-indigo-700'
+                    : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                }`}
+              >
+                <Tag className="w-2.5 h-2.5" />
+                {tag}
+              </span>
+            ))}
+            {contacto.tags.length > 2 && (
+              <span className="text-[10px] text-slate-400 font-bold self-center">
+                +{contacto.tags.length - 2}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Action Footer: Phone, WhatsApp, Mail, LinkedIn */}

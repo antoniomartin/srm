@@ -7,12 +7,14 @@ import React, { useState, useEffect } from 'react';
 import { X, Trash2, Pencil, Plus } from 'lucide-react';
 import { Interaccion, Contacto, Empresa, PasoInteraccion } from '../../types';
 import { SearchSelect } from '../SearchSelect';
+import { TagInput } from '../TagInput';
 
 export interface InteraccionDetailModalProps {
   selectedInteraccion: Interaccion | null;
   onClose: () => void;
   empresas: Empresa[];
   contactos: Contacto[];
+  allInteractionTags?: string[];
   onUpdateInteraccion: (inter: Interaccion) => Promise<void>;
   onDeleteInteraccion: (id: string) => Promise<void>;
   onOpenContacto?: (id: string) => void;
@@ -44,6 +46,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
   onClose,
   empresas,
   contactos,
+  allInteractionTags = [],
   onUpdateInteraccion,
   onDeleteInteraccion,
   onOpenContacto,
@@ -74,6 +77,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
   const [draftLugar, setDraftLugar] = useState('');
   const [draftContactoIds, setDraftContactoIds] = useState<string[]>([]);
   const [draftPasos, setDraftPasos] = useState<PasoInteraccion[]>([]);
+  const [draftTags, setDraftTags] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -87,6 +91,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
       setDraftLugar('');
       setDraftContactoIds([]);
       setDraftPasos([]);
+      setDraftTags([]);
       setLocalDescripcion('');
       setLocalResolucion('');
     } else if (selectedInteraccion) {
@@ -132,6 +137,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
           contactoIds: draftContactoIds,
           empresaIds,
           pasos: draftPasos,
+          tags: draftTags,
           fecha_creacion: new Date().toISOString(),
         });
       } finally {
@@ -394,6 +400,18 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                     </button>
                   </div>
                 </div>
+              </div>
+
+              {/* Etiquetas en creación */}
+              <div className="pt-2 border-t border-slate-100">
+                <h4 className="font-bold text-slate-800 text-sm mb-2">🏷️ Etiquetas</h4>
+                <TagInput
+                  tags={draftTags}
+                  suggestions={allInteractionTags}
+                  onAddTag={(tag) => setDraftTags((prev) => [...prev, tag])}
+                  onRemoveTag={(tag) => setDraftTags((prev) => prev.filter((t) => t !== tag))}
+                  placeholder="Ej. Negociación, Incidencia, Auditoría, Urgente..."
+                />
               </div>
             </div>
           </div>
@@ -919,6 +937,26 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Etiquetas en edición */}
+            <div className="pt-2 border-t border-slate-100">
+              <h4 className="font-bold text-slate-800 text-sm mb-2">🏷️ Etiquetas</h4>
+              <TagInput
+                tags={selectedInteraccion.tags || []}
+                suggestions={allInteractionTags}
+                onAddTag={(tag) => {
+                  const current = selectedInteraccion.tags || [];
+                  if (!current.some((t) => t.toLowerCase() === tag.toLowerCase())) {
+                    actualizarInteraccion({ tags: [...current, tag] });
+                  }
+                }}
+                onRemoveTag={(tag) => {
+                  const current = selectedInteraccion.tags || [];
+                  actualizarInteraccion({ tags: current.filter((t) => t !== tag) });
+                }}
+                placeholder="Ej. Negociación, Incidencia, Auditoría, Urgente..."
+              />
             </div>
           </div>
         </div>

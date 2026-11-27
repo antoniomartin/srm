@@ -61,6 +61,7 @@ export interface ParsedContactoRow {
   intereses: string[];
   empresasAnteriores: string[];
   dondeSeConocio: string[];
+  tags?: string[];
   notas: string;
 }
 
@@ -79,6 +80,7 @@ export interface ParsedInteraccionRow {
   descripcion: string;
   resolucion: string;
   pasosRaw?: string;
+  tags?: string[];
 }
 
 export interface ParsedRelacionRow {
@@ -332,7 +334,7 @@ export const exportToExcel = (
     // 2. Contactos Sheet
     const contactosHeaders = [
       'ID', 'Nombre', 'EmpresaPrincipal', 'ID_Empresa', 'Cargo', 'ReportaA', 'ID_ReportaA', 'Telefono', 'Email',
-      'LinkedIn', 'Estado', 'MotivoInactivo', 'Intereses', 'EmpresasAnteriores', 'DondeSeConocio', 'Notas', 'FechaCreacion'
+      'LinkedIn', 'Estado', 'MotivoInactivo', 'Intereses', 'EmpresasAnteriores', 'DondeSeConocio', 'Tags', 'Notas', 'FechaCreacion'
     ];
 
     const contactosData = contactos.map(c => {
@@ -354,6 +356,7 @@ export const exportToExcel = (
         Intereses: safeArrayToString(c.intereses),
         EmpresasAnteriores: safeArrayToString(c.empresasAnteriores),
         DondeSeConocio: safeArrayToString(c.empresaConocido),
+        Tags: safeArrayToString(c.tags),
         Notas: safeString(c.notas),
         FechaCreacion: safeString(c.fecha_creacion, new Date().toISOString().slice(0, 10)),
       };
@@ -379,6 +382,7 @@ export const exportToExcel = (
       { wch: 22 }, // Intereses
       { wch: 25 }, // EmpresasAnteriores
       { wch: 22 }, // DondeSeConocio
+      { wch: 22 }, // Tags
       { wch: 28 }, // Notas
       { wch: 15 }, // FechaCreacion
     ];
@@ -386,7 +390,7 @@ export const exportToExcel = (
 
     // 3. Interacciones Sheet
     const interaccionesHeaders = [
-      'ID', 'Asunto', 'Tipo', 'Fecha', 'FechaLimite', 'Lugar', 'Estado', 'Contactos', 'ID_Contactos', 'Empresas', 'ID_Empresas', 'Descripcion', 'Resolucion', 'Pasos'
+      'ID', 'Asunto', 'Tipo', 'Fecha', 'FechaLimite', 'Lugar', 'Estado', 'Contactos', 'ID_Contactos', 'Empresas', 'ID_Empresas', 'Tags', 'Descripcion', 'Resolucion', 'Pasos'
     ];
 
     const interaccionesData = interacciones.map(i => {
@@ -414,6 +418,7 @@ export const exportToExcel = (
         ID_Contactos: allContIds.join(', '),
         Empresas: allEmpNames.join(', '),
         ID_Empresas: (i.empresaIds || []).join(', '),
+        Tags: safeArrayToString(i.tags),
         Descripcion: safeString(i.descripcion),
         Resolucion: safeString(i.resolucion),
         Pasos: pasosFormatted,
@@ -436,6 +441,7 @@ export const exportToExcel = (
       { wch: 24 }, // ID_Contactos
       { wch: 25 }, // Empresas
       { wch: 24 }, // ID_Empresas
+      { wch: 22 }, // Tags
       { wch: 35 }, // Descripcion
       { wch: 30 }, // Resolucion
       { wch: 35 }, // Pasos
@@ -850,6 +856,9 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const rawDondeSeConocio = getRowField(normRow, ['dondeseconocio', 'conocioen', 'origen', 'evento', 'feria']);
           const dondeSeConocio = rawDondeSeConocio ? String(rawDondeSeConocio).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
 
+          const rawContTags = getRowField(normRow, ['tags', 'etiquetas', 'categorias', 'tag']);
+          const tags = rawContTags ? String(rawContTags).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
+
           const notas = safeString(getRowField(normRow, ['notas', 'observaciones', 'comentarios', 'notes']));
 
           parsedContactos.push({
@@ -868,6 +877,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             intereses,
             empresasAnteriores,
             dondeSeConocio,
+            tags,
             notas,
           });
         }
@@ -921,6 +931,8 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const resolucion = safeString(getRowField(normRow, ['resolucion', 'resultado', 'conclusion', 'acuerdo']));
           const pasosRaw = safeString(getRowField(normRow, ['pasos', 'acciones', 'tareas', 'siguientespasos']));
           const lugar = safeString(getRowField(normRow, ['lugar', 'ubicacion', 'sitio', 'direccion', 'location']));
+          const rawInterTags = getRowField(normRow, ['tags', 'etiquetas', 'categorias', 'tag']);
+          const tags = rawInterTags ? String(rawInterTags).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
 
           parsedInteracciones.push({
             ...(id ? { id } : {}),
@@ -937,6 +949,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             descripcion,
             resolucion,
             pasosRaw,
+            tags,
           });
         }
 

@@ -34,6 +34,7 @@ import { FichasModales } from './components/FichasModales';
 import { SearchSelect } from './components/SearchSelect';
 import { PinLocationMapModal } from './components/PinLocationMapModal';
 import { TagManager } from './components/TagManager';
+import { TagFilterDropdown } from './components/TagFilterDropdown';
 import { Logo } from './components/Logo';
 import { WipeDatabaseModal } from './components/modals/WipeDatabaseModal';
 
@@ -64,7 +65,12 @@ export default function App() {
   const [globalSearch, setGlobalSearch] = useState('');
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [sortBy, setSortBy] = useState('nombre_asc');
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [selectedEmpresaTags, setSelectedEmpresaTags] = useState<string[]>([]);
+  const [empresaTagMatchMode, setEmpresaTagMatchMode] = useState<'AND' | 'OR'>('OR');
+  const [selectedContactoTags, setSelectedContactoTags] = useState<string[]>([]);
+  const [contactoTagMatchMode, setContactoTagMatchMode] = useState<'AND' | 'OR'>('OR');
+  const [selectedInteraccionTags, setSelectedInteraccionTags] = useState<string[]>([]);
+  const [interaccionTagMatchMode, setInteraccionTagMatchMode] = useState<'AND' | 'OR'>('OR');
   const [selectedUnspsc, setSelectedUnspsc] = useState<string | null>(null);
 
   // Global Keyboard Shortcut Ctrl+K / Cmd+K
@@ -551,6 +557,40 @@ export default function App() {
     }
   };
 
+  // Available tags per entity
+  const availableEmpresaTags = useMemo(() => {
+    const counts: Record<string, number> = {};
+    empresas.forEach(e => {
+      (e.tags || []).forEach(t => {
+        const tr = t.trim();
+        if (tr) counts[tr] = (counts[tr] || 0) + 1;
+      });
+    });
+    return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+  }, [empresas]);
+
+  const availableContactoTags = useMemo(() => {
+    const counts: Record<string, number> = {};
+    contactos.forEach(c => {
+      (c.tags || []).forEach(t => {
+        const tr = t.trim();
+        if (tr) counts[tr] = (counts[tr] || 0) + 1;
+      });
+    });
+    return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+  }, [contactos]);
+
+  const availableInteraccionTags = useMemo(() => {
+    const counts: Record<string, number> = {};
+    interacciones.forEach(i => {
+      (i.tags || []).forEach(t => {
+        const tr = t.trim();
+        if (tr) counts[tr] = (counts[tr] || 0) + 1;
+      });
+    });
+    return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
+  }, [interacciones]);
+
   // Main Lists Filter & Sort
   const filteredEmpresas = useMemo(() => {
     let list = [...empresas];
@@ -566,8 +606,15 @@ export default function App() {
         )
       );
     }
-    if (selectedTag) {
-      list = list.filter(e => e.tags?.includes(selectedTag));
+    if (selectedEmpresaTags.length > 0) {
+      list = list.filter(e => {
+        const itemTags = (e.tags || []).map(t => t.toLowerCase());
+        if (empresaTagMatchMode === 'AND') {
+          return selectedEmpresaTags.every(st => itemTags.includes(st.toLowerCase()));
+        } else {
+          return selectedEmpresaTags.some(st => itemTags.includes(st.toLowerCase()));
+        }
+      });
     }
     if (selectedUnspsc) {
       list = list.filter(e => e.unspscCodes?.some(u => u.code === selectedUnspsc));
@@ -580,7 +627,7 @@ export default function App() {
     if (sortBy === 'fecha_desc') list.sort((a, b) => b.fecha_creacion.localeCompare(a.fecha_creacion));
     
     return list;
-  }, [empresas, quickFilter, selectedTag, selectedUnspsc, sortBy]);
+  }, [empresas, quickFilter, selectedEmpresaTags, empresaTagMatchMode, selectedUnspsc, sortBy]);
 
   const filteredContactos = useMemo(() => {
     let list = [...contactos];
@@ -592,6 +639,16 @@ export default function App() {
         (c.motivoInactivo || '').toLowerCase().includes(queryStr)
       );
     }
+    if (selectedContactoTags.length > 0) {
+      list = list.filter(c => {
+        const itemTags = (c.tags || []).map(t => t.toLowerCase());
+        if (contactoTagMatchMode === 'AND') {
+          return selectedContactoTags.every(st => itemTags.includes(st.toLowerCase()));
+        } else {
+          return selectedContactoTags.some(st => itemTags.includes(st.toLowerCase()));
+        }
+      });
+    }
     
     if (sortBy === 'nombre_asc') list.sort((a, b) => a.nombre.localeCompare(b.nombre));
     if (sortBy === 'nombre_desc') list.sort((a, b) => b.nombre.localeCompare(a.nombre));
@@ -599,7 +656,7 @@ export default function App() {
     if (sortBy === 'fecha_desc') list.sort((a, b) => b.fecha_creacion.localeCompare(a.fecha_creacion));
     
     return list;
-  }, [contactos, quickFilter, sortBy]);
+  }, [contactos, quickFilter, selectedContactoTags, contactoTagMatchMode, sortBy]);
 
   const filteredInteracciones = useMemo(() => {
     let list = [...interacciones];
@@ -645,6 +702,17 @@ export default function App() {
         return false;
       });
     }
+
+    if (selectedInteraccionTags.length > 0) {
+      list = list.filter(i => {
+        const itemTags = (i.tags || []).map(t => t.toLowerCase());
+        if (interaccionTagMatchMode === 'AND') {
+          return selectedInteraccionTags.every(st => itemTags.includes(st.toLowerCase()));
+        } else {
+          return selectedInteraccionTags.some(st => itemTags.includes(st.toLowerCase()));
+        }
+      });
+    }
     
     if (filtroTipoInteraccion !== 'todos') {
       list = list.filter(i => i.tipo === filtroTipoInteraccion);
@@ -683,7 +751,7 @@ export default function App() {
     if (sortBy === 'fecha_desc') list.sort((a, b) => b.fecha.localeCompare(a.fecha));
     
     return list;
-  }, [interacciones, quickFilter, sortBy, filtroTipoInteraccion, filtroEstadoInteraccion, filtroEmpresaInteraccion, empresas, contactos]);
+  }, [interacciones, quickFilter, selectedInteraccionTags, interaccionTagMatchMode, sortBy, filtroTipoInteraccion, filtroEstadoInteraccion, filtroEmpresaInteraccion, empresas, contactos]);
 
   // Global search multi-faceted
   const searchResults = useMemo(() => {
@@ -1054,6 +1122,7 @@ export default function App() {
             intereses: [...new Set([...(existingContact.intereses || []), ...(contRow.intereses || [])])],
             empresasAnteriores: [...new Set([...(existingContact.empresasAnteriores || []), ...(contRow.empresasAnteriores || [])])],
             empresaConocido: [...new Set([...(existingContact.empresaConocido || []), ...(contRow.dondeSeConocio || [])])],
+            tags: [...new Set([...(existingContact.tags || []), ...(contRow.tags || [])])],
           };
           await saveDocument('contactos', updatedContact, existingContact.id);
           contactNameToIdMap.set(cleanContNombre.toLowerCase(), existingContact.id);
@@ -1077,6 +1146,7 @@ export default function App() {
             intereses: contRow.intereses || [],
             empresasAnteriores: contRow.empresasAnteriores || [],
             empresaConocido: contRow.dondeSeConocio || [],
+            tags: contRow.tags || [],
             notas: contRow.notas || '',
             fecha_creacion: new Date().toISOString(),
           };
@@ -1217,6 +1287,7 @@ export default function App() {
                   : (existingInter.descripcion || interRow.descripcion))
               : (existingInter.descripcion || ''),
             resolucion: interRow.resolucion || existingInter.resolucion || '',
+            tags: [...new Set([...(existingInter.tags || []), ...(interRow.tags || [])])],
             pasos: interRow.pasosRaw
               ? [
                   ...(existingInter.pasos || []),
@@ -1241,6 +1312,7 @@ export default function App() {
             empresaIds: matchedEmpresaIds,
             descripcion: interRow.descripcion,
             resolucion: interRow.resolucion,
+            tags: interRow.tags || [],
             pasos: interRow.pasosRaw ? [{ texto: interRow.pasosRaw, fecha: interRow.fecha, completado: interRow.estado === 'completada' }] : [],
           };
 
@@ -1778,6 +1850,33 @@ export default function App() {
                     </button>
                   </div>
                 )}
+                {currentTab === 'empresas' && (
+                  <TagFilterDropdown
+                    availableTags={availableEmpresaTags}
+                    selectedTags={selectedEmpresaTags}
+                    onChangeTags={setSelectedEmpresaTags}
+                    matchMode={empresaTagMatchMode}
+                    onChangeMatchMode={setEmpresaTagMatchMode}
+                  />
+                )}
+                {currentTab === 'contactos' && (
+                  <TagFilterDropdown
+                    availableTags={availableContactoTags}
+                    selectedTags={selectedContactoTags}
+                    onChangeTags={setSelectedContactoTags}
+                    matchMode={contactoTagMatchMode}
+                    onChangeMatchMode={setContactoTagMatchMode}
+                  />
+                )}
+                {currentTab === 'interacciones' && (
+                  <TagFilterDropdown
+                    availableTags={availableInteraccionTags}
+                    selectedTags={selectedInteraccionTags}
+                    onChangeTags={setSelectedInteraccionTags}
+                    matchMode={interaccionTagMatchMode}
+                    onChangeMatchMode={setInteraccionTagMatchMode}
+                  />
+                )}
                 <select 
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
@@ -1839,7 +1938,7 @@ export default function App() {
  
           {/* List/Grid Container */}
           <div className="p-3 sm:p-6">
-            {currentTab === 'empresas' && (selectedTag || selectedUnspsc) && (
+            {currentTab === 'empresas' && (selectedEmpresaTags.length > 0 || selectedUnspsc) && (
               <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
                 <span>Filtros Activos:</span>
                 {selectedUnspsc && (
@@ -1848,17 +1947,53 @@ export default function App() {
                     <button onClick={() => setSelectedUnspsc(null)} className="hover:text-rose-600 font-bold ml-1">✕</button>
                   </span>
                 )}
-                {selectedTag && (
-                  <span className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
-                    🏷️ Tag: {selectedTag}
-                    <button onClick={() => setSelectedTag(null)} className="hover:text-rose-600 font-bold ml-1">✕</button>
+                {selectedEmpresaTags.map(tag => (
+                  <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
+                    🏷️ {tag}
+                    <button onClick={() => setSelectedEmpresaTags(prev => prev.filter(t => t !== tag))} className="hover:text-rose-600 font-bold ml-1">✕</button>
                   </span>
-                )}
+                ))}
                 <button
                   onClick={() => {
-                    setSelectedTag(null);
+                    setSelectedEmpresaTags([]);
                     setSelectedUnspsc(null);
                   }}
+                  className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
+                >
+                  Limpiar filtros
+                </button>
+              </div>
+            )}
+
+            {currentTab === 'contactos' && selectedContactoTags.length > 0 && (
+              <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
+                <span>Filtros Activos:</span>
+                {selectedContactoTags.map(tag => (
+                  <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
+                    🏷️ {tag}
+                    <button onClick={() => setSelectedContactoTags(prev => prev.filter(t => t !== tag))} className="hover:text-rose-600 font-bold ml-1">✕</button>
+                  </span>
+                ))}
+                <button
+                  onClick={() => setSelectedContactoTags([])}
+                  className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
+                >
+                  Limpiar filtros
+                </button>
+              </div>
+            )}
+
+            {currentTab === 'interacciones' && selectedInteraccionTags.length > 0 && (
+              <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
+                <span>Filtros Activos:</span>
+                {selectedInteraccionTags.map(tag => (
+                  <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
+                    🏷️ {tag}
+                    <button onClick={() => setSelectedInteraccionTags(prev => prev.filter(t => t !== tag))} className="hover:text-rose-600 font-bold ml-1">✕</button>
+                  </span>
+                ))}
+                <button
+                  onClick={() => setSelectedInteraccionTags([])}
                   className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
                 >
                   Limpiar filtros
@@ -1874,8 +2009,8 @@ export default function App() {
                     empresa={emp}
                     contactCount={contactos.filter(c => c.empresaId === emp.id || c.empresaIds?.includes(emp.id!)).length}
                     score={scores[emp.id!] || { nivel: 'gris', label: 'Sin datos', dias: null }}
-                    selectedTag={selectedTag}
-                    onTagClick={setSelectedTag}
+                    selectedTags={selectedEmpresaTags}
+                    onTagClick={(tag) => setSelectedEmpresaTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
                     onClick={() => handleOpenEmpresa(emp.id!)}
                   />
                 ))}
@@ -1900,6 +2035,8 @@ export default function App() {
                       empresaNombre={empName}
                       pendingCount={pend}
                       superiorNombre={superiorName}
+                      selectedTags={selectedContactoTags}
+                      onTagClick={(tag) => setSelectedContactoTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
                       onClick={() => handleOpenContacto(cont.id!)}
                     />
                   );
@@ -2036,6 +2173,8 @@ export default function App() {
                             empresaNombre={empName}
                             fechaRelativaHtml={relativeHtml}
                             isOverdue={isOverdue}
+                            selectedTags={selectedInteraccionTags}
+                            onTagClick={(tag) => setSelectedInteraccionTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
                             onClick={() => handleOpenInteraccion(inter.id!)}
                           />
                         );
@@ -2166,6 +2305,27 @@ export default function App() {
                                 </p>
                               )}
 
+                              {/* Tags on timeline item */}
+                              {inter.tags && inter.tags.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 mb-4">
+                                  {inter.tags.map((tag, tIdx) => (
+                                    <button
+                                      key={tIdx}
+                                      type="button"
+                                      onClick={() => setSelectedInteraccionTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
+                                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                                        selectedInteraccionTags.includes(tag)
+                                          ? 'bg-indigo-600 text-white border-indigo-700'
+                                          : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                                      }`}
+                                    >
+                                      <Tag className="w-3 h-3" />
+                                      {tag}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
                               {/* Resolucion (if completed) */}
                               {inter.estado === 'completada' && inter.resolucion && (
                                 <div className="bg-emerald-50/40 border border-emerald-100 rounded-xl p-3.5 text-xs mb-4">
@@ -2263,8 +2423,26 @@ export default function App() {
               <div className="space-y-6">
                 <TagManager 
                   empresas={empresas}
+                  contactos={contactos}
+                  interacciones={interacciones}
                   onUpdateEmpresa={async (emp) => { await saveDocument('empresas', emp, emp.id); }}
+                  onUpdateContacto={async (cont) => { await saveDocument('contactos', cont, cont.id); }}
+                  onUpdateInteraccion={async (inter) => { await saveDocument('interacciones', inter, inter.id); }}
                   onOpenEmpresa={(id) => handleOpenEmpresa(id)}
+                  onOpenContacto={(id) => handleOpenContacto(id)}
+                  onOpenInteraccion={(id) => handleOpenInteraccion(id)}
+                  onFilterByTag={(scope, tag) => {
+                    if (scope === 'empresas') {
+                      setSelectedEmpresaTags([tag]);
+                      setCurrentTab('empresas');
+                    } else if (scope === 'contactos') {
+                      setSelectedContactoTags([tag]);
+                      setCurrentTab('contactos');
+                    } else if (scope === 'interacciones') {
+                      setSelectedInteraccionTags([tag]);
+                      setCurrentTab('interacciones');
+                    }
+                  }}
                 />
               </div>
             )}
@@ -2410,6 +2588,7 @@ export default function App() {
         onOpenCreateContacto={handleOpenCreateContacto}
         isCreatingInteraccion={isCreatingInteraccion}
         onCreateInteraccion={handleCreateInteraccion}
+        allInteractionTags={availableInteraccionTags.map(t => t.name)}
         empresas={empresas}
         contactos={contactos}
         interacciones={interacciones}

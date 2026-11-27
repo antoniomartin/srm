@@ -12,6 +12,7 @@ import md5 from 'blueimp-md5';
 import { Contacto, Empresa, Interaccion, NotaItem } from '../../types';
 import { SearchSelect } from '../SearchSelect';
 import { NotasManager } from '../NotasManager';
+import { TagInput } from '../TagInput';
 
 export interface ContactoDetailModalProps {
   selectedContacto: Contacto | null;
@@ -84,6 +85,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     selectedContacto?.empresasAnteriores || []
   );
   const [localIntereses, setLocalIntereses] = useState<string[]>(selectedContacto?.intereses || []);
+  const [localTags, setLocalTags] = useState<string[]>(selectedContacto?.tags || []);
   const [localEmpresaIds, setLocalEmpresaIds] = useState<string[]>(selectedContacto?.empresaIds || []);
 
   const [createError, setCreateError] = useState<string | null>(null);
@@ -137,6 +139,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     );
     setLocalEmpresasAnteriores(selectedContacto?.empresasAnteriores || []);
     setLocalIntereses(selectedContacto?.intereses || []);
+    setLocalTags(selectedContacto?.tags || []);
     setLocalEmpresaIds(selectedContacto?.empresaIds || []);
   }, [selectedContacto, isCreating]);
 
@@ -204,6 +207,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     if (field === 'empresaConocido') setLocalEmpresaConocido(value);
     if (field === 'empresasAnteriores') setLocalEmpresasAnteriores(value);
     if (field === 'intereses') setLocalIntereses(value);
+    if (field === 'tags') setLocalTags(value);
     if (field === 'empresaIds') setLocalEmpresaIds(value);
 
     // If creating a new contact, we only update local state until Save button is clicked
@@ -276,7 +280,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   }, [contactos]);
 
   const handleAddTag = async (
-    field: 'empresaConocido' | 'empresasAnteriores' | 'intereses',
+    field: 'empresaConocido' | 'empresasAnteriores' | 'intereses' | 'tags',
     tag: string
   ) => {
     const trimmed = tag.trim();
@@ -286,6 +290,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     if (field === 'empresaConocido') currentTags = [...localEmpresaConocido];
     else if (field === 'empresasAnteriores') currentTags = [...localEmpresasAnteriores];
     else if (field === 'intereses') currentTags = [...localIntereses];
+    else if (field === 'tags') currentTags = [...localTags];
 
     if (currentTags.map((t) => t.toLowerCase()).includes(trimmed.toLowerCase())) return;
 
@@ -294,13 +299,14 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   };
 
   const handleRemoveTag = async (
-    field: 'empresaConocido' | 'empresasAnteriores' | 'intereses',
+    field: 'empresaConocido' | 'empresasAnteriores' | 'intereses' | 'tags',
     tag: string
   ) => {
     let currentTags: string[] = [];
     if (field === 'empresaConocido') currentTags = [...localEmpresaConocido];
     else if (field === 'empresasAnteriores') currentTags = [...localEmpresasAnteriores];
     else if (field === 'intereses') currentTags = [...localIntereses];
+    else if (field === 'tags') currentTags = [...localTags];
 
     const updatedTags = currentTags.filter((t) => t !== tag);
     await handleInlineSave(field, updatedTags);
@@ -339,6 +345,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         empresaConocido: localEmpresaConocido,
         empresasAnteriores: localEmpresasAnteriores,
         intereses: localIntereses,
+        tags: localTags,
         empresaIds: localEmpresaIds,
         fecha_creacion: new Date().toISOString(),
       };
@@ -1226,6 +1233,29 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                     </div>
                   )}
               </div>
+            </div>
+
+            {/* Etiquetas (Tags) del contacto */}
+            <div className="md:col-span-2 border-t border-slate-100 pt-4 mt-2">
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-1 flex items-center gap-1.5">
+                <Tag className="w-3.5 h-3.5 text-indigo-500" />
+                Etiquetas del Contacto{' '}
+                <span className="text-[10px] text-slate-400 font-normal lowercase">(opcional)</span>
+              </label>
+              <p className="text-[11px] text-slate-500 mb-2">
+                Clasifica este contacto para filtrarlo rápidamente (ej. Decisor, Técnico, Calidad, VIP...).
+              </p>
+              <TagInput
+                tags={localTags}
+                suggestions={Array.from(
+                  new Set(
+                    contactos.flatMap((c) => c.tags || []).map((t) => t.trim()).filter(Boolean)
+                  )
+                )}
+                onAddTag={(tag) => handleAddTag('tags', tag)}
+                onRemoveTag={(tag) => handleRemoveTag('tags', tag)}
+                placeholder="Ej. Decisor, Compras, Calidad, VIP..."
+              />
             </div>
 
             {/* Empresa(s) para las que trabaja */}
