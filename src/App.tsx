@@ -281,8 +281,8 @@ export default function App() {
   };
 
   // CRUD Operations Helpers (wrapped to adhere to standard error handlers)
-  const saveDocument = async (col: string, data: any, id?: string): Promise<string | undefined> => {
-    setSyncing(true);
+  const saveDocument = async (col: string, data: any, id?: string, skipSyncState = false): Promise<string | undefined> => {
+    if (!skipSyncState) setSyncing(true);
     const path = getUserCollectionPath(col);
     try {
       const sanitizedData = sanitizeForFirestore(data);
@@ -301,7 +301,7 @@ export default function App() {
       handleFirestoreError(err, OperationType.WRITE, path);
       return undefined;
     } finally {
-      setSyncing(false);
+      if (!skipSyncState) setSyncing(false);
     }
   };
 
@@ -895,9 +895,9 @@ export default function App() {
   // Export & Import Helpers
   const handleExportExcel = () => {
     try {
-      const res = exportToExcel(empresas, contactos, interacciones, relaciones);
+      const res = exportToExcel(empresas, contactos, interacciones, relaciones, documentos);
       setExportNotice({
-        message: `✅ Archivo descargado: ${res.counts.empresas} proveedores, ${res.counts.contactos} contactos, ${res.counts.interacciones} interacciones y ${res.counts.relaciones} relaciones.`
+        message: `✅ Archivo descargado: ${res.counts.empresas} proveedores, ${res.counts.contactos} contactos, ${res.counts.interacciones} interacciones${res.counts.documentos ? `, ${res.counts.documentos} documentos` : ''} y ${res.counts.relaciones} relaciones.`
       });
       setTimeout(() => setExportNotice(null), 5000);
     } catch (err: any) {
@@ -920,7 +920,8 @@ export default function App() {
 
     try {
       const parsed = await parseExcelFile(file);
-      const totalToProcess = parsed.empresas.length + parsed.contactos.length + parsed.interacciones.length + parsed.relaciones.length;
+      const docsCount = parsed.documentos?.length || 0;
+      const totalToProcess = parsed.empresas.length + parsed.contactos.length + parsed.interacciones.length + parsed.relaciones.length + docsCount;
 
       if (totalToProcess === 0) {
         setImportResultModal({
@@ -946,6 +947,7 @@ export default function App() {
       let interaccionesCreadas = 0;
       let interaccionesActualizadas = 0;
       let relacionesCreadas = 0;
+      let documentosCreados = 0;
       let dependenciasVinculadas = 0;
 
       // Fast lookup map for matching companies to IDs
@@ -1006,18 +1008,21 @@ export default function App() {
             ...(empRow.metodoPago || existing.metodoPago ? { metodoPago: empRow.metodoPago || existing.metodoPago } : {}),
             ...(empRow.iban || existing.iban ? { iban: empRow.iban || existing.iban } : {}),
             notas: empRow.notas ? (existing.notas ? `${existing.notas}\n${empRow.notas}` : empRow.notas) : (existing.notas || ''),
+            ...(empRow.notasHistorial?.length ? { notasHistorial: [...(existing.notasHistorial || []), ...empRow.notasHistorial] } : {}),
             tags: [...new Set([...(existing.tags || []), ...(empRow.tags || [])])],
             esTambien: [...new Set([...(existing.esTambien || []), ...(empRow.esTambien || [])])],
             unspscCodes: empRow.unspscCodes?.length ? empRow.unspscCodes : existing.unspscCodes,
             ...(empRow.evaluacion || existing.evaluacion ? { evaluacion: empRow.evaluacion || existing.evaluacion } : {}),
+            ...(empRow.otrasDirecciones?.length ? { otrasDirecciones: empRow.otrasDirecciones } : {}),
+            ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial } : {}),
             ...(empRow._lat !== undefined && empRow._lon !== undefined
-              ? { _lat: empRow._lat, _lon: empRow._lon }
+              ? { _lat: empRow._lat, _lon: empRow._lon, _manual: true, _geoAddr: empRow.direccion || empRow.ciudad || existing._geoAddr }
               : existing._lat !== undefined && existing._lon !== undefined
               ? { _lat: existing._lat, _lon: existing._lon, _geoAddr: existing._geoAddr }
               : {}),
           };
 
-          await saveDocument('empresas', updatedData, existing.id);
+          await saveDocument('empresas', updatedData, existing.id, true);
           nameToIdMap.set(cleanNombre.toLowerCase(), existing.id);
           if (cleanId) nameToIdMap.set(cleanId.toLowerCase(), existing.id);
           empresasActualizadas++;
@@ -1033,7 +1038,9 @@ export default function App() {
             ciudad: empRow.ciudad || '',
             provincia: empRow.provincia || '',
             pais: empRow.pais || 'España',
-            ...(empRow._lat !== undefined && empRow._lon !== undefined ? { _lat: empRow._lat, _lon: empRow._lon } : {}),
+            ...(empRow._lat !== undefined && empRow._lon !== undefined 
+              ? { _lat: empRow._lat, _lon: empRow._lon, _manual: true, _geoAddr: empRow.direccion || empRow.ciudad } 
+              : {}),
             telefono: empRow.telefono || '',
             email: empRow.email || '',
             web: empRow.web || '',
@@ -1048,14 +1055,17 @@ export default function App() {
             ...(empRow.metodoPago ? { metodoPago: empRow.metodoPago } : {}),
             ...(empRow.iban ? { iban: empRow.iban } : {}),
             notas: empRow.notas || '',
+            ...(empRow.notasHistorial?.length ? { notasHistorial: empRow.notasHistorial } : {}),
             tags: empRow.tags || [],
             esTambien: empRow.esTambien || [],
             unspscCodes: empRow.unspscCodes || [],
             ...(empRow.evaluacion ? { evaluacion: empRow.evaluacion } : {}),
+            ...(empRow.otrasDirecciones?.length ? { otrasDirecciones: empRow.otrasDirecciones } : {}),
+            ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial } : {}),
             fecha_creacion: empRow.fecha_creacion || new Date().toISOString(),
           };
 
-          const newId = await saveDocument('empresas', newEmpresaData);
+          const newId = await saveDocument('empresas', newEmpresaData, undefined, true);
           if (newId) {
             nameToIdMap.set(cleanNombre.toLowerCase(), newId);
             if (cleanId) nameToIdMap.set(cleanId.toLowerCase(), newId);
@@ -1100,6 +1110,11 @@ export default function App() {
           }
         }
 
+        // Additional companies linked
+        const extraEmpIds = (contRow.empresaIds || [])
+          .map(id => nameToIdMap.get(id.toLowerCase()) || id)
+          .filter(Boolean);
+
         // Check for duplicate: prioritize matching by ID first, then fallback to Email or Name+Empresa
         let existingContact = cleanContId ? contactos.find(c => c.id === cleanContId) : undefined;
         if (!existingContact) {
@@ -1118,13 +1133,15 @@ export default function App() {
             email: contRow.email || existingContact.email || '',
             linkedin: contRow.linkedin || existingContact.linkedin || '',
             notas: contRow.notas ? (existingContact.notas ? `${existingContact.notas}\n${contRow.notas}` : contRow.notas) : (existingContact.notas || ''),
+            ...(contRow.notasHistorial?.length ? { notasHistorial: [...(existingContact.notasHistorial || []), ...contRow.notasHistorial] } : {}),
             empresaId: targetEmpresaId || existingContact.empresaId,
+            ...(extraEmpIds.length > 0 ? { empresaIds: [...new Set([...(existingContact.empresaIds || []), ...extraEmpIds])] } : {}),
             intereses: [...new Set([...(existingContact.intereses || []), ...(contRow.intereses || [])])],
             empresasAnteriores: [...new Set([...(existingContact.empresasAnteriores || []), ...(contRow.empresasAnteriores || [])])],
             empresaConocido: [...new Set([...(existingContact.empresaConocido || []), ...(contRow.dondeSeConocio || [])])],
             tags: [...new Set([...(existingContact.tags || []), ...(contRow.tags || [])])],
           };
-          await saveDocument('contactos', updatedContact, existingContact.id);
+          await saveDocument('contactos', updatedContact, existingContact.id, true);
           contactNameToIdMap.set(cleanContNombre.toLowerCase(), existingContact.id);
           if (cleanContId) contactNameToIdMap.set(cleanContId.toLowerCase(), existingContact.id);
           const empIdToUse = targetEmpresaId || existingContact.empresaId;
@@ -1136,6 +1153,7 @@ export default function App() {
           const newContact: Omit<Contacto, 'id'> = {
             nombre: cleanContNombre,
             empresaId: targetEmpresaId,
+            ...(extraEmpIds.length > 0 ? { empresaIds: extraEmpIds } : {}),
             cargo: contRow.cargo || '',
             reportaA: null, // Se vincula en la pasada 2.1 cuando todos los contactos ya tienen ID
             telefono: contRow.telefono || '',
@@ -1148,9 +1166,10 @@ export default function App() {
             empresaConocido: contRow.dondeSeConocio || [],
             tags: contRow.tags || [],
             notas: contRow.notas || '',
+            ...(contRow.notasHistorial?.length ? { notasHistorial: contRow.notasHistorial } : {}),
             fecha_creacion: new Date().toISOString(),
           };
-          const newContId = await saveDocument('contactos', newContact);
+          const newContId = await saveDocument('contactos', newContact, undefined, true);
           if (newContId) {
             contactNameToIdMap.set(cleanContNombre.toLowerCase(), newContId);
             if (cleanContId) contactNameToIdMap.set(cleanContId.toLowerCase(), newContId);
@@ -1194,7 +1213,7 @@ export default function App() {
         }
 
         if (supervisorId && supervisorId !== contactId) {
-          await saveDocument('contactos', { reportaA: supervisorId }, contactId);
+          await saveDocument('contactos', { reportaA: supervisorId }, contactId, true);
           dependenciasVinculadas++;
         }
       }
@@ -1227,6 +1246,11 @@ export default function App() {
         const cleanAsunto = interRow.asunto.trim().toLowerCase();
         const cleanFecha = (interRow.fecha || '').trim();
 
+        // Resolve parsed individual steps
+        const resolvedSteps = (interRow.pasos && interRow.pasos.length > 0)
+          ? interRow.pasos
+          : (interRow.pasosRaw ? [{ texto: interRow.pasosRaw, fecha: interRow.fecha, completado: interRow.estado === 'completada' }] : []);
+
         // Try to match existing interaction by ID first, then fallback to heuristic matching
         let existingInter = cleanInterId ? localInteracciones.find(i => i.id === cleanInterId) : undefined;
 
@@ -1235,32 +1259,25 @@ export default function App() {
             const existingAsunto = (existing.asunto || '').trim().toLowerCase();
             const existingFecha = (existing.fecha || '').trim();
 
-            // Must have matching asunto and fecha
             if (existingAsunto !== cleanAsunto || existingFecha !== cleanFecha) {
               return false;
             }
 
-            // Check company overlap
             const existingEmpIds = existing.empresaIds || [];
             const hasEmpFilter = matchedEmpresaIds.length > 0 && existingEmpIds.length > 0;
             const empOverlap = hasEmpFilter && existingEmpIds.some(id => matchedEmpresaIds.includes(id));
 
-            // Check contact overlap
             const existingContIds = existing.contactoIds?.length 
               ? existing.contactoIds 
               : (existing.contactoId ? [existing.contactoId] : []);
             const hasContFilter = matchedContactoIds.length > 0 && existingContIds.length > 0;
             const contOverlap = hasContFilter && existingContIds.some(id => matchedContactoIds.includes(id));
 
-            // If both have company filters and don't overlap, and both have contact filters and don't overlap:
             if (hasEmpFilter && !empOverlap && !hasContFilter) return false;
             if (hasContFilter && !contOverlap && !hasEmpFilter) return false;
             if (hasEmpFilter && hasContFilter && !empOverlap && !contOverlap) return false;
 
-            // If there is an overlap in either company or contact, it's a match!
             if (empOverlap || contOverlap) return true;
-
-            // If neither has company/contact specified or only one side does:
             if (existing.tipo === interRow.tipo) return true;
             if ((existing.descripcion || '').trim().toLowerCase() === (interRow.descripcion || '').trim().toLowerCase()) return true;
 
@@ -1272,6 +1289,16 @@ export default function App() {
           const mergedEmpresaIds = [...new Set([...(existingInter.empresaIds || []), ...matchedEmpresaIds])];
           const existingContIds = existingInter.contactoIds?.length ? existingInter.contactoIds : (existingInter.contactoId ? [existingInter.contactoId] : []);
           const mergedContactoIds = [...new Set([...existingContIds, ...matchedContactoIds])];
+
+          // Merge steps without duplicate text + date
+          const existingSteps = existingInter.pasos || [];
+          const mergedSteps = [...existingSteps];
+          resolvedSteps.forEach(newP => {
+            const isDup = mergedSteps.some(m => m.texto.trim().toLowerCase() === newP.texto.trim().toLowerCase() && m.fecha === newP.fecha);
+            if (!isDup) {
+              mergedSteps.push(newP);
+            }
+          });
 
           const updatedInteraccion: Partial<Interaccion> = {
             tipo: interRow.tipo || existingInter.tipo,
@@ -1287,16 +1314,12 @@ export default function App() {
                   : (existingInter.descripcion || interRow.descripcion))
               : (existingInter.descripcion || ''),
             resolucion: interRow.resolucion || existingInter.resolucion || '',
+            archivo: interRow.archivo || existingInter.archivo || null,
             tags: [...new Set([...(existingInter.tags || []), ...(interRow.tags || [])])],
-            pasos: interRow.pasosRaw
-              ? [
-                  ...(existingInter.pasos || []),
-                  { texto: interRow.pasosRaw, fecha: interRow.fecha, completado: interRow.estado === 'completada' }
-                ]
-              : (existingInter.pasos || [])
+            pasos: mergedSteps,
           };
 
-          await saveDocument('interacciones', updatedInteraccion, existingInter.id);
+          await saveDocument('interacciones', updatedInteraccion, existingInter.id, true);
           Object.assign(existingInter, updatedInteraccion);
           interaccionesActualizadas++;
         } else {
@@ -1312,11 +1335,12 @@ export default function App() {
             empresaIds: matchedEmpresaIds,
             descripcion: interRow.descripcion,
             resolucion: interRow.resolucion,
+            archivo: interRow.archivo || null,
             tags: interRow.tags || [],
-            pasos: interRow.pasosRaw ? [{ texto: interRow.pasosRaw, fecha: interRow.fecha, completado: interRow.estado === 'completada' }] : [],
+            pasos: resolvedSteps,
           };
 
-          const newId = await saveDocument('interacciones', newInteraccion);
+          const newId = await saveDocument('interacciones', newInteraccion, undefined, true);
           if (newId) {
             localInteracciones.push({ ...newInteraccion, id: newId });
           }
@@ -1360,15 +1384,43 @@ export default function App() {
             await saveDocument('relaciones', {
               preferente: relRow.preferente,
               notas: relRow.notas || existingRel.notas
-            }, existingRel.id);
+            }, existingRel.id, true);
           } else {
             await saveDocument('relaciones', {
               fabricanteId: fId,
               distribuidorId: dId,
               preferente: relRow.preferente,
               notas: relRow.notas
-            });
+            }, undefined, true);
             relacionesCreadas++;
+          }
+        }
+      }
+
+      // 5. Process Documentos (si existen en el archivo Excel)
+      if (parsed.documentos && parsed.documentos.length > 0) {
+        for (const docRow of parsed.documentos) {
+          step++;
+          setImportProgress({
+            current: step,
+            total: totalToProcess,
+            message: `Importando documento: ${docRow.nombre}`
+          });
+
+          let targetEmpId = (docRow.empresaId || '').trim();
+          if (!targetEmpId && docRow.empresaNombre) {
+            targetEmpId = nameToIdMap.get(docRow.empresaNombre.trim().toLowerCase()) || '';
+          }
+
+          if (targetEmpId && docRow.nombre) {
+            await saveDocument('documentos', {
+              empresaId: targetEmpId,
+              nombre: docRow.nombre,
+              fecha: docRow.fecha || new Date().toISOString().slice(0, 10),
+              fechaCaducidad: docRow.fechaCaducidad || null,
+              url: docRow.url || '',
+            }, docRow.id || undefined, true);
+            documentosCreados++;
           }
         }
       }
@@ -1376,16 +1428,17 @@ export default function App() {
       setImportResultModal({
         isOpen: true,
         title: '¡Importación completada con éxito!',
-        message: `El archivo Excel fue procesado correctamente.`,
+        message: `El archivo Excel fue procesado con exactitud y máxima fidelidad.`,
         details: [
           `• ${empresasCreadas} nuevos proveedores dados de alta`,
           ...(empresasActualizadas > 0 ? [`• ${empresasActualizadas} proveedores existentes actualizados`] : []),
           ...(contactosCreados > 0 ? [`• ${contactosCreados} contactos añadidos`] : []),
           ...(contactosActualizados > 0 ? [`• ${contactosActualizados} contactos actualizados`] : []),
-          ...(dependenciasVinculadas > 0 ? [`• ${dependenciasVinculadas} dependencias jerárquicas (reporta a) vinculadas en el organigrama`] : []),
+          ...(dependenciasVinculadas > 0 ? [`• ${dependenciasVinculadas} dependencias jerárquicas vinculadas en el organigrama`] : []),
           ...(interaccionesCreadas > 0 ? [`• ${interaccionesCreadas} nuevas interacciones registradas`] : []),
-          ...(interaccionesActualizadas > 0 ? [`• ${interaccionesActualizadas} interacciones existentes actualizadas (duplicados evitados)`] : []),
+          ...(interaccionesActualizadas > 0 ? [`• ${interaccionesActualizadas} interacciones existentes actualizadas con sus pasos y tags`] : []),
           ...(relacionesCreadas > 0 ? [`• ${relacionesCreadas} relaciones fabricante-distribuidor registradas`] : []),
+          ...(documentosCreados > 0 ? [`• ${documentosCreados} documentos vinculados a proveedores`] : []),
         ],
         isSuccess: true,
       });

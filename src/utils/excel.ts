@@ -4,7 +4,24 @@
  */
 
 import * as XLSX from 'xlsx';
-import { Empresa, Contacto, Interaccion, Relacion, EmpresaTipo, EmpresaEstado, UNSPSC_OPTIONS, findUnspscCode } from '../types';
+import { 
+  Empresa, 
+  Contacto, 
+  Interaccion, 
+  Relacion, 
+  Documento,
+  EmpresaTipo, 
+  EmpresaEstado, 
+  InteraccionTipo,
+  InteraccionEstado,
+  PasoInteraccion, 
+  EvaluacionDesempeno, 
+  NotaItem, 
+  DireccionSecundaria, 
+  UnspscCode, 
+  UNSPSC_OPTIONS, 
+  findUnspscCode 
+} from '../types';
 
 export interface ParsedEmpresaRow {
   id?: string;
@@ -19,6 +36,8 @@ export interface ParsedEmpresaRow {
   pais: string;
   _lat?: number;
   _lon?: number;
+  _geoAddr?: string;
+  _manual?: boolean;
   telefono: string;
   email: string;
   web: string;
@@ -35,19 +54,20 @@ export interface ParsedEmpresaRow {
   tags: string[];
   esTambien: EmpresaTipo[];
   notas: string;
-  unspscCodes?: { code: string; name: string; segment?: string }[];
-  evaluacion?: {
-    plazos: number;
-    calidad: number;
-    flexibilidad: number;
-    comentarios?: string;
-  };
+  notasHistorial?: NotaItem[];
+  unspscCodes?: UnspscCode[];
+  evaluacion?: EvaluacionDesempeno;
+  otrasDirecciones?: DireccionSecundaria[];
+  viesValido?: boolean;
+  viesFechaConsulta?: string;
+  viesNombreOficial?: string;
   fecha_creacion?: string;
 }
 
 export interface ParsedContactoRow {
   id?: string;
   empresaId?: string;
+  empresaIds?: string[];
   reportaAId?: string;
   nombre: string;
   empresaNombre?: string;
@@ -56,6 +76,7 @@ export interface ParsedContactoRow {
   telefono: string;
   email: string;
   linkedin: string;
+  foto?: string;
   estado: 'activo' | 'inactivo';
   motivoInactivo?: string;
   intereses: string[];
@@ -63,23 +84,27 @@ export interface ParsedContactoRow {
   dondeSeConocio: string[];
   tags?: string[];
   notas: string;
+  notasHistorial?: NotaItem[];
+  fecha_creacion?: string;
 }
 
 export interface ParsedInteraccionRow {
   id?: string;
   asunto: string;
-  tipo: 'reunion' | 'llamada' | 'email' | 'videollamada' | 'feria' | 'visita' | 'otro';
+  tipo: InteraccionTipo;
   fecha: string;
   fechaLimite?: string;
   lugar?: string;
-  estado: 'pendiente' | 'completada';
+  estado: InteraccionEstado;
   contactosNombres: string[];
   contactoIds?: string[];
   empresasNombres: string[];
   empresaIds?: string[];
   descripcion: string;
   resolucion: string;
+  archivo?: string;
   pasosRaw?: string;
+  pasos?: PasoInteraccion[];
   tags?: string[];
 }
 
@@ -93,13 +118,277 @@ export interface ParsedRelacionRow {
   notas: string;
 }
 
+export interface ParsedDocumentoRow {
+  id?: string;
+  empresaId?: string;
+  empresaNombre?: string;
+  nombre: string;
+  fecha: string;
+  fechaCaducidad?: string;
+  url: string;
+}
+
 export interface ParsedExcelData {
   empresas: ParsedEmpresaRow[];
   contactos: ParsedContactoRow[];
   interacciones: ParsedInteraccionRow[];
   relaciones: ParsedRelacionRow[];
+  documentos?: ParsedDocumentoRow[];
   sheetNamesFound: string[];
 }
+
+/**
+ * Safely parses coordinate float from string, number, handling Spanish commas (40,4167)
+ */
+export const parseCoordinate = (val: any): number | undefined => {
+  if (val === null || val === undefined || val === '') return undefined;
+  if (typeof val === 'number') {
+    return isFinite(val) && !isNaN(val) ? val : undefined;
+  }
+  const clean = String(val).trim().replace(',', '.');
+  const num = parseFloat(clean);
+  if (!isNaN(num) && isFinite(num)) {
+    return num;
+  }
+  return undefined;
+};
+
+/**
+ * Formats interaction steps into an elegant multi-line Excel string
+ * format: [YYYY-MM-DD] [HECHO] Texto
+ */
+export const formatPasosForExcel = (pasos?: PasoInteraccion[]): string => {
+  if (!Array.isArray(pasos) || pasos.length === 0) return '';
+  return pasos
+    .map(p => {
+      const fecha = (p.fecha || '').trim();
+      const status = p.completado ? '[HECHO]' : '[PENDIENTE]';
+      const texto = (p.texto || '').trim();
+      return fecha ? `[${fecha}] ${status} ${texto}` : `${status} ${texto}`;
+    })
+    .join('\n');
+};
+
+/**
+ * Robustly parses interaction steps from Excel cells (supports multi-line, [HECHO], (Hecho), JSON, etc.)
+ */
+export const parsePasosFromExcel = (raw: string): PasoInteraccion[] => {
+  if (!raw || typeof raw !== 'string' || raw.trim() === '') return [];
+
+  const trimmed = raw.trim();
+
+  // 1. JSON Array format check
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'object') {
+        return parsed.map((item: any) => ({
+          texto: String(item.texto || item.text || item.title || '').trim(),
+          fecha: parseExcelDate(item.fecha || item.date || new Date().toISOString().slice(0, 10)),
+          completado: Boolean(item.completado || item.completed || item.done)
+        })).filter(p => p.texto.length > 0);
+      }
+    } catch {
+      // not JSON, continue with line-by-line parsing
+    }
+  }
+
+  // 2. Split lines by newline or semicolon or pipe
+  const lines = raw
+    .split(/\r?\n|;(?=\s*\[)|\|(?=\s*\[)/)
+    .map(l => l.trim())
+    .filter(Boolean);
+
+  const steps: PasoInteraccion[] = [];
+
+  for (const line of lines) {
+    if (!line) continue;
+
+    let fecha = '';
+    let completado = false;
+    let texto = line;
+
+    // Extract date in [YYYY-MM-DD] or [DD/MM/YYYY]
+    const dateMatch = texto.match(/^\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\]\s*/);
+    if (dateMatch) {
+      fecha = parseExcelDate(dateMatch[1]);
+      texto = texto.substring(dateMatch[0].length).trim();
+    }
+
+    // Extract [HECHO] / [PENDIENTE] / [COMPLETADO] bracket
+    const statusBracketMatch = texto.match(/^\[(HECHO|PENDIENTE|COMPLETAD[OA]|FINALIZAD[OA]|DONE|PENDING|SI|NO)\]\s*/i);
+    if (statusBracketMatch) {
+      const tag = statusBracketMatch[1].toUpperCase();
+      completado = tag === 'HECHO' || tag === 'COMPLETADO' || tag === 'COMPLETADA' || tag === 'FINALIZADO' || tag === 'FINALIZADA' || tag === 'DONE' || tag === 'SI';
+      texto = texto.substring(statusBracketMatch[0].length).trim();
+    }
+
+    // Check for trailing (Hecho) / (Completado)
+    const trailingMatch = texto.match(/\s*\((hecho|completad[oa]|finalizad[oa]|done)\)\s*$/i);
+    if (trailingMatch) {
+      completado = true;
+      texto = texto.substring(0, trailingMatch.index).trim();
+    }
+
+    // Fallback date if not matched at beginning: search any date in brackets
+    if (!fecha) {
+      const anyDateMatch = line.match(/\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\]/);
+      if (anyDateMatch) {
+        fecha = parseExcelDate(anyDateMatch[1]);
+      } else {
+        fecha = new Date().toISOString().slice(0, 10);
+      }
+    }
+
+    if (texto) {
+      steps.push({
+        texto,
+        fecha,
+        completado
+      });
+    }
+  }
+
+  if (steps.length === 0 && trimmed.length > 0) {
+    return [{
+      texto: trimmed,
+      fecha: new Date().toISOString().slice(0, 10),
+      completado: false
+    }];
+  }
+
+  return steps;
+};
+
+/**
+ * Formats secondary addresses into a serialized Excel string
+ */
+export const formatOtrasDirecciones = (dirs?: DireccionSecundaria[]): string => {
+  if (!Array.isArray(dirs) || dirs.length === 0) return '';
+  return dirs.map(d => {
+    return [
+      d.nombre || 'Sede',
+      d.direccion,
+      d.cp || '',
+      d.ciudad || '',
+      d.provincia || '',
+      d.pais || '',
+      d.telefono ? `Tel: ${d.telefono}` : '',
+      d.notas ? `Notas: ${d.notas}` : ''
+    ].filter(Boolean).join(' | ');
+  }).join('\n');
+};
+
+/**
+ * Parses secondary addresses from Excel cell
+ */
+export const parseOtrasDirecciones = (raw: string): DireccionSecundaria[] => {
+  if (!raw || typeof raw !== 'string' || raw.trim() === '') return [];
+  const trimmed = raw.trim();
+
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item: any) => ({
+          id: item.id || `dir_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          nombre: item.nombre || 'Sede',
+          direccion: item.direccion || '',
+          cp: item.cp || '',
+          ciudad: item.ciudad || '',
+          provincia: item.provincia || '',
+          pais: item.pais || '',
+          telefono: item.telefono || '',
+          notas: item.notas || ''
+        }));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const lines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const dirs: DireccionSecundaria[] = [];
+
+  for (const line of lines) {
+    const parts = line.split('|').map(p => p.trim());
+    if (parts.length >= 2) {
+      dirs.push({
+        id: `dir_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        nombre: parts[0] || 'Sede',
+        direccion: parts[1] || '',
+        cp: parts[2] || '',
+        ciudad: parts[3] || '',
+        provincia: parts[4] || '',
+        pais: parts[5] || 'España',
+      });
+    } else if (parts[0]) {
+      dirs.push({
+        id: `dir_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        nombre: 'Sede Secundaria',
+        direccion: parts[0],
+        ciudad: '',
+      });
+    }
+  }
+
+  return dirs;
+};
+
+/**
+ * Formats notes history into an Excel string
+ */
+export const formatNotasHistorial = (notas?: NotaItem[]): string => {
+  if (!Array.isArray(notas) || notas.length === 0) return '';
+  return notas.map(n => `[${n.fecha}] ${n.texto}`).join('\n');
+};
+
+/**
+ * Parses notes history from Excel cell
+ */
+export const parseNotasHistorial = (raw: string): NotaItem[] => {
+  if (!raw || typeof raw !== 'string' || raw.trim() === '') return [];
+  const trimmed = raw.trim();
+
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item: any) => ({
+          id: item.id || `nota_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          texto: item.texto || item.text || '',
+          fecha: item.fecha || item.date || new Date().toISOString(),
+          anulada: Boolean(item.anulada),
+          fechaAnulacion: item.fechaAnulacion || undefined
+        })).filter(n => n.texto.length > 0);
+      }
+    } catch {
+      // continue
+    }
+  }
+
+  const lines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const items: NotaItem[] = [];
+
+  for (const line of lines) {
+    const match = line.match(/^\[([^\]]+)\]\s*(.*)$/);
+    if (match) {
+      items.push({
+        id: `nota_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        fecha: match[1].trim(),
+        texto: match[2].trim()
+      });
+    } else {
+      items.push({
+        id: `nota_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        fecha: new Date().toISOString(),
+        texto: line
+      });
+    }
+  }
+
+  return items;
+};
 
 /**
  * Safely converts string, array, or object to a comma-separated string
@@ -174,13 +463,11 @@ const parseExcelDate = (val: any): string => {
     return !isNaN(val.getTime()) ? val.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
   }
   if (typeof val === 'number') {
-    // Excel serial date to JS Date
     const date = new Date(Math.round((val - 25569) * 86400 * 1000));
     return !isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
   }
   const str = String(val).trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
-  // DD/MM/YYYY or DD-MM-YYYY
   const dmy = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})/);
   if (dmy) {
     const day = dmy[1].padStart(2, '0');
@@ -192,16 +479,18 @@ const parseExcelDate = (val: any): string => {
 };
 
 /**
- * Extract 8-digit UNSPSC codes from string
+ * Extract 8-digit UNSPSC codes from string and resolve official names and segments
  */
-const extractUnspscCodes = (raw: string): { code: string; name: string; segment?: string }[] => {
+const extractUnspscCodes = (raw: string): UnspscCode[] => {
   if (!raw) return [];
   const codeMatches = raw.match(/\b\d{8}\b/g);
   if (codeMatches) {
     const unique = [...new Set(codeMatches)];
     return unique.map(code => {
       const found = findUnspscCode(code);
-      return found ? { code: found.code, name: found.name, segment: found.segment } : { code, name: `Código UNSPSC ${code}` };
+      return found 
+        ? { code: found.code, name: found.name, segment: found.segment } 
+        : { code, name: `Código UNSPSC ${code}` };
     });
   }
   return [];
@@ -233,23 +522,25 @@ const normalizeEstado = (raw: any): EmpresaEstado => {
 };
 
 /**
- * Exports all SRM data (Empresas, Contactos, Interacciones, Relaciones) into a formatted Excel file
+ * Exports all SRM data (Empresas, Contactos, Interacciones, Relaciones, Documentos) into an exact, formatted Excel backup
  */
 export const exportToExcel = (
   empresas: Empresa[],
   contactos: Contacto[],
   interacciones: Interaccion[],
-  relaciones: Relacion[]
-): { success: boolean; filename: string; counts: { empresas: number; contactos: number; interacciones: number; relaciones: number } } => {
+  relaciones: Relacion[],
+  documentos: Documento[] = []
+): { success: boolean; filename: string; counts: { empresas: number; contactos: number; interacciones: number; relaciones: number; documentos: number } } => {
   try {
     const wb = XLSX.utils.book_new();
 
     // 1. Empresas Sheet
     const empresasHeaders = [
-      'ID', 'Nombre', 'Tipo', 'Estado', 'NIT_CIF', 'Direccion', 'CP', 'Ciudad', 'Provincia', 'Pais', 'Latitud', 'Longitud',
-      'Telefono', 'Email', 'Web', 'Grupo', 'Facturacion', 'Empleados', 'AnoFundacion', 'FormaJuridica', 'CNAE', 'CapitalSocial',
-      'PlazoPago', 'MetodoPago', 'IBAN', 'Tags', 'RolesAdicionales', 'Notas', 'UNSPSC',
-      'Evaluacion_Plazos', 'Evaluacion_Calidad', 'Evaluacion_Flexibilidad', 'Evaluacion_Comentarios', 'FechaCreacion'
+      'ID', 'Nombre', 'Tipo', 'Estado', 'NIT_CIF', 'Direccion', 'CP', 'Ciudad', 'Provincia', 'Pais', 
+      'Latitud', 'Longitud', 'Telefono', 'Email', 'Web', 'Grupo', 'Facturacion', 'Empleados', 'AnoFundacion', 
+      'FormaJuridica', 'CNAE', 'CapitalSocial', 'PlazoPago', 'MetodoPago', 'IBAN', 'Tags', 'RolesAdicionales', 
+      'Notas', 'NotasHistorial', 'UNSPSC', 'Evaluacion_Plazos', 'Evaluacion_Calidad', 'Evaluacion_Flexibilidad', 
+      'Evaluacion_Comentarios', 'SedesAdicionales', 'VIES_Valido', 'VIES_FechaConsulta', 'VIES_NombreOficial', 'FechaCreacion'
     ];
 
     const empresasData = empresas.map(e => ({
@@ -263,8 +554,8 @@ export const exportToExcel = (
       Ciudad: safeString(e.ciudad),
       Provincia: safeString(e.provincia),
       Pais: safeString(e.pais, 'España'),
-      Latitud: e._lat ?? '',
-      Longitud: e._lon ?? '',
+      Latitud: e._lat !== undefined && !isNaN(e._lat) ? e._lat : '',
+      Longitud: e._lon !== undefined && !isNaN(e._lon) ? e._lon : '',
       Telefono: safeString(e.telefono),
       Email: safeString(e.email),
       Web: safeString(e.web),
@@ -281,11 +572,16 @@ export const exportToExcel = (
       Tags: safeArrayToString(e.tags),
       RolesAdicionales: safeArrayToString(e.esTambien),
       Notas: safeString(e.notas),
+      NotasHistorial: formatNotasHistorial(e.notasHistorial),
       UNSPSC: (e.unspscCodes || []).map(u => `${u.code} - ${u.name}`).join('; '),
       Evaluacion_Plazos: e.evaluacion?.plazos ?? '',
       Evaluacion_Calidad: e.evaluacion?.calidad ?? '',
       Evaluacion_Flexibilidad: e.evaluacion?.flexibilidad ?? '',
       Evaluacion_Comentarios: safeString(e.evaluacion?.comentarios),
+      SedesAdicionales: formatOtrasDirecciones(e.otrasDirecciones),
+      VIES_Valido: e.viesValido === true ? 'si' : (e.viesValido === false ? 'no' : ''),
+      VIES_FechaConsulta: safeString(e.viesFechaConsulta),
+      VIES_NombreOficial: safeString(e.viesNombreOficial),
       FechaCreacion: safeString(e.fecha_creacion, new Date().toISOString().slice(0, 10)),
     }));
 
@@ -294,57 +590,37 @@ export const exportToExcel = (
       : XLSX.utils.aoa_to_sheet([empresasHeaders]);
     
     wsEmpresas['!cols'] = [
-      { wch: 24 }, // ID
-      { wch: 28 }, // Nombre
-      { wch: 15 }, // Tipo
-      { wch: 15 }, // Estado
-      { wch: 15 }, // NIT_CIF
-      { wch: 30 }, // Direccion
-      { wch: 10 }, // CP
-      { wch: 18 }, // Ciudad
-      { wch: 18 }, // Provincia
-      { wch: 15 }, // Pais
-      { wch: 14 }, // Latitud
-      { wch: 14 }, // Longitud
-      { wch: 16 }, // Telefono
-      { wch: 25 }, // Email
-      { wch: 22 }, // Web
-      { wch: 18 }, // Grupo
-      { wch: 16 }, // Facturacion
-      { wch: 14 }, // Empleados
-      { wch: 14 }, // AnoFundacion
-      { wch: 16 }, // FormaJuridica
-      { wch: 24 }, // CNAE
-      { wch: 16 }, // CapitalSocial
-      { wch: 20 }, // PlazoPago
-      { wch: 20 }, // MetodoPago
-      { wch: 26 }, // IBAN
-      { wch: 20 }, // Tags
-      { wch: 20 }, // RolesAdicionales
-      { wch: 30 }, // Notas
-      { wch: 35 }, // UNSPSC
-      { wch: 12 }, // Plazos
-      { wch: 12 }, // Calidad
-      { wch: 12 }, // Flexibilidad
-      { wch: 25 }, // Comentarios
-      { wch: 16 }, // FechaCreacion
+      { wch: 24 }, { wch: 28 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 30 },
+      { wch: 10 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 14 }, { wch: 14 },
+      { wch: 16 }, { wch: 25 }, { wch: 22 }, { wch: 18 }, { wch: 16 }, { wch: 14 },
+      { wch: 14 }, { wch: 16 }, { wch: 24 }, { wch: 16 }, { wch: 20 }, { wch: 20 },
+      { wch: 26 }, { wch: 22 }, { wch: 20 }, { wch: 30 }, { wch: 30 }, { wch: 35 },
+      { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 25 }, { wch: 35 }, { wch: 12 },
+      { wch: 16 }, { wch: 25 }, { wch: 16 }
     ];
     XLSX.utils.book_append_sheet(wb, wsEmpresas, 'Empresas');
 
     // 2. Contactos Sheet
     const contactosHeaders = [
-      'ID', 'Nombre', 'EmpresaPrincipal', 'ID_Empresa', 'Cargo', 'ReportaA', 'ID_ReportaA', 'Telefono', 'Email',
-      'LinkedIn', 'Estado', 'MotivoInactivo', 'Intereses', 'EmpresasAnteriores', 'DondeSeConocio', 'Tags', 'Notas', 'FechaCreacion'
+      'ID', 'Nombre', 'EmpresaPrincipal', 'ID_Empresa', 'EmpresasAsociadas', 'ID_EmpresasAsociadas',
+      'Cargo', 'ReportaA', 'ID_ReportaA', 'Telefono', 'Email', 'LinkedIn', 'Estado', 'MotivoInactivo', 
+      'Intereses', 'EmpresasAnteriores', 'DondeSeConocio', 'Tags', 'Notas', 'NotasHistorial', 'FechaCreacion'
     ];
 
     const contactosData = contactos.map(c => {
       const emp = empresas.find(e => e.id === c.empresaId);
       const sup = contactos.find(s => s.id === c.reportaA);
+      const extraEmps = (c.empresaIds || [])
+        .map(id => empresas.find(e => e.id === id)?.nombre || id)
+        .filter(Boolean);
+
       return {
         ID: c.id || '',
         Nombre: safeString(c.nombre),
         EmpresaPrincipal: emp?.nombre || '',
         ID_Empresa: c.empresaId || '',
+        EmpresasAsociadas: extraEmps.join(', '),
+        ID_EmpresasAsociadas: (c.empresaIds || []).join(', '),
         Cargo: safeString(c.cargo),
         ReportaA: sup?.nombre || '',
         ID_ReportaA: c.reportaA || '',
@@ -358,6 +634,7 @@ export const exportToExcel = (
         DondeSeConocio: safeArrayToString(c.empresaConocido),
         Tags: safeArrayToString(c.tags),
         Notas: safeString(c.notas),
+        NotasHistorial: formatNotasHistorial(c.notasHistorial),
         FechaCreacion: safeString(c.fecha_creacion, new Date().toISOString().slice(0, 10)),
       };
     });
@@ -367,30 +644,17 @@ export const exportToExcel = (
       : XLSX.utils.aoa_to_sheet([contactosHeaders]);
 
     wsContactos['!cols'] = [
-      { wch: 24 }, // ID
-      { wch: 24 }, // Nombre
-      { wch: 25 }, // EmpresaPrincipal
-      { wch: 24 }, // ID_Empresa
-      { wch: 22 }, // Cargo
-      { wch: 20 }, // ReportaA
-      { wch: 24 }, // ID_ReportaA
-      { wch: 16 }, // Telefono
-      { wch: 25 }, // Email
-      { wch: 25 }, // LinkedIn
-      { wch: 12 }, // Estado
-      { wch: 20 }, // MotivoInactivo
-      { wch: 22 }, // Intereses
-      { wch: 25 }, // EmpresasAnteriores
-      { wch: 22 }, // DondeSeConocio
-      { wch: 22 }, // Tags
-      { wch: 28 }, // Notas
-      { wch: 15 }, // FechaCreacion
+      { wch: 24 }, { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 25 }, { wch: 24 },
+      { wch: 22 }, { wch: 20 }, { wch: 24 }, { wch: 16 }, { wch: 25 }, { wch: 25 },
+      { wch: 12 }, { wch: 20 }, { wch: 22 }, { wch: 25 }, { wch: 22 }, { wch: 22 },
+      { wch: 28 }, { wch: 28 }, { wch: 15 }
     ];
     XLSX.utils.book_append_sheet(wb, wsContactos, 'Contactos');
 
     // 3. Interacciones Sheet
     const interaccionesHeaders = [
-      'ID', 'Asunto', 'Tipo', 'Fecha', 'FechaLimite', 'Lugar', 'Estado', 'Contactos', 'ID_Contactos', 'Empresas', 'ID_Empresas', 'Tags', 'Descripcion', 'Resolucion', 'Pasos'
+      'ID', 'Asunto', 'Tipo', 'Fecha', 'FechaLimite', 'Lugar', 'Estado', 'Contactos', 
+      'ID_Contactos', 'Empresas', 'ID_Empresas', 'Tags', 'Descripcion', 'Resolucion', 'Pasos', 'Archivo'
     ];
 
     const interaccionesData = interacciones.map(i => {
@@ -401,10 +665,7 @@ export const exportToExcel = (
       const empNamesFromInters = (i.empresaIds || []).map(eid => empresas.find(e => e.id === eid)?.nombre).filter(Boolean) as string[];
       const allEmpNames = [...new Set([...empNamesFromConts, ...empNamesFromInters])];
 
-      const pasosFormatted = (Array.isArray(i.pasos) ? i.pasos : [])
-        .map(p => `[${p.fecha || ''}] ${p.texto || ''}${p.completado ? ' (Hecho)' : ''}`)
-        .filter(Boolean)
-        .join('; ');
+      const pasosFormatted = formatPasosForExcel(i.pasos);
 
       return {
         ID: i.id || '',
@@ -422,6 +683,7 @@ export const exportToExcel = (
         Descripcion: safeString(i.descripcion),
         Resolucion: safeString(i.resolucion),
         Pasos: pasosFormatted,
+        Archivo: safeString(i.archivo),
       };
     });
 
@@ -430,21 +692,9 @@ export const exportToExcel = (
       : XLSX.utils.aoa_to_sheet([interaccionesHeaders]);
 
     wsInteracciones['!cols'] = [
-      { wch: 24 }, // ID
-      { wch: 30 }, // Asunto
-      { wch: 12 }, // Tipo
-      { wch: 12 }, // Fecha
-      { wch: 12 }, // FechaLimite
-      { wch: 25 }, // Lugar
-      { wch: 14 }, // Estado
-      { wch: 25 }, // Contactos
-      { wch: 24 }, // ID_Contactos
-      { wch: 25 }, // Empresas
-      { wch: 24 }, // ID_Empresas
-      { wch: 22 }, // Tags
-      { wch: 35 }, // Descripcion
-      { wch: 30 }, // Resolucion
-      { wch: 35 }, // Pasos
+      { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 25 },
+      { wch: 14 }, { wch: 25 }, { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 22 },
+      { wch: 35 }, { wch: 30 }, { wch: 45 }, { wch: 25 }
     ];
     XLSX.utils.book_append_sheet(wb, wsInteracciones, 'Interacciones');
 
@@ -469,15 +719,67 @@ export const exportToExcel = (
       : XLSX.utils.aoa_to_sheet([relacionesHeaders]);
 
     wsRelaciones['!cols'] = [
-      { wch: 24 }, // ID
-      { wch: 25 }, // Fabricante
-      { wch: 24 }, // ID_Fabricante
-      { wch: 25 }, // Distribuidor
-      { wch: 24 }, // ID_Distribuidor
-      { wch: 12 }, // Preferente
-      { wch: 30 }, // Notas
+      { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 12 }, { wch: 30 }
     ];
     XLSX.utils.book_append_sheet(wb, wsRelaciones, 'Relaciones');
+
+    // 5. Documentos Sheet (si existen)
+    if (documentos && documentos.length > 0) {
+      const docsHeaders = ['ID', 'Empresa', 'ID_Empresa', 'Nombre', 'Fecha', 'FechaCaducidad', 'URL'];
+      const docsData = documentos.map(d => {
+        const emp = empresas.find(e => e.id === d.empresaId);
+        return {
+          ID: d.id || '',
+          Empresa: emp?.nombre || '',
+          ID_Empresa: d.empresaId || '',
+          Nombre: safeString(d.nombre),
+          Fecha: safeString(d.fecha),
+          FechaCaducidad: safeString(d.fechaCaducidad),
+          URL: safeString(d.url),
+        };
+      });
+
+      const wsDocs = XLSX.utils.json_to_sheet(docsData);
+      wsDocs['!cols'] = [
+        { wch: 24 }, { wch: 28 }, { wch: 24 }, { wch: 28 }, { wch: 14 }, { wch: 14 }, { wch: 35 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsDocs, 'Documentos');
+    }
+
+    // 6. Resumen de Tags (para auditoría y gestión rápida de etiquetas)
+    const tagCountMap: Record<string, { empresas: number; contactos: number; interacciones: number }> = {};
+    empresas.forEach(e => (e.tags || []).forEach(t => {
+      const tag = t.trim();
+      if (!tag) return;
+      if (!tagCountMap[tag]) tagCountMap[tag] = { empresas: 0, contactos: 0, interacciones: 0 };
+      tagCountMap[tag].empresas++;
+    }));
+    contactos.forEach(c => (c.tags || []).forEach(t => {
+      const tag = t.trim();
+      if (!tag) return;
+      if (!tagCountMap[tag]) tagCountMap[tag] = { empresas: 0, contactos: 0, interacciones: 0 };
+      tagCountMap[tag].contactos++;
+    }));
+    interacciones.forEach(i => (i.tags || []).forEach(t => {
+      const tag = t.trim();
+      if (!tag) return;
+      if (!tagCountMap[tag]) tagCountMap[tag] = { empresas: 0, contactos: 0, interacciones: 0 };
+      tagCountMap[tag].interacciones++;
+    }));
+
+    const tagsSummaryData = Object.entries(tagCountMap).map(([tag, counts]) => ({
+      Etiqueta: tag,
+      EnEmpresas: counts.empresas,
+      EnContactos: counts.contactos,
+      EnInteracciones: counts.interacciones,
+      TotalUso: counts.empresas + counts.contactos + counts.interacciones
+    })).sort((a, b) => b.TotalUso - a.TotalUso);
+
+    if (tagsSummaryData.length > 0) {
+      const wsTags = XLSX.utils.json_to_sheet(tagsSummaryData);
+      wsTags['!cols'] = [{ wch: 24 }, { wch: 15 }, { wch: 15 }, { wch: 16 }, { wch: 12 }];
+      XLSX.utils.book_append_sheet(wb, wsTags, 'Etiquetas');
+    }
 
     // Generate buffer & trigger download via Blob
     const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -495,6 +797,7 @@ export const exportToExcel = (
         contactos: contactos.length,
         interacciones: interacciones.length,
         relaciones: relaciones.length,
+        documentos: documentos.length,
       }
     };
   } catch (err: any) {
@@ -504,7 +807,7 @@ export const exportToExcel = (
 };
 
 /**
- * Generates and downloads a clean, ready-to-fill Excel template for importing suppliers and contacts
+ * Generates and downloads a clean, ready-to-fill Excel template for importing suppliers, contacts and interactions
  */
 export const downloadExcelTemplate = () => {
   const wb = XLSX.utils.book_new();
@@ -522,14 +825,18 @@ export const downloadExcelTemplate = () => {
       Ciudad: 'Madrid',
       Provincia: 'Madrid',
       Pais: 'España',
+      Latitud: 40.4468,
+      Longitud: -3.5855,
       Telefono: '+34 912 345 678',
       Email: 'contacto@acmecomponentes.es',
       Web: 'https://www.acmecomponentes.es',
       Grupo: 'Grupo Acme',
-      Tags: 'tornillería, sujeción, industrial',
+      Tags: 'tornillería, sujeción, industrial, fijaciones',
       RolesAdicionales: 'distribuidor',
       Notas: 'Proveedor estratégico de fijaciones mecánicas.',
       UNSPSC: '31161500 - Tornillos, pernos y tuercas',
+      SedesAdicionales: 'Almacén Barcelona | Carrer Major 12 | 08001 | Barcelona',
+      VIES_Valido: 'si'
     },
     {
       ID: '',
@@ -542,22 +849,26 @@ export const downloadExcelTemplate = () => {
       Ciudad: 'Barcelona',
       Provincia: 'Barcelona',
       Pais: 'España',
+      Latitud: 41.3521,
+      Longitud: 2.1487,
       Telefono: '+34 934 567 890',
       Email: 'info@distribucionesiberica.com',
       Web: 'https://distribucionesiberica.com',
       Grupo: '',
-      Tags: 'logística, embalaje, transporte',
+      Tags: 'logística, embalaje, transporte, palés',
       RolesAdicionales: 'servicios',
       Notas: 'En proceso de validación de solvencia técnica.',
       UNSPSC: '78101800 - Servicios de transporte de carga por carretera',
+      SedesAdicionales: '',
+      VIES_Valido: 'si'
     }
   ];
   const wsEmpresas = XLSX.utils.json_to_sheet(templateEmpresas);
   wsEmpresas['!cols'] = [
     { wch: 24 }, { wch: 32 }, { wch: 14 }, { wch: 14 }, { wch: 15 }, { wch: 35 },
-    { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 18 },
-    { wch: 28 }, { wch: 25 }, { wch: 18 }, { wch: 25 }, { wch: 18 },
-    { wch: 35 }, { wch: 35 }
+    { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 14 }, { wch: 14 },
+    { wch: 18 }, { wch: 28 }, { wch: 25 }, { wch: 18 }, { wch: 30 }, { wch: 18 },
+    { wch: 35 }, { wch: 35 }, { wch: 35 }, { wch: 12 }
   ];
   XLSX.utils.book_append_sheet(wb, wsEmpresas, 'Proveedores');
 
@@ -575,6 +886,7 @@ export const downloadExcelTemplate = () => {
       Email: 'carlos.martinez@acmecomponentes.es',
       LinkedIn: 'https://linkedin.com/in/carlosmartinez',
       Estado: 'activo',
+      Tags: 'decisor, comercial, tornillería',
       Intereses: 'fidelización, contratos marco',
       EmpresasAnteriores: 'Fijaciones del Norte',
       DondeSeConocio: 'Feria MetalMadrid 2024',
@@ -592,6 +904,7 @@ export const downloadExcelTemplate = () => {
       Email: 'laura.gomez@distribucionesiberica.com',
       LinkedIn: '',
       Estado: 'activo',
+      Tags: 'logística, atención al cliente',
       Intereses: 'rutas internacionales',
       EmpresasAnteriores: '',
       DondeSeConocio: 'Presentación comercial directa',
@@ -601,25 +914,49 @@ export const downloadExcelTemplate = () => {
   const wsContactos = XLSX.utils.json_to_sheet(templateContactos);
   wsContactos['!cols'] = [
     { wch: 24 }, { wch: 26 }, { wch: 30 }, { wch: 24 }, { wch: 22 }, { wch: 18 }, { wch: 24 }, { wch: 18 },
-    { wch: 30 }, { wch: 25 }, { wch: 12 }, { wch: 25 }, { wch: 22 },
-    { wch: 25 }, { wch: 35 }
+    { wch: 30 }, { wch: 25 }, { wch: 12 }, { wch: 25 }, { wch: 22 }, { wch: 25 }, { wch: 25 }, { wch: 35 }
   ];
   XLSX.utils.book_append_sheet(wb, wsContactos, 'Contactos');
 
-  // 3. Sheet de Guía / Instrucciones
+  // 3. Template Interacciones
+  const templateInteracciones = [
+    {
+      ID: '',
+      Asunto: 'Negociación de tarifas y plazos 2026',
+      Tipo: 'reunion',
+      Fecha: '2026-11-20',
+      FechaLimite: '2026-12-05',
+      Lugar: 'Oficina Central Madrid',
+      Estado: 'pendiente',
+      Contactos: 'Carlos Martínez González',
+      Empresas: 'Acme Componentes S.L.',
+      Tags: 'negociación, tarifas, anual',
+      Descripcion: 'Revisión semestral del acuerdo marco y volumen de compras.',
+      Resolucion: '',
+      Pasos: '[2026-11-20] [HECHO] Presentar volumen consumido en 2025\n[2026-11-27] [PENDIENTE] Recibir oferta revisada de descuentos\n[2026-12-05] [PENDIENTE] Firma del anexo contractual'
+    }
+  ];
+  const wsInteracciones = XLSX.utils.json_to_sheet(templateInteracciones);
+  wsInteracciones['!cols'] = [
+    { wch: 24 }, { wch: 32 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 25 },
+    { wch: 14 }, { wch: 28 }, { wch: 28 }, { wch: 24 }, { wch: 35 }, { wch: 25 }, { wch: 55 }
+  ];
+  XLSX.utils.book_append_sheet(wb, wsInteracciones, 'Interacciones');
+
+  // 4. Sheet de Guía / Instrucciones
   const instrucciones = [
     { Campo: 'ID', Obligatorio: 'NO', Descripcion: 'Identificador único del sistema. Dejar en blanco para altas nuevas; si se incluye un ID existente, el sistema actualizará ese registro exacto evitando duplicados.' },
-    { Campo: 'Nombre', Obligatorio: 'SÍ', Descripcion: 'Nombre o Razón Social del proveedor/contacto.' },
-    { Campo: 'Tipo', Obligatorio: 'NO', Descripcion: 'Valores válidos: fabricante, distribuidor, servicios, otros. (Por defecto: fabricante).' },
-    { Campo: 'Estado', Obligatorio: 'NO', Descripcion: 'Valores válidos: prospecto, en_proceso, homologado, validado, en_cuarentena, no_apto, inactivo. (Por defecto: prospecto).' },
-    { Campo: 'NIT_CIF', Obligatorio: 'NO', Descripcion: 'CIF / NIF / VAT de la empresa para evitar registros duplicados.' },
-    { Campo: 'Tags', Obligatorio: 'NO', Descripcion: 'Etiquetas o palabras clave separadas por comas (ej: mecánica, plástico).' },
-    { Campo: 'UNSPSC', Obligatorio: 'NO', Descripcion: 'Código numérico de 8 dígitos de clasificación de suministros o servicios.' },
+    { Campo: 'Nombre / Asunto', Obligatorio: 'SÍ', Descripcion: 'Nombre o Razón Social del proveedor/contacto, o asunto de la interacción.' },
+    { Campo: 'Latitud / Longitud', Obligatorio: 'NO', Descripcion: 'Coordenadas numéricas GPS en el mapa (ej: 40.4468 y -3.5855). Se aceptan decimales con punto o coma.' },
+    { Campo: 'Tags', Obligatorio: 'NO', Descripcion: 'Etiquetas o palabras clave separadas por comas (ej: mecánica, plástico, prioritario).' },
+    { Campo: 'Pasos (Interacciones)', Obligatorio: 'NO', Descripcion: 'Lista de acciones o tareas estructuradas con formato: [YYYY-MM-DD] [HECHO/PENDIENTE] Texto de la tarea.' },
+    { Campo: 'UNSPSC', Obligatorio: 'NO', Descripcion: 'Código numérico oficial de 8 dígitos de clasificación de suministros o servicios.' },
+    { Campo: 'SedesAdicionales', Obligatorio: 'NO', Descripcion: 'Almacenes o sucursales secundarias separadas por plecas (|): Nombre | Dirección | CP | Ciudad' },
     { Campo: 'EmpresaPrincipal / ID_Empresa', Obligatorio: 'SÍ (para contacto)', Descripcion: 'Nombre de la empresa o su ID al que pertenece el contacto.' },
     { Campo: 'ReportaA / ID_ReportaA', Obligatorio: 'NO', Descripcion: 'Nombre o ID del contacto superior al que reporta jerárquicamente en el organigrama.' },
   ];
   const wsInstrucciones = XLSX.utils.json_to_sheet(instrucciones);
-  wsInstrucciones['!cols'] = [{ wch: 20 }, { wch: 18 }, { wch: 60 }];
+  wsInstrucciones['!cols'] = [{ wch: 22 }, { wch: 18 }, { wch: 70 }];
   XLSX.utils.book_append_sheet(wb, wsInstrucciones, 'Instrucciones');
 
   const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -654,6 +991,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
         let contactosSheetName = '';
         let interaccionesSheetName = '';
         let relacionesSheetName = '';
+        let documentosSheetName = '';
 
         // 1. Identify Empresas sheet
         for (const [norm, orig] of normalizedSheetMap.entries()) {
@@ -662,7 +1000,6 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             break;
           }
         }
-        // If not found by keyword, fallback to 'sheet1', 'hoja1', or 1st sheet if only 1 sheet
         if (!empresasSheetName) {
           if (sheetNames.length === 1) {
             empresasSheetName = sheetNames[0];
@@ -701,6 +1038,14 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           }
         }
 
+        // 5. Identify Documentos sheet
+        for (const [norm, orig] of normalizedSheetMap.entries()) {
+          if (norm.includes('document') || norm.includes('archivo') || norm.includes('adjunto')) {
+            documentosSheetName = orig;
+            break;
+          }
+        }
+
         // Parse Empresas
         const rawEmpresas: any[] = empresasSheetName
           ? XLSX.utils.sheet_to_json(wb.Sheets[empresasSheetName], { defval: '' })
@@ -715,7 +1060,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           }
 
           const rawNombre = getRowField(normRow, ['nombre', 'empresa', 'proveedor', 'razonsocial', 'company', 'name', 'titular', 'nombreempresa', 'denominacion']);
-          if (!rawNombre || String(rawNombre).trim() === '') continue; // Skip empty row
+          if (!rawNombre || String(rawNombre).trim() === '') continue;
 
           const id = safeString(getRowField(normRow, ['id', 'codigosrm', 'codigo', 'idsrm', 'idempresa', 'idproveedor']));
           const nombre = String(rawNombre).trim();
@@ -736,10 +1081,10 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           // Tags
           const rawTags = getRowField(normRow, ['tags', 'etiquetas', 'sectores', 'palabrasclave', 'tagsetiquetas', 'tag']);
           const tags: string[] = rawTags
-            ? String(rawTags).split(/[,;]/).map(t => t.trim()).filter(Boolean)
+            ? String(rawTags).split(/[,;\n\r]/).map(t => t.trim()).filter(Boolean)
             : [];
 
-          // Roles adicionales (esTambien)
+          // Roles adicionales
           const rawRoles = getRowField(normRow, ['rolesadicionales', 'estambien', 'otrosroles', 'esotrotipo', 'roles']);
           const esTambien: EmpresaTipo[] = rawRoles
             ? String(rawRoles).split(/[,;]/).map(r => normalizeTipo(r.trim())).filter(r => r !== tipo)
@@ -749,7 +1094,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const rawUnspsc = safeString(getRowField(normRow, ['unspsc', 'codigosunspsc', 'rubros', 'actividades', 'catalogo', 'codigounspsc']));
           const unspscCodes = extractUnspscCodes(rawUnspsc);
 
-          // Evaluation scores if present
+          // Evaluation scores
           const plazos = Number(getRowField(normRow, ['evaluacionplazos', 'plazos', 'otif'])) || 0;
           const calidad = Number(getRowField(normRow, ['evaluacioncalidad', 'calidad', 'defectos'])) || 0;
           const flexibilidad = Number(getRowField(normRow, ['evaluacionflexibilidad', 'flexibilidad'])) || 0;
@@ -767,10 +1112,11 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const rawFecha = getRowField(normRow, ['fechacreacion', 'fechaalta', 'fecha', 'creadoel']);
           const fecha_creacion = rawFecha ? parseExcelDate(rawFecha) : new Date().toISOString().slice(0, 10);
 
-          const rawLat = getRowField(normRow, ['latitud', 'lat', 'latitude']);
-          const rawLon = getRowField(normRow, ['longitud', 'lon', 'lng', 'longitude']);
-          const _lat = rawLat !== undefined && rawLat !== '' && !isNaN(Number(rawLat)) ? Number(rawLat) : undefined;
-          const _lon = rawLon !== undefined && rawLon !== '' && !isNaN(Number(rawLon)) ? Number(rawLon) : undefined;
+          // Precise Geographic Coordinates (supports Spanish comma decimals and English dots)
+          const rawLat = getRowField(normRow, ['latitud', 'lat', 'latitude', '_lat']);
+          const rawLon = getRowField(normRow, ['longitud', 'lon', 'lng', 'longitude', '_lon']);
+          const _lat = parseCoordinate(rawLat);
+          const _lon = parseCoordinate(rawLon);
 
           const facturacion = safeString(getRowField(normRow, ['facturacion', 'facturacionanual', 'cifranegocio']));
           const empleados = safeString(getRowField(normRow, ['empleados', 'numeroempleados', 'plantilla']));
@@ -781,6 +1127,22 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const plazoPago = safeString(getRowField(normRow, ['plazopago', 'terminos', 'condicionespago']));
           const metodoPago = safeString(getRowField(normRow, ['metodopago', 'formapago']));
           const iban = safeString(getRowField(normRow, ['iban', 'cuentabancaria', 'banco']));
+
+          // Additional Addresses / Sedes
+          const rawSedes = safeString(getRowField(normRow, ['sedesadicionales', 'otrasdirecciones', 'almacenes', 'sedes', 'sucursales']));
+          const otrasDirecciones = parseOtrasDirecciones(rawSedes);
+
+          // Notes History
+          const rawNotasHist = safeString(getRowField(normRow, ['notashistorial', 'historialnotas', 'bitacoranotas']));
+          const notasHistorial = parseNotasHistorial(rawNotasHist);
+
+          // VIES status
+          const rawVies = safeString(getRowField(normRow, ['viesvalido', 'vies', 'validadovies', 'viesvalida']));
+          const viesValido = rawVies 
+            ? (rawVies.toLowerCase() === 'si' || rawVies.toLowerCase() === 'true' || rawVies.toLowerCase() === '1' || rawVies.toLowerCase() === 'valido') 
+            : undefined;
+          const viesFechaConsulta = safeString(getRowField(normRow, ['viesfechaconsulta', 'viesfecha']));
+          const viesNombreOficial = safeString(getRowField(normRow, ['viesnombreoficial', 'viesnombre']));
 
           parsedEmpresas.push({
             ...(id ? { id } : {}),
@@ -793,7 +1155,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             ciudad,
             provincia,
             pais,
-            ...(_lat !== undefined && _lon !== undefined ? { _lat, _lon } : {}),
+            ...(_lat !== undefined && _lon !== undefined ? { _lat, _lon, _manual: true, _geoAddr: direccion || ciudad } : {}),
             telefono,
             email,
             web,
@@ -810,8 +1172,13 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             tags,
             esTambien,
             notas,
+            ...(notasHistorial.length > 0 ? { notasHistorial } : {}),
             unspscCodes: unspscCodes.length > 0 ? unspscCodes : [],
             ...(evaluacion ? { evaluacion } : {}),
+            ...(otrasDirecciones.length > 0 ? { otrasDirecciones } : {}),
+            ...(viesValido !== undefined ? { viesValido } : {}),
+            ...(viesFechaConsulta ? { viesFechaConsulta } : {}),
+            ...(viesNombreOficial ? { viesNombreOficial } : {}),
             fecha_creacion,
           });
         }
@@ -834,6 +1201,9 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
 
           const id = safeString(getRowField(normRow, ['id', 'codigosrm', 'codigo', 'idsrm', 'idcontacto']));
           const empresaId = safeString(getRowField(normRow, ['idempresa', 'empresa_id', 'id_empresa', 'empresaid']));
+          const rawExtraEmpIds = getRowField(normRow, ['idempresasasociadas', 'id_empresasasociadas', 'empresasasociadasids', 'empresasids']);
+          const empresaIds = rawExtraEmpIds ? String(rawExtraEmpIds).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
+
           const reportaAId = safeString(getRowField(normRow, ['idreportaa', 'reportaa_id', 'id_reportaa', 'reportaaid', 'idjefe', 'idsupervisor']));
           const nombre = String(rawNombre).trim();
           const empresaNombre = safeString(getRowField(normRow, ['empresa', 'empresaprincipal', 'company', 'proveedor', 'empresas', 'nombreempresa']));
@@ -857,13 +1227,19 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const dondeSeConocio = rawDondeSeConocio ? String(rawDondeSeConocio).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
 
           const rawContTags = getRowField(normRow, ['tags', 'etiquetas', 'categorias', 'tag']);
-          const tags = rawContTags ? String(rawContTags).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
+          const tags = rawContTags ? String(rawContTags).split(/[,;\n\r]/).map(s => s.trim()).filter(Boolean) : [];
 
           const notas = safeString(getRowField(normRow, ['notas', 'observaciones', 'comentarios', 'notes']));
+          const rawNotasHist = safeString(getRowField(normRow, ['notashistorial', 'historialnotas']));
+          const notasHistorial = parseNotasHistorial(rawNotasHist);
+
+          const rawFecha = getRowField(normRow, ['fechacreacion', 'fechaalta', 'creadoel']);
+          const fecha_creacion = rawFecha ? parseExcelDate(rawFecha) : new Date().toISOString().slice(0, 10);
 
           parsedContactos.push({
             ...(id ? { id } : {}),
             ...(empresaId ? { empresaId } : {}),
+            ...(empresaIds.length > 0 ? { empresaIds } : {}),
             ...(reportaAId ? { reportaAId } : {}),
             nombre,
             empresaNombre,
@@ -879,6 +1255,8 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             dondeSeConocio,
             tags,
             notas,
+            ...(notasHistorial.length > 0 ? { notasHistorial } : {}),
+            fecha_creacion,
           });
         }
 
@@ -906,7 +1284,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
 
           const asunto = String(rawAsunto).trim();
           const rawTipo = normalizeKey(String(getRowField(normRow, ['tipo', 'type', 'canal', 'mediodecontacto']) || ''));
-          let tipo: 'reunion' | 'llamada' | 'email' | 'videollamada' | 'feria' | 'visita' | 'otro' = 'reunion';
+          let tipo: InteraccionTipo = 'reunion';
           if (rawTipo.includes('video') || rawTipo.includes('videollamada') || rawTipo.includes('zoom') || rawTipo.includes('teams') || rawTipo.includes('meet')) tipo = 'videollamada';
           else if (rawTipo.includes('llamad') || rawTipo.includes('phone') || rawTipo.includes('tel')) tipo = 'llamada';
           else if (rawTipo.includes('email') || rawTipo.includes('correo')) tipo = 'email';
@@ -919,7 +1297,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const fechaLimite = rawFechaLim ? parseExcelDate(rawFechaLim) : undefined;
 
           const rawEstado = normalizeKey(String(getRowField(normRow, ['estado', 'status']) || ''));
-          const estado: 'pendiente' | 'completada' = rawEstado.includes('complet') || rawEstado.includes('hecho') || rawEstado.includes('cerrad') ? 'completada' : 'pendiente';
+          const estado: InteraccionEstado = rawEstado.includes('complet') || rawEstado.includes('hecho') || rawEstado.includes('cerrad') ? 'completada' : 'pendiente';
 
           const rawConts = getRowField(normRow, ['contactos', 'contacto', 'participantes', 'asistentes', 'personas']);
           const contactosNombres = rawConts ? String(rawConts).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
@@ -929,10 +1307,15 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
 
           const descripcion = safeString(getRowField(normRow, ['descripcion', 'detalle', 'resumen', 'notas', 'contenido']));
           const resolucion = safeString(getRowField(normRow, ['resolucion', 'resultado', 'conclusion', 'acuerdo']));
-          const pasosRaw = safeString(getRowField(normRow, ['pasos', 'acciones', 'tareas', 'siguientespasos']));
           const lugar = safeString(getRowField(normRow, ['lugar', 'ubicacion', 'sitio', 'direccion', 'location']));
+          const archivo = safeString(getRowField(normRow, ['archivo', 'adjunto', 'file', 'documento']));
+
+          // Parse Interaction Steps accurately
+          const pasosRaw = safeString(getRowField(normRow, ['pasos', 'acciones', 'tareas', 'siguientespasos']));
+          const pasos = parsePasosFromExcel(pasosRaw);
+
           const rawInterTags = getRowField(normRow, ['tags', 'etiquetas', 'categorias', 'tag']);
-          const tags = rawInterTags ? String(rawInterTags).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
+          const tags = rawInterTags ? String(rawInterTags).split(/[,;\n\r]/).map(s => s.trim()).filter(Boolean) : [];
 
           parsedInteracciones.push({
             ...(id ? { id } : {}),
@@ -948,7 +1331,9 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             empresasNombres,
             descripcion,
             resolucion,
+            ...(archivo ? { archivo } : {}),
             pasosRaw,
+            pasos,
             tags,
           });
         }
@@ -989,11 +1374,47 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           });
         }
 
+        // Parse Documentos (si existe hoja)
+        const parsedDocumentos: ParsedDocumentoRow[] = [];
+        if (documentosSheetName) {
+          const rawDocs: any[] = XLSX.utils.sheet_to_json(wb.Sheets[documentosSheetName], { defval: '' });
+          for (const row of rawDocs) {
+            if (typeof row !== 'object' || !row) continue;
+            const normRow: Record<string, any> = {};
+            for (const [k, v] of Object.entries(row)) {
+              normRow[normalizeKey(k)] = v;
+            }
+
+            const rawDocNombre = getRowField(normRow, ['nombre', 'nombredocumento', 'documento', 'titulo']);
+            if (!rawDocNombre || String(rawDocNombre).trim() === '') continue;
+
+            const id = safeString(getRowField(normRow, ['id', 'codigosrm', 'codigo', 'iddocumento']));
+            const empresaId = safeString(getRowField(normRow, ['idempresa', 'id_empresa', 'empresaid']));
+            const empresaNombre = safeString(getRowField(normRow, ['empresa', 'proveedor', 'nombreempresa']));
+            const nombre = String(rawDocNombre).trim();
+            const fecha = parseExcelDate(getRowField(normRow, ['fecha', 'date', 'fechasubida']));
+            const rawFechaCad = getRowField(normRow, ['fechacaducidad', 'caducidad', 'vencimiento']);
+            const fechaCaducidad = rawFechaCad ? parseExcelDate(rawFechaCad) : undefined;
+            const url = safeString(getRowField(normRow, ['url', 'enlace', 'link', 'archivo']));
+
+            parsedDocumentos.push({
+              ...(id ? { id } : {}),
+              ...(empresaId ? { empresaId } : {}),
+              empresaNombre,
+              nombre,
+              fecha,
+              fechaCaducidad,
+              url,
+            });
+          }
+        }
+
         resolve({
           empresas: parsedEmpresas,
           contactos: parsedContactos,
           interacciones: parsedInteracciones,
           relaciones: parsedRelaciones,
+          ...(parsedDocumentos.length > 0 ? { documentos: parsedDocumentos } : {}),
           sheetNamesFound: sheetNames,
         });
       } catch (err) {

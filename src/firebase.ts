@@ -24,6 +24,7 @@ import {
   onSnapshot, 
   serverTimestamp,
   getDocFromServer,
+  writeBatch,
   FirestoreError
 } from 'firebase/firestore';
 
@@ -92,9 +93,14 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 /**
  * Recursively removes undefined values from objects and arrays so Firestore
  * does not reject writes with "Unsupported field value: undefined".
+ * Also sanitizes NaN or non-finite numbers to null to avoid Firestore conversion errors.
  */
 export function sanitizeForFirestore<T>(data: T): T {
   if (data === undefined) return undefined as any;
+  if (typeof data === 'number') {
+    if (isNaN(data) || !isFinite(data)) return null as any;
+    return data;
+  }
   if (data === null || typeof data !== 'object') return data;
   if (data instanceof Date) return data;
   if (Array.isArray(data)) {
@@ -109,6 +115,41 @@ export function sanitizeForFirestore<T>(data: T): T {
     }
   }
   return clean as T;
+}
+
+/**
+ * High-performance batch saving/updating helper using Firestore writeBatch in chunks of 400.
+ */
+export async function batchSaveDocuments(colName: string, items: { id?: string; data: any }[]): Promise<string[]> {
+  if (!items || items.length === 0) return [];
+  const path = getUserCollectionPath(colName);
+  const CHUNK_SIZE = 400;
+  const resultIds: string[] = [];
+
+  for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+    const chunk = items.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+
+    for (const item of chunk) {
+      const sanitized = sanitizeForFirestore(item.data);
+      if (item.id) {
+        const docRef = doc(db, path, item.id);
+        batch.set(docRef, sanitized, { merge: true });
+        resultIds.push(item.id);
+      } else {
+        const docRef = doc(collection(db, path));
+        batch.set(docRef, {
+          ...sanitized,
+          fecha_creacion: sanitized?.fecha_creacion || new Date().toISOString()
+        });
+        resultIds.push(docRef.id);
+      }
+    }
+
+    await batch.commit();
+  }
+
+  return resultIds;
 }
 
 // Test Connection on boot
