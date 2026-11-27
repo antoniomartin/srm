@@ -13,6 +13,7 @@ import {
   Empresa, Contacto, Interaccion, Documento, Relacion, EmpresaTipo, EmpresaEstado,
   UNSPSC_OPTIONS, UnspscCode, NotaItem, DireccionSecundaria 
 } from '../../types';
+import { UNSPSC_SEGMENTS, searchUnspscCatalog } from '../../data/unspscData';
 import { OrganigramaTree } from './OrganigramaTree';
 import { NotasManager } from '../NotasManager';
 import { checkVatVies } from '../../services/viesService';
@@ -339,8 +340,9 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   const [newTagInput, setNewTagInput] = useState('');
   const [showTagSuggestions, setShowTagSuggestions] = useState(false);
 
-  // UNSPSC search and manual
+  // UNSPSC search, segment filter and manual
   const [unspscSearch, setUnspscSearch] = useState('');
+  const [selectedUnspscSegment, setSelectedUnspscSegment] = useState('');
   const [unspscShowDropdown, setUnspscShowDropdown] = useState(false);
   const [showManualUnspsc, setShowManualUnspsc] = useState(false);
   const [manualCode, setManualCode] = useState('');
@@ -513,14 +515,23 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   }, [empresas]);
 
   const filteredUnspscOptions = useMemo(() => {
-    if (!unspscSearch.trim()) return UNSPSC_OPTIONS.slice(0, 10);
-    if (dynamicUnspscOptions.length > 0) return dynamicUnspscOptions;
+    // Search in the comprehensive 55-segment catalog with segment filter and query
+    const catalogMatches = searchUnspscCatalog(unspscSearch, selectedUnspscSegment);
 
-    const searchLower = unspscSearch.toLowerCase();
-    return UNSPSC_OPTIONS.filter(
-      (item) => item.code.includes(searchLower) || item.name.toLowerCase().includes(searchLower)
-    );
-  }, [unspscSearch, dynamicUnspscOptions]);
+    if (dynamicUnspscOptions.length > 0 && unspscSearch.trim()) {
+      const seen = new Set(catalogMatches.map((m) => m.code));
+      const combined = [...catalogMatches];
+      for (const dyn of dynamicUnspscOptions) {
+        if (!seen.has(dyn.code)) {
+          seen.add(dyn.code);
+          combined.push(dyn);
+        }
+      }
+      return combined;
+    }
+
+    return catalogMatches;
+  }, [unspscSearch, selectedUnspscSegment, dynamicUnspscOptions]);
 
   const handleInlineSave = async (field: string, value: any) => {
     if (field === 'nombre') setLocalNombre(value);
@@ -1639,9 +1650,17 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
 
           {/* Categorización UNSPSC */}
           <div>
-            <label className="block text-xs font-bold text-slate-500 uppercase mb-2">
-              📋 Categorización Estructurada UNSPSC
-            </label>
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
+                <span>📋 Categorización UNSPSC Oficial (Estándar Global)</span>
+                <span className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-150 px-1.5 py-0.2 rounded font-normal">
+                  55 Segmentos y Familias
+                </span>
+              </label>
+              <span className="text-[10px] text-slate-400">
+                {localUnspscCodes.length} {localUnspscCodes.length === 1 ? 'código asignado' : 'códigos asignados'}
+              </span>
+            </div>
 
             <div className="flex flex-wrap gap-2 mb-3">
               {localUnspscCodes.length === 0 ? (
@@ -1652,7 +1671,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                 localUnspscCodes.map((item) => (
                   <span
                     key={item.code}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-700 text-xs font-bold"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-150 text-indigo-700 text-xs font-bold shadow-2xs"
                   >
                     <span className="font-mono text-[10px] bg-indigo-100 text-indigo-800 px-1 rounded">
                       {item.code}
@@ -1670,53 +1689,102 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               )}
             </div>
 
-            <div className="relative" ref={unspscDropdownRef}>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            {/* Selector de Segmento oficial + Barra de búsqueda */}
+            <div className="relative space-y-2" ref={unspscDropdownRef}>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+                {/* Desplegable de 55 Segmentos Oficiales */}
+                <div className="md:col-span-5">
+                  <select
+                    value={selectedUnspscSegment}
+                    onChange={(e) => {
+                      setSelectedUnspscSegment(e.target.value);
+                      setUnspscShowDropdown(true);
+                    }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
+                  >
+                    <option value="">🌐 Todos los Segmentos (55 Oficiales)</option>
+                    {UNSPSC_SEGMENTS.map((seg) => (
+                      <option key={seg.segmentCode} value={seg.segmentCode}>
+                        {seg.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Input de búsqueda por texto o código */}
+                <div className="md:col-span-4 relative">
+                  <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
                   <input
                     type="text"
-                    placeholder="Buscar código UNSPSC por número o nombre (ej: 31161500, Tornillos)..."
+                    placeholder="Buscar código o palabra (ej: tornillos, acero, 3116)..."
                     value={unspscSearch}
                     onChange={(e) => {
                       setUnspscSearch(e.target.value);
                       setUnspscShowDropdown(true);
                     }}
                     onFocus={() => setUnspscShowDropdown(true)}
-                    className="pl-9 w-full bg-white border border-slate-200 rounded-lg py-2 px-3 text-xs focus:outline-none focus:border-indigo-500"
+                    className="pl-8 w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs focus:outline-none focus:border-indigo-500"
                   />
                   {unspscSearch && (
                     <button
                       type="button"
                       onClick={() => setUnspscSearch('')}
-                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600 cursor-pointer text-xs"
                     >
                       ✕
                     </button>
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowManualUnspsc(true)}
-                  className="px-3 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-bold text-xs rounded-lg flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Código Personalizado</span>
-                </button>
+                <div className="md:col-span-3 flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setUnspscShowDropdown(!unspscShowDropdown)}
+                    className="flex-1 px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold text-xs rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <span>Explorar ({filteredUnspscOptions.length})</span>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowManualUnspsc(true)}
+                    className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 font-bold text-xs rounded-lg flex items-center gap-1 cursor-pointer shrink-0"
+                    title="Añadir código manual o específico"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span className="hidden sm:inline">Manual</span>
+                  </button>
+                </div>
               </div>
 
               {unspscShowDropdown && (
-                <div className="absolute z-10 mt-1 w-full max-h-60 bg-white border border-slate-200 rounded-xl shadow-lg overflow-y-auto divide-y divide-slate-100">
+                <div className="absolute z-30 left-0 right-0 mt-1 max-h-72 bg-white border border-slate-200 rounded-xl shadow-xl overflow-y-auto divide-y divide-slate-100">
+                  <div className="p-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                    <span>
+                      {selectedUnspscSegment
+                        ? `Mostrando categorías del segmento ${selectedUnspscSegment}`
+                        : 'Catálogo oficial de productos y servicios UNSPSC'}
+                    </span>
+                    <span className="font-bold text-indigo-600">{filteredUnspscOptions.length} resultados</span>
+                  </div>
+
                   {isSearchingUnspsc && (
-                    <div className="p-3.5 text-xs text-slate-500 text-center flex items-center justify-center gap-2 bg-slate-50/50">
+                    <div className="p-3 text-xs text-slate-500 text-center flex items-center justify-center gap-2 bg-slate-50/50">
                       <span className="w-3.5 h-3.5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
                       <span>Buscando en catálogo global UNSPSC...</span>
                     </div>
                   )}
+
                   {!isSearchingUnspsc && filteredUnspscOptions.length === 0 ? (
-                    <div className="p-3 text-xs text-slate-400 text-center">
-                      No se encontraron códigos preestablecidos. Prueba pulsando "Código Personalizado".
+                    <div className="p-4 text-xs text-slate-400 text-center space-y-1">
+                      <p>No se encontraron códigos para la búsqueda.</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowManualUnspsc(true)}
+                        className="text-indigo-600 hover:text-indigo-800 font-bold underline cursor-pointer"
+                      >
+                        Crear como Código Personalizado
+                      </button>
                     </div>
                   ) : (
                     filteredUnspscOptions.map((item) => {
@@ -1729,23 +1797,23 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                           type="button"
                           disabled={isAlreadySelected}
                           onClick={() => handleAddUnspsc(item)}
-                          className="w-full text-left px-4 py-2.5 hover:bg-slate-50 transition-colors flex items-center justify-between text-xs cursor-pointer disabled:opacity-50"
+                          className="w-full text-left px-3.5 py-2 hover:bg-slate-50 transition-colors flex items-center justify-between text-xs cursor-pointer disabled:opacity-50"
                         >
-                          <div className="truncate pr-4 flex items-center">
-                            <span className="font-mono text-[10px] font-bold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded mr-2 border border-slate-200">
+                          <div className="truncate pr-3 flex items-center flex-1 min-w-0">
+                            <span className="font-mono text-[10px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded mr-2 border border-slate-250 shrink-0">
                               {item.code}
                             </span>
-                            <span className="text-slate-700 font-medium truncate">{item.name}</span>
+                            <span className="text-slate-800 font-semibold truncate mr-2">{item.name}</span>
                             {item.segment && (
-                              <span className="text-[9px] text-indigo-600 bg-indigo-50/50 border border-indigo-100/50 px-1 rounded ml-2 shrink-0">
+                              <span className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded shrink-0 hidden sm:inline truncate max-w-[200px]">
                                 {item.segment}
                               </span>
                             )}
                           </div>
                           {isAlreadySelected ? (
-                            <span className="text-emerald-600 font-bold text-[10px] shrink-0">✓ Añadido</span>
+                            <span className="text-emerald-600 font-bold text-[10px] shrink-0">✓ Asignado</span>
                           ) : (
-                            <span className="text-indigo-600 text-[10px] font-bold shrink-0">+ Añadir</span>
+                            <span className="text-indigo-600 text-[10px] font-bold shrink-0 hover:underline">+ Asignar</span>
                           )}
                         </button>
                       );
@@ -1823,7 +1891,13 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                         alert('Por favor introduce un nombre o descripción.');
                         return;
                       }
-                      const newItem = { code: manualCode, name: manualName.trim(), segment: 'Personalizado' };
+                      const prefix2 = manualCode.substring(0, 2);
+                      const matchedSeg = UNSPSC_SEGMENTS.find((s) => s.segmentCode === prefix2);
+                      const newItem = { 
+                        code: manualCode, 
+                        name: manualName.trim(), 
+                        segment: matchedSeg ? matchedSeg.name : 'Personalizado' 
+                      };
                       await handleAddUnspsc(newItem);
                       setShowManualUnspsc(false);
                       setManualCode('');

@@ -4,7 +4,7 @@
  */
 
 import * as XLSX from 'xlsx';
-import { Empresa, Contacto, Interaccion, Relacion, EmpresaTipo, EmpresaEstado, UNSPSC_OPTIONS } from '../types';
+import { Empresa, Contacto, Interaccion, Relacion, EmpresaTipo, EmpresaEstado, UNSPSC_OPTIONS, findUnspscCode } from '../types';
 
 export interface ParsedEmpresaRow {
   id?: string;
@@ -35,7 +35,7 @@ export interface ParsedEmpresaRow {
   tags: string[];
   esTambien: EmpresaTipo[];
   notas: string;
-  unspscCodes?: { code: string; name: string }[];
+  unspscCodes?: { code: string; name: string; segment?: string }[];
   evaluacion?: {
     plazos: number;
     calidad: number;
@@ -194,14 +194,14 @@ const parseExcelDate = (val: any): string => {
 /**
  * Extract 8-digit UNSPSC codes from string
  */
-const extractUnspscCodes = (raw: string): { code: string; name: string }[] => {
+const extractUnspscCodes = (raw: string): { code: string; name: string; segment?: string }[] => {
   if (!raw) return [];
   const codeMatches = raw.match(/\b\d{8}\b/g);
   if (codeMatches) {
     const unique = [...new Set(codeMatches)];
     return unique.map(code => {
-      const found = UNSPSC_OPTIONS.find(o => o.code === code);
-      return found ? { code: found.code, name: found.name } : { code, name: `Código UNSPSC ${code}` };
+      const found = findUnspscCode(code);
+      return found ? { code: found.code, name: found.name, segment: found.segment } : { code, name: `Código UNSPSC ${code}` };
     });
   }
   return [];

@@ -9,6 +9,7 @@ import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import { searchUnspscCatalog, UNSPSC_SEGMENTS } from "./src/data/unspscData";
 
 dotenv.config();
 
@@ -93,77 +94,37 @@ const FALLBACK_UNSPSC = [
 ];
 
 function getLocalFallbackSearch(query: string): any {
-  const cleanQuery = (query || "").trim().toLowerCase();
-  if (!cleanQuery) return { codes: FALLBACK_UNSPSC.slice(0, 10) };
+  const cleanQuery = (query || "").trim();
+  if (!cleanQuery) {
+    return { codes: searchUnspscCatalog("", "").slice(0, 20) };
+  }
 
-  // 1. Check if it's a numeric search
+  // 1. Search in the comprehensive 55-segment catalog
+  const catalogResults = searchUnspscCatalog(cleanQuery);
+  if (catalogResults.length > 0) {
+    return { codes: catalogResults };
+  }
+
+  // 2. Check if it's a numeric code not in catalog, and map to official segment
   const cleanNum = cleanQuery.replace(/\D/g, '');
-  if (cleanNum.length >= 4) {
+  if (cleanNum.length >= 2) {
     const code8 = cleanNum.padEnd(8, '0');
-    // Check if we have an exact or close match in our fallback list
-    const matched = FALLBACK_UNSPSC.find(item => item.code === code8 || item.code.startsWith(cleanNum));
-    if (matched) {
-      return { codes: [matched] };
-    }
-
-    // Dynamic numeric family code generation
-    let name = "Código estándar UNSPSC";
-    let segment = "Otros Suministros";
     const prefix2 = code8.substring(0, 2);
-    const prefix4 = code8.substring(0, 4);
-    
-    if (prefix2 === "30") {
-      segment = "Materiales Estructurales y Construcción";
-      if (prefix4 === "3010") name = "Perfiles y vigas de acero estructural (Materiales estructurales)";
-      else name = "Materiales estructurales de construcción";
-    } else if (prefix2 === "31") {
-      segment = "Ferretería y Manufactura";
-      if (prefix4 === "3116") name = "Tornillos, pernos, tuercas y elementos de fijación";
-      else name = "Componentes y suministros de manufactura";
-    } else if (prefix2 === "39") {
-      segment = "Equipos y Suministros Eléctricos";
-      if (prefix4 === "3912") name = "Equipos de distribución eléctrica, cables y disyuntores";
-      else name = "Suministros eléctricos";
-    } else if (prefix2 === "43") {
-      segment = "Tecnología de la Información";
-      if (prefix4 === "4321") name = "Computadoras portátiles, servidores y periféricos";
-      else if (prefix4 === "4323") name = "Software corporativo y aplicaciones de gestión";
-      else name = "Equipos de TI y telecomunicaciones";
-    } else if (prefix2 === "72") {
-      segment = "Servicios de Mantenimiento y Facilidades";
-      name = "Servicios de mantenimiento y reparación de instalaciones";
-    } else if (prefix2 === "76") {
-      segment = "Servicios de Mantenimiento y Limpieza";
-      name = "Servicios de limpieza industrial y de oficinas";
-    } else if (prefix2 === "78") {
-      segment = "Servicios de Transporte y Logística";
-      name = "Servicios de transporte de carga y almacenamiento";
-    } else if (prefix2 === "80") {
-      segment = "Servicios Profesionales";
-      name = "Servicios de consultoría de negocios y gestión estratégica";
-    } else {
-      name = `Clasificación UNSPSC (Familia ${prefix4})`;
-    }
+    const matchedSegment = UNSPSC_SEGMENTS.find(s => s.segmentCode === prefix2);
+    const segmentName = matchedSegment ? matchedSegment.name : "Segmento UNSPSC " + prefix2;
     
     return {
       codes: [
         {
           code: code8,
-          name: name,
-          segment: segment
+          name: `Clasificación UNSPSC (Código ${code8})`,
+          segment: segmentName
         }
       ]
     };
   }
 
-  // 2. Keyword text search
-  const keywords = cleanQuery.split(/\s+/).filter(Boolean);
-  const results = FALLBACK_UNSPSC.filter(item => {
-    const textToSearch = `${item.code} ${item.name.toLowerCase()} ${item.segment.toLowerCase()}`;
-    return keywords.every(kw => textToSearch.includes(kw));
-  });
-
-  return { codes: results.slice(0, 15) };
+  return { codes: [] };
 }
 
 // Dedicated SRM Local Analytical AI Engine
