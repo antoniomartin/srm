@@ -22,6 +22,18 @@ export interface NotaItem {
   fechaAnulacion?: string;
 }
 
+export interface DireccionSecundaria {
+  id: string;
+  nombre: string; // ej. "Almacén Central", "Fábrica Norte", "Oficina Comercial"
+  direccion: string;
+  cp?: string;
+  ciudad: string;
+  provincia?: string;
+  pais?: string;
+  telefono?: string;
+  notas?: string;
+}
+
 export interface Empresa {
   id?: string;
   nombre: string;
@@ -48,6 +60,27 @@ export interface Empresa {
   grupo?: string;
   evaluacion?: EvaluacionDesempeno;
   unspscCodes?: UnspscCode[];
+
+  // --- Información corporativa y financiera ampliada ---
+  facturacion?: string; // ej. "< 1 M€", "1 - 5 M€", "5 - 20 M€", "> 20 M€" o cifra exacta
+  empleados?: string; // ej. "1-10", "11-50", "51-250", "> 250"
+  anoFundacion?: string; // ej. "1998"
+  formaJuridica?: string; // ej. "Sociedad Limitada (S.L.)", "S.A.", "Autónomo"
+  cnae?: string; // ej. "2562 - Ingeniería mecánica por cuenta de terceros"
+  capitalSocial?: string; // ej. "60.000 €"
+
+  // --- Condiciones comerciales y pagos ---
+  plazoPago?: string; // ej. "30 días", "60 días fecha factura", "Confirming 60d"
+  metodoPago?: string; // ej. "Transferencia", "Confirming", "Pagaré"
+  iban?: string; // Cuenta bancaria / IBAN
+
+  // --- Sedes adicionales y almacenes ---
+  otrasDirecciones?: DireccionSecundaria[];
+
+  // --- Validación oficial VIES (Comisión Europea) ---
+  viesValido?: boolean;
+  viesFechaConsulta?: string;
+  viesNombreOficial?: string;
 }
 
 export interface UnspscCode {

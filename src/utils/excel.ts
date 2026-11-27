@@ -23,6 +23,15 @@ export interface ParsedEmpresaRow {
   email: string;
   web: string;
   grupo: string;
+  facturacion?: string;
+  empleados?: string;
+  anoFundacion?: string;
+  formaJuridica?: string;
+  cnae?: string;
+  capitalSocial?: string;
+  plazoPago?: string;
+  metodoPago?: string;
+  iban?: string;
   tags: string[];
   esTambien: EmpresaTipo[];
   notas: string;
@@ -236,7 +245,8 @@ export const exportToExcel = (
     // 1. Empresas Sheet
     const empresasHeaders = [
       'ID', 'Nombre', 'Tipo', 'Estado', 'NIT_CIF', 'Direccion', 'CP', 'Ciudad', 'Provincia', 'Pais', 'Latitud', 'Longitud',
-      'Telefono', 'Email', 'Web', 'Grupo', 'Tags', 'RolesAdicionales', 'Notas', 'UNSPSC',
+      'Telefono', 'Email', 'Web', 'Grupo', 'Facturacion', 'Empleados', 'AnoFundacion', 'FormaJuridica', 'CNAE', 'CapitalSocial',
+      'PlazoPago', 'MetodoPago', 'IBAN', 'Tags', 'RolesAdicionales', 'Notas', 'UNSPSC',
       'Evaluacion_Plazos', 'Evaluacion_Calidad', 'Evaluacion_Flexibilidad', 'Evaluacion_Comentarios', 'FechaCreacion'
     ];
 
@@ -257,6 +267,15 @@ export const exportToExcel = (
       Email: safeString(e.email),
       Web: safeString(e.web),
       Grupo: safeString(e.grupo),
+      Facturacion: safeString(e.facturacion),
+      Empleados: safeString(e.empleados),
+      AnoFundacion: safeString(e.anoFundacion),
+      FormaJuridica: safeString(e.formaJuridica),
+      CNAE: safeString(e.cnae),
+      CapitalSocial: safeString(e.capitalSocial),
+      PlazoPago: safeString(e.plazoPago),
+      MetodoPago: safeString(e.metodoPago),
+      IBAN: safeString(e.iban),
       Tags: safeArrayToString(e.tags),
       RolesAdicionales: safeArrayToString(e.esTambien),
       Notas: safeString(e.notas),
@@ -289,6 +308,15 @@ export const exportToExcel = (
       { wch: 25 }, // Email
       { wch: 22 }, // Web
       { wch: 18 }, // Grupo
+      { wch: 16 }, // Facturacion
+      { wch: 14 }, // Empleados
+      { wch: 14 }, // AnoFundacion
+      { wch: 16 }, // FormaJuridica
+      { wch: 24 }, // CNAE
+      { wch: 16 }, // CapitalSocial
+      { wch: 20 }, // PlazoPago
+      { wch: 20 }, // MetodoPago
+      { wch: 26 }, // IBAN
       { wch: 20 }, // Tags
       { wch: 20 }, // RolesAdicionales
       { wch: 30 }, // Notas
@@ -738,6 +766,16 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const _lat = rawLat !== undefined && rawLat !== '' && !isNaN(Number(rawLat)) ? Number(rawLat) : undefined;
           const _lon = rawLon !== undefined && rawLon !== '' && !isNaN(Number(rawLon)) ? Number(rawLon) : undefined;
 
+          const facturacion = safeString(getRowField(normRow, ['facturacion', 'facturacionanual', 'cifranegocio']));
+          const empleados = safeString(getRowField(normRow, ['empleados', 'numeroempleados', 'plantilla']));
+          const anoFundacion = safeString(getRowField(normRow, ['anofundacion', 'fundacion', 'constitucion']));
+          const formaJuridica = safeString(getRowField(normRow, ['formajuridica', 'tipojuridico', 'sociedad']));
+          const cnae = safeString(getRowField(normRow, ['cnae', 'actividadcnae', 'codigocnae']));
+          const capitalSocial = safeString(getRowField(normRow, ['capitalsocial', 'capital']));
+          const plazoPago = safeString(getRowField(normRow, ['plazopago', 'terminos', 'condicionespago']));
+          const metodoPago = safeString(getRowField(normRow, ['metodopago', 'formapago']));
+          const iban = safeString(getRowField(normRow, ['iban', 'cuentabancaria', 'banco']));
+
           parsedEmpresas.push({
             ...(id ? { id } : {}),
             nombre,
@@ -754,6 +792,15 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             email,
             web,
             grupo,
+            ...(facturacion ? { facturacion } : {}),
+            ...(empleados ? { empleados } : {}),
+            ...(anoFundacion ? { anoFundacion } : {}),
+            ...(formaJuridica ? { formaJuridica } : {}),
+            ...(cnae ? { cnae } : {}),
+            ...(capitalSocial ? { capitalSocial } : {}),
+            ...(plazoPago ? { plazoPago } : {}),
+            ...(metodoPago ? { metodoPago } : {}),
+            ...(iban ? { iban } : {}),
             tags,
             esTambien,
             notas,

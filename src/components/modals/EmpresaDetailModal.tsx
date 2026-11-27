@@ -7,14 +7,15 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { 
   X, Save, Trash2, Tag, Plus, File, MapPin, Check, Sparkles, AlertCircle, 
   Search, Phone, Mail, ExternalLink, Calendar, Upload, FileText, Clock, ShieldCheck,
-  Building2
+  Building2, Loader2, DollarSign, Users, Landmark, CreditCard, Building, CheckCircle2, ChevronDown
 } from 'lucide-react';
 import { 
   Empresa, Contacto, Interaccion, Documento, Relacion, EmpresaTipo, EmpresaEstado,
-  UNSPSC_OPTIONS, UnspscCode, NotaItem 
+  UNSPSC_OPTIONS, UnspscCode, NotaItem, DireccionSecundaria 
 } from '../../types';
 import { OrganigramaTree } from './OrganigramaTree';
 import { NotasManager } from '../NotasManager';
+import { checkVatVies } from '../../services/viesService';
 
 const PAISES = [
   "España", "Portugal", "Francia", "Alemania", "Italia", "Reino Unido", 
@@ -281,6 +282,52 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   const [localTags, setLocalTags] = useState<string[]>(selectedEmpresa?.tags || []);
   const [localUnspscCodes, setLocalUnspscCodes] = useState<UnspscCode[]>(selectedEmpresa?.unspscCodes || []);
 
+  // Campos corporativos y financieros
+  const [localFacturacion, setLocalFacturacion] = useState(selectedEmpresa?.facturacion || '');
+  const [localEmpleados, setLocalEmpleados] = useState(selectedEmpresa?.empleados || '');
+  const [localAnoFundacion, setLocalAnoFundacion] = useState(selectedEmpresa?.anoFundacion || '');
+  const [localFormaJuridica, setLocalFormaJuridica] = useState(selectedEmpresa?.formaJuridica || '');
+  const [localCnae, setLocalCnae] = useState(selectedEmpresa?.cnae || '');
+  const [localCapitalSocial, setLocalCapitalSocial] = useState(selectedEmpresa?.capitalSocial || '');
+
+  // Condiciones comerciales y de pago
+  const [localPlazoPago, setLocalPlazoPago] = useState(selectedEmpresa?.plazoPago || '');
+  const [localMetodoPago, setLocalMetodoPago] = useState(selectedEmpresa?.metodoPago || '');
+  const [localIban, setLocalIban] = useState(selectedEmpresa?.iban || '');
+
+  // Sedes adicionales y almacenes
+  const [localOtrasDirecciones, setLocalOtrasDirecciones] = useState<DireccionSecundaria[]>(
+    selectedEmpresa?.otrasDirecciones || []
+  );
+  const [showAddDireccionModal, setShowAddDireccionModal] = useState(false);
+  const [newSedeNombre, setNewSedeNombre] = useState('');
+  const [newSedeDireccion, setNewSedeDireccion] = useState('');
+  const [newSedeCp, setNewSedeCp] = useState('');
+  const [newSedeCiudad, setNewSedeCiudad] = useState('');
+  const [newSedeProvincia, setNewSedeProvincia] = useState('');
+  const [newSedeTelefono, setNewSedeTelefono] = useState('');
+  const [newSedeNotas, setNewSedeNotas] = useState('');
+
+  // VIES verification state
+  const [isCheckingVies, setIsCheckingVies] = useState(false);
+  const [viesResult, setViesResult] = useState<{
+    valid: boolean;
+    message: string;
+    name?: string;
+    address?: string;
+  } | null>(() => {
+    if (selectedEmpresa?.viesValido !== undefined) {
+      return {
+        valid: selectedEmpresa.viesValido,
+        message: selectedEmpresa.viesValido
+          ? '✓ NIF Operador Intracomunitario activo en VIES (Comisión Europea)'
+          : '⚠️ NIF no registrado en el censo VIES de la Unión Europea',
+        name: selectedEmpresa.viesNombreOficial,
+      };
+    }
+    return null;
+  });
+
   // Performance evaluation state
   const [evalPlazos, setEvalPlazos] = useState(0);
   const [evalCalidad, setEvalCalidad] = useState(0);
@@ -349,6 +396,28 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     setLocalNotasHistorial(selectedEmpresa?.notasHistorial || []);
     setLocalTags(selectedEmpresa?.tags || []);
     setLocalUnspscCodes(selectedEmpresa?.unspscCodes || []);
+
+    setLocalFacturacion(selectedEmpresa?.facturacion || '');
+    setLocalEmpleados(selectedEmpresa?.empleados || '');
+    setLocalAnoFundacion(selectedEmpresa?.anoFundacion || '');
+    setLocalFormaJuridica(selectedEmpresa?.formaJuridica || '');
+    setLocalCnae(selectedEmpresa?.cnae || '');
+    setLocalCapitalSocial(selectedEmpresa?.capitalSocial || '');
+    setLocalPlazoPago(selectedEmpresa?.plazoPago || '');
+    setLocalMetodoPago(selectedEmpresa?.metodoPago || '');
+    setLocalIban(selectedEmpresa?.iban || '');
+    setLocalOtrasDirecciones(selectedEmpresa?.otrasDirecciones || []);
+    setViesResult(
+      selectedEmpresa?.viesValido !== undefined
+        ? {
+            valid: selectedEmpresa.viesValido,
+            message: selectedEmpresa.viesValido
+              ? '✓ NIF Operador Intracomunitario activo en VIES (Comisión Europea)'
+              : '⚠️ NIF no registrado en el censo VIES de la Unión Europea',
+            name: selectedEmpresa.viesNombreOficial,
+          }
+        : null
+    );
 
     setEvalPlazos(selectedEmpresa?.evaluacion?.plazos || 0);
     setEvalCalidad(selectedEmpresa?.evaluacion?.calidad || 0);
@@ -481,11 +550,90 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     if (field === 'tags') setLocalTags(value);
     if (field === 'unspscCodes') setLocalUnspscCodes(value);
 
+    // Nuevos campos corporativos, comerciales y de sedes
+    if (field === 'facturacion') setLocalFacturacion(value);
+    if (field === 'empleados') setLocalEmpleados(value);
+    if (field === 'anoFundacion') setLocalAnoFundacion(value);
+    if (field === 'formaJuridica') setLocalFormaJuridica(value);
+    if (field === 'cnae') setLocalCnae(value);
+    if (field === 'capitalSocial') setLocalCapitalSocial(value);
+    if (field === 'plazoPago') setLocalPlazoPago(value);
+    if (field === 'metodoPago') setLocalMetodoPago(value);
+    if (field === 'iban') setLocalIban(value);
+    if (field === 'otrasDirecciones') setLocalOtrasDirecciones(value);
+
     // If creating a new empresa, we only update local state until Save button is clicked
     if (isCreating || !selectedEmpresa?.id) return;
 
     const updated = { ...selectedEmpresa, [field]: value };
     await onUpdateEmpresa(updated);
+  };
+
+  const handleCheckVies = async () => {
+    if (!localNit.trim()) return;
+    setIsCheckingVies(true);
+    try {
+      const countryCode = localPais === 'Portugal' ? 'PT' : localPais === 'Francia' ? 'FR' : localPais === 'Alemania' ? 'DE' : localPais === 'Italia' ? 'IT' : 'ES';
+      const res = await checkVatVies(localNit, countryCode);
+      setViesResult(res);
+      if (!isCreating && selectedEmpresa?.id) {
+        await onUpdateEmpresa({
+          ...selectedEmpresa,
+          viesValido: res.valid,
+          viesFechaConsulta: res.requestDate,
+          viesNombreOficial: res.name || undefined,
+        });
+      }
+    } finally {
+      setIsCheckingVies(false);
+    }
+  };
+
+  const handleAddSede = async () => {
+    if (!newSedeNombre.trim() || !newSedeDireccion.trim()) {
+      alert('Por favor indica al menos el nombre de la sede y la dirección.');
+      return;
+    }
+    const newSede: DireccionSecundaria = {
+      id: `sede-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      nombre: newSedeNombre.trim(),
+      direccion: newSedeDireccion.trim(),
+      cp: newSedeCp.trim() || undefined,
+      ciudad: newSedeCiudad.trim() || localCiudad || '',
+      provincia: newSedeProvincia.trim() || localProvincia || '',
+      pais: localPais || 'España',
+      telefono: newSedeTelefono.trim() || undefined,
+      notas: newSedeNotas.trim() || undefined,
+    };
+
+    const updated = [...localOtrasDirecciones, newSede];
+    setLocalOtrasDirecciones(updated);
+    if (!isCreating && selectedEmpresa?.id) {
+      await onUpdateEmpresa({
+        ...selectedEmpresa,
+        otrasDirecciones: updated,
+      });
+    }
+
+    setNewSedeNombre('');
+    setNewSedeDireccion('');
+    setNewSedeCp('');
+    setNewSedeCiudad('');
+    setNewSedeProvincia('');
+    setNewSedeTelefono('');
+    setNewSedeNotas('');
+    setShowAddDireccionModal(false);
+  };
+
+  const handleRemoveSede = async (sedeId: string) => {
+    const updated = localOtrasDirecciones.filter((s) => s.id !== sedeId);
+    setLocalOtrasDirecciones(updated);
+    if (!isCreating && selectedEmpresa?.id) {
+      await onUpdateEmpresa({
+        ...selectedEmpresa,
+        otrasDirecciones: updated,
+      });
+    }
   };
 
   const handleNotasChange = async (historial: NotaItem[], serialized: string) => {
@@ -582,6 +730,19 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         notasHistorial: localNotasHistorial,
         tags: localTags,
         unspscCodes: localUnspscCodes,
+        facturacion: localFacturacion.trim() || undefined,
+        empleados: localEmpleados.trim() || undefined,
+        anoFundacion: localAnoFundacion.trim() || undefined,
+        formaJuridica: localFormaJuridica.trim() || undefined,
+        cnae: localCnae.trim() || undefined,
+        capitalSocial: localCapitalSocial.trim() || undefined,
+        plazoPago: localPlazoPago.trim() || undefined,
+        metodoPago: localMetodoPago.trim() || undefined,
+        iban: localIban.trim() || undefined,
+        otrasDirecciones: localOtrasDirecciones.length > 0 ? localOtrasDirecciones : undefined,
+        viesValido: viesResult?.valid,
+        viesFechaConsulta: viesResult?.valid !== undefined ? new Date().toISOString() : undefined,
+        viesNombreOficial: viesResult?.name || undefined,
         ...(isEvalFilled
           ? {
               evaluacion: {
@@ -1047,18 +1208,39 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               <label className="block text-xs font-bold text-slate-500 uppercase">
                 NIT / CIF (Identificación Fiscal)
               </label>
-              <input
-                type="text"
-                value={localNit}
-                onChange={(e) => {
-                  setLocalNit(e.target.value);
-                  setCreateError(null);
-                  if (!isCreating) handleInlineSave('nit', e.target.value);
-                }}
-                onBlur={() => !isCreating && handleBlurSave('nit', localNit)}
-                placeholder="Ej. B12345678"
-                className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
-              />
+              <div className="flex items-center gap-2 mt-1">
+                <input
+                  type="text"
+                  value={localNit}
+                  onChange={(e) => {
+                    setLocalNit(e.target.value);
+                    setCreateError(null);
+                    setViesResult(null);
+                    if (!isCreating) handleInlineSave('nit', e.target.value);
+                  }}
+                  onBlur={() => !isCreating && handleBlurSave('nit', localNit)}
+                  placeholder="Ej. B12345678"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                />
+                <button
+                  type="button"
+                  onClick={handleCheckVies}
+                  disabled={isCheckingVies || !localNit.trim()}
+                  title="Verificar NIF intracomunitario en el registro VIES de la Comisión Europea"
+                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 disabled:opacity-50 cursor-pointer transition-all"
+                >
+                  {isCheckingVies ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  VIES
+                </button>
+              </div>
+              {viesResult && (
+                <div className={`mt-1.5 text-[11px] font-semibold flex items-center gap-1.5 ${viesResult.valid ? 'text-emerald-600' : 'text-amber-600'}`}>
+                  <span>{viesResult.valid ? '✓ Operador Intracomunitario VIES activo' : `⚠️ ${viesResult.message || 'No figura como operador VIES activo'}`}</span>
+                  {viesResult.name && viesResult.name !== '---' && (
+                    <span className="text-slate-500 font-normal truncate">({viesResult.name})</span>
+                  )}
+                </div>
+              )}
             </div>
             <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
@@ -1158,6 +1340,318 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                 )}
               </div>
             </div>
+          </div>
+
+          {/* Datos Corporativos y Societarios */}
+          <div className="border-t border-slate-100 pt-5 space-y-4">
+            <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+              <Landmark className="w-4 h-4 text-indigo-600" /> Datos Corporativos y Societarios
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">Forma Jurídica</label>
+                <select
+                  value={localFormaJuridica}
+                  onChange={(e) => {
+                    setLocalFormaJuridica(e.target.value);
+                    if (!isCreating) handleInlineSave('formaJuridica', e.target.value);
+                  }}
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                >
+                  <option value="">Seleccionar...</option>
+                  <option value="S.L.">S.L. (Sociedad Limitada)</option>
+                  <option value="S.A.">S.A. (Sociedad Anónima)</option>
+                  <option value="S.L.U.">S.L.U.</option>
+                  <option value="Autónomo">Autónomo</option>
+                  <option value="Cooperativa">Cooperativa</option>
+                  <option value="S.C.">S.C. (Sociedad Civil)</option>
+                  <option value="Extranjera">Empresa Extranjera</option>
+                  <option value="Otro">Otro</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">Año Fundación</label>
+                <input
+                  type="text"
+                  value={localAnoFundacion}
+                  onChange={(e) => {
+                    setLocalAnoFundacion(e.target.value);
+                    if (!isCreating) handleInlineSave('anoFundacion', e.target.value);
+                  }}
+                  onBlur={() => !isCreating && handleBlurSave('anoFundacion', localAnoFundacion)}
+                  placeholder="Ej. 1998"
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">CNAE</label>
+                <input
+                  type="text"
+                  value={localCnae}
+                  onChange={(e) => {
+                    setLocalCnae(e.target.value);
+                    if (!isCreating) handleInlineSave('cnae', e.target.value);
+                  }}
+                  onBlur={() => !isCreating && handleBlurSave('cnae', localCnae)}
+                  placeholder="Ej. 2562 - Mecanizado"
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">Facturación Anual</label>
+                <select
+                  value={localFacturacion}
+                  onChange={(e) => {
+                    setLocalFacturacion(e.target.value);
+                    if (!isCreating) handleInlineSave('facturacion', e.target.value);
+                  }}
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                >
+                  <option value="">Sin especificar</option>
+                  <option value="< 1 M€">&lt; 1 M€</option>
+                  <option value="1 - 5 M€">1 - 5 M€</option>
+                  <option value="5 - 20 M€">5 - 20 M€</option>
+                  <option value="20 - 50 M€">20 - 50 M€</option>
+                  <option value="> 50 M€">&gt; 50 M€</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">Empleados</label>
+                <select
+                  value={localEmpleados}
+                  onChange={(e) => {
+                    setLocalEmpleados(e.target.value);
+                    if (!isCreating) handleInlineSave('empleados', e.target.value);
+                  }}
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                >
+                  <option value="">Sin especificar</option>
+                  <option value="1 - 10">1 - 10</option>
+                  <option value="11 - 50">11 - 50</option>
+                  <option value="51 - 250">51 - 250</option>
+                  <option value="> 250">&gt; 250</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">Capital Social</label>
+                <input
+                  type="text"
+                  value={localCapitalSocial}
+                  onChange={(e) => {
+                    setLocalCapitalSocial(e.target.value);
+                    if (!isCreating) handleInlineSave('capitalSocial', e.target.value);
+                  }}
+                  onBlur={() => !isCreating && handleBlurSave('capitalSocial', localCapitalSocial)}
+                  placeholder="Ej. 60.000 €"
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Condiciones Comerciales y Pago */}
+          <div className="border-t border-slate-100 pt-5 space-y-4">
+            <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+              <CreditCard className="w-4 h-4 text-emerald-600" /> Condiciones Comerciales y de Pago
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">Plazo de Pago</label>
+                <select
+                  value={localPlazoPago}
+                  onChange={(e) => {
+                    setLocalPlazoPago(e.target.value);
+                    if (!isCreating) handleInlineSave('plazoPago', e.target.value);
+                  }}
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                >
+                  <option value="">Sin especificar</option>
+                  <option value="Contado / Anticipado">Contado / Anticipado</option>
+                  <option value="30 días fecha factura">30 días fecha factura</option>
+                  <option value="60 días fecha factura">60 días fecha factura</option>
+                  <option value="Confirming 60 días">Confirming 60 días</option>
+                  <option value="Confirming 90 días">Confirming 90 días</option>
+                  <option value="Otro">Otro</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">Método de Pago</label>
+                <select
+                  value={localMetodoPago}
+                  onChange={(e) => {
+                    setLocalMetodoPago(e.target.value);
+                    if (!isCreating) handleInlineSave('metodoPago', e.target.value);
+                  }}
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                >
+                  <option value="">Sin especificar</option>
+                  <option value="Transferencia bancaria">Transferencia bancaria</option>
+                  <option value="Confirming">Confirming</option>
+                  <option value="Domiciliación SEPA">Domiciliación SEPA</option>
+                  <option value="Pagaré">Pagaré</option>
+                  <option value="Tarjeta / Otro">Tarjeta / Otro</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">IBAN</label>
+                <input
+                  type="text"
+                  value={localIban}
+                  onChange={(e) => {
+                    setLocalIban(e.target.value);
+                    if (!isCreating) handleInlineSave('iban', e.target.value);
+                  }}
+                  onBlur={() => !isCreating && handleBlurSave('iban', localIban)}
+                  placeholder="Ej. ES91 2100 0418 4502..."
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-mono text-xs"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Otras Sedes y Almacenes */}
+          <div className="border-t border-slate-100 pt-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+                <Building className="w-4 h-4 text-amber-600" /> Otras Sedes, Plantas y Almacenes
+              </h4>
+              <button
+                type="button"
+                onClick={() => setShowAddDireccionModal(!showAddDireccionModal)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {showAddDireccionModal ? 'Cancelar' : 'Añadir sede'}
+              </button>
+            </div>
+
+            {showAddDireccionModal && (
+              <div className="p-3.5 bg-amber-50/50 border border-amber-200 rounded-xl space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase">Nombre / Tipo de Sede *</label>
+                    <input
+                      type="text"
+                      value={newSedeNombre}
+                      onChange={(e) => setNewSedeNombre(e.target.value)}
+                      placeholder="Ej. Almacén Levante, Planta Bilbao..."
+                      className="mt-1 w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase">Dirección *</label>
+                    <input
+                      type="text"
+                      value={newSedeDireccion}
+                      onChange={(e) => setNewSedeDireccion(e.target.value)}
+                      placeholder="Calle, Polígono, Nave..."
+                      className="mt-1 w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase">CP</label>
+                      <input
+                        type="text"
+                        value={newSedeCp}
+                        onChange={(e) => setNewSedeCp(e.target.value)}
+                        placeholder="46001"
+                        className="mt-1 w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase">Ciudad</label>
+                      <input
+                        type="text"
+                        value={newSedeCiudad}
+                        onChange={(e) => setNewSedeCiudad(e.target.value)}
+                        placeholder="Valencia"
+                        className="mt-1 w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase">Provincia</label>
+                      <input
+                        type="text"
+                        value={newSedeProvincia}
+                        onChange={(e) => setNewSedeProvincia(e.target.value)}
+                        placeholder="Valencia"
+                        className="mt-1 w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase">Teléfono</label>
+                      <input
+                        type="text"
+                        value={newSedeTelefono}
+                        onChange={(e) => setNewSedeTelefono(e.target.value)}
+                        placeholder="+34 96..."
+                        className="mt-1 w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase">Notas de la sede</label>
+                  <input
+                    type="text"
+                    value={newSedeNotas}
+                    onChange={(e) => setNewSedeNotas(e.target.value)}
+                    placeholder="Horario de descargas, muelle..."
+                    className="mt-1 w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleAddSede}
+                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
+                  >
+                    Guardar Sede
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {localOtrasDirecciones.length === 0 ? (
+              <p className="text-xs text-slate-400 italic">No hay sedes secundarias ni almacenes registrados.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {localOtrasDirecciones.map((sede) => (
+                  <div
+                    key={sede.id}
+                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5 truncate">
+                        <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        {sede.nombre}
+                      </p>
+                      <p className="text-[11px] text-slate-600 truncate">{sede.direccion}</p>
+                      <p className="text-[10px] text-slate-500">
+                        {[sede.cp, sede.ciudad, sede.provincia].filter(Boolean).join(', ')}
+                      </p>
+                      {sede.telefono && (
+                        <p className="text-[10px] text-indigo-600 font-medium flex items-center gap-1">
+                          <Phone className="w-3 h-3" /> {sede.telefono}
+                        </p>
+                      )}
+                      {sede.notas && <p className="text-[10px] text-slate-400 italic">{sede.notas}</p>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSede(sede.id)}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer shrink-0"
+                      title="Eliminar sede"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Tipología del Proveedor */}
