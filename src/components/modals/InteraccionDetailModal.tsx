@@ -155,16 +155,16 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
           className="w-full max-w-6xl 2xl:max-w-7xl bg-white rounded-2xl shadow-2xl flex flex-col h-[94vh] sm:h-[90vh] max-h-[94vh] sm:max-h-[90vh] border border-slate-200 overflow-hidden"
         >
           {/* Header creación */}
-          <div className="p-6 bg-amber-600 text-white flex items-start justify-between">
+          <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between">
             <div className="flex-1 mr-4">
-              <span className="text-xs font-bold text-amber-200 uppercase tracking-widest">
+              <span className="text-[10px] font-bold text-amber-200 uppercase tracking-widest">
                 Nueva Interacción
               </span>
-              <div className="flex flex-wrap gap-3 mt-2">
+              <div className="flex flex-wrap gap-2 mt-1">
                 <select
                   value={draftTipo}
                   onChange={(e) => setDraftTipo(e.target.value)}
-                  className="bg-amber-700/50 border border-amber-400 text-white rounded-lg py-1.5 px-3 text-sm font-semibold outline-none focus:border-amber-200 cursor-pointer"
+                  className="bg-amber-700/50 border border-amber-400 text-white rounded-lg py-1 px-2.5 text-xs font-semibold outline-none focus:border-amber-200 cursor-pointer"
                 >
                   <option value="reunion">🤝 Reunión presencial</option>
                   <option value="videollamada">📹 Videollamada</option>
@@ -177,7 +177,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 <select
                   value={draftEstado}
                   onChange={(e) => setDraftEstado(e.target.value)}
-                  className="bg-amber-700/50 border border-amber-400 text-white rounded-lg py-1.5 px-3 text-sm font-semibold outline-none focus:border-amber-200 cursor-pointer"
+                  className="bg-amber-700/50 border border-amber-400 text-white rounded-lg py-1 px-2.5 text-xs font-semibold outline-none focus:border-amber-200 cursor-pointer"
                 >
                   <option value="pendiente">Pendiente</option>
                   <option value="completada">Completada</option>
@@ -186,7 +186,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                   type="date"
                   value={draftFecha}
                   onChange={(e) => setDraftFecha(e.target.value)}
-                  className="bg-amber-700/50 border border-amber-400 text-white rounded-lg py-1.5 px-3 text-sm font-semibold outline-none focus:border-amber-200"
+                  className="bg-amber-700/50 border border-amber-400 text-white rounded-lg py-0.5 px-2 text-xs font-semibold outline-none focus:border-amber-200"
                 />
               </div>
               <input
@@ -194,36 +194,47 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 value={draftAsunto}
                 onChange={(e) => setDraftAsunto(e.target.value)}
                 placeholder="Asunto de la interacción..."
-                className="mt-3 w-full bg-amber-700/40 border border-amber-400 text-white placeholder-amber-200 rounded-lg py-2 px-3 text-xl font-bold outline-none focus:border-amber-100"
+                className="mt-2 w-full bg-amber-700/40 border border-amber-400 text-white placeholder-amber-200 rounded-lg py-1.5 px-3 text-lg font-bold outline-none focus:border-amber-100"
                 autoFocus
               />
             </div>
             <button
               onClick={onClose}
-              className="p-2 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
+              className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           {/* Body creación */}
-          <div className="p-6 space-y-6 flex-1 overflow-y-auto">
-            <div className="space-y-4">
-              {/* Lugar / Ubicación (destacado si es presencial o videollamada) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase flex items-center gap-1.5">
-                  <span>📍 Lugar / Ubicación donde se produjo</span>
-                  <span className="text-[11px] text-slate-400 font-normal lowercase">
-                    (para reuniones presenciales, visitas, ferias o sede)
-                  </span>
-                </label>
-                <input
-                  type="text"
-                  value={draftLugar}
-                  onChange={(e) => setDraftLugar(e.target.value)}
-                  placeholder="Ej: Sede central Madrid, Restaurante El Olivo, Feria IFEMA Stand 4B..."
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
-                />
+          <div className="px-5 py-3.5 space-y-3 flex-1 overflow-y-auto">
+            <div className="space-y-3">
+              {/* Lugar y Fecha Límite en rejilla 2 columnas */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase flex items-center gap-1.5">
+                    <span>📍 Lugar / Ubicación</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={draftLugar}
+                    onChange={(e) => setDraftLugar(e.target.value)}
+                    placeholder="Ej: Sede Madrid, Restaurante, Feria IFEMA..."
+                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase">
+                    ⏰ Fecha Límite de Resolución
+                  </label>
+                  <input
+                    type="date"
+                    value={draftFechaLimite}
+                    onChange={(e) => setDraftFechaLimite(e.target.value)}
+                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                  />
+                </div>
               </div>
 
               {/* Descripción */}
@@ -234,21 +245,8 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 <textarea
                   value={localDescripcion}
                   onChange={(e) => setLocalDescripcion(e.target.value)}
-                  rows={4}
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
-                />
-              </div>
-
-              {/* Fecha límite */}
-              <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase">
-                  ⏰ Fecha Límite de Resolución
-                </label>
-                <input
-                  type="date"
-                  value={draftFechaLimite}
-                  onChange={(e) => setDraftFechaLimite(e.target.value)}
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                  rows={2}
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
                 />
               </div>
 
@@ -262,7 +260,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                   onChange={(e) => setLocalResolucion(e.target.value)}
                   rows={2}
                   placeholder="Borrador de resolución..."
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
                 />
               </div>
 
@@ -417,17 +415,17 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
           </div>
 
           {/* Footer creación */}
-          <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
+          <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
             <button
               onClick={onClose}
-              className="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-50 transition-colors shadow-sm text-sm cursor-pointer"
+              className="px-4 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-50 transition-colors shadow-xs text-xs cursor-pointer"
             >
               Cancelar
             </button>
             <button
               onClick={handleCreate}
               disabled={!draftAsunto.trim() || isSaving}
-              className="px-6 py-2.5 bg-amber-600 text-white font-bold rounded-lg hover:bg-amber-700 transition-colors shadow-sm text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-5 py-1.5 bg-amber-600 text-white font-bold rounded-lg hover:bg-amber-700 transition-colors shadow-xs text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSaving ? 'Guardando...' : '✓ Crear Interacción'}
             </button>
@@ -495,13 +493,13 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
         className="w-full max-w-6xl 2xl:max-w-7xl bg-white rounded-2xl shadow-2xl flex flex-col h-[94vh] sm:h-[90vh] max-h-[94vh] sm:max-h-[90vh] border border-slate-200 overflow-hidden"
       >
         {/* Header */}
-        <div className="p-6 bg-amber-600 text-white flex items-start justify-between">
+        <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between">
           <div className="flex-1 mr-4">
-            <div className="flex flex-wrap items-center gap-2 mb-2">
+            <div className="flex flex-wrap items-center gap-1.5 mb-1">
               <select
                 value={selectedInteraccion.tipo}
                 onChange={(e) => actualizarInteraccion({ tipo: e.target.value as any })}
-                className="bg-amber-700/60 border border-amber-400 text-white rounded-lg py-1 px-2.5 text-xs font-bold outline-none focus:border-amber-200 cursor-pointer"
+                className="bg-amber-700/60 border border-amber-400 text-white rounded-lg py-0.5 px-2 text-xs font-bold outline-none focus:border-amber-200 cursor-pointer"
               >
                 <option value="reunion">🤝 Reunión presencial</option>
                 <option value="videollamada">📹 Videollamada</option>
@@ -514,7 +512,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
               <select
                 value={selectedInteraccion.estado}
                 onChange={(e) => actualizarInteraccion({ estado: e.target.value as any })}
-                className="bg-amber-700/60 border border-amber-400 text-white rounded-lg py-1 px-2.5 text-xs font-bold outline-none focus:border-amber-200 cursor-pointer"
+                className="bg-amber-700/60 border border-amber-400 text-white rounded-lg py-0.5 px-2 text-xs font-bold outline-none focus:border-amber-200 cursor-pointer"
               >
                 <option value="pendiente">⏳ Pendiente</option>
                 <option value="completada">✅ Completada</option>
@@ -526,24 +524,27 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 className="bg-amber-700/60 border border-amber-400 text-white rounded-lg py-0.5 px-2 text-xs font-semibold outline-none focus:border-amber-200"
               />
               {selectedInteraccion.lugar && (
-                <span className="text-xs text-amber-100 flex items-center gap-1 bg-amber-700/40 px-2.5 py-0.5 rounded-lg border border-amber-500/30">
+                <span className="text-[11px] text-amber-100 flex items-center gap-1 bg-amber-700/40 px-2 py-0.5 rounded-lg border border-amber-500/30">
                   📍 {selectedInteraccion.lugar}
                 </span>
               )}
             </div>
-            <h2 className="text-2xl font-bold mt-1 text-slate-50">{selectedInteraccion.asunto}</h2>
+            <h2 className="text-xl font-bold mt-0.5 text-slate-50">{selectedInteraccion.asunto}</h2>
           </div>
           <button
             onClick={handleCloseConGuardado}
-            className="p-2 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
+            className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-6 space-y-6 flex-1 overflow-y-auto">
-          <div className="flex flex-wrap gap-2 pb-4 border-b border-slate-100">
+        <div className="px-5 py-3.5 space-y-3 flex-1 overflow-y-auto">
+          <div className="flex flex-wrap items-center gap-2 pb-2.5 border-b border-slate-100">
+            <span className="text-[11px] text-slate-400">
+              Todos los cambios se guardan automáticamente
+            </span>
             <button
               onClick={() => {
                 askConfirmation(
@@ -555,29 +556,60 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                   }
                 );
               }}
-              className="ml-auto inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-lg bg-slate-50 text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-all cursor-pointer"
+              className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-50 text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-all cursor-pointer"
             >
-              <Trash2 className="w-4 h-4" /> Eliminar
+              <Trash2 className="w-3.5 h-3.5" /> Eliminar
             </button>
           </div>
 
           {/* Status and description */}
-          <div className="space-y-4">
-            {/* Lugar donde se produjo */}
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase flex items-center gap-1.5">
-                <span>📍 Lugar / Ubicación donde se produjo</span>
-                <span className="text-[11px] text-slate-400 font-normal lowercase">
-                  (para reuniones presenciales, visitas, ferias o sede)
-                </span>
-              </label>
-              <input
-                type="text"
-                value={selectedInteraccion.lugar || ''}
-                onChange={(e) => actualizarInteraccion({ lugar: e.target.value })}
-                placeholder="Ej: Sede central Madrid, Restaurante El Olivo, Feria IFEMA Stand 4B..."
-                className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
-              />
+          <div className="space-y-3">
+            {/* Lugar y Fecha Límite en rejilla 2 columnas */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase flex items-center gap-1.5">
+                  <span>📍 Lugar / Ubicación</span>
+                </label>
+                <input
+                  type="text"
+                  value={selectedInteraccion.lugar || ''}
+                  onChange={(e) => actualizarInteraccion({ lugar: e.target.value })}
+                  placeholder="Ej: Sede central, Restaurante, Feria IFEMA..."
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">
+                  ⏰ Fecha Límite de Resolución
+                </label>
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    type="date"
+                    value={selectedInteraccion.fechaLimite || ''}
+                    onChange={(e) => {
+                      const val = e.target.value || null;
+                      actualizarInteraccion({ fechaLimite: val });
+                    }}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                  />
+                  {selectedInteraccion.pasos && selectedInteraccion.pasos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const defDate = obtenerFechaLimiteDefecto(selectedInteraccion.pasos);
+                        if (defDate) {
+                          actualizarInteraccion({ fechaLimite: defDate });
+                        }
+                      }}
+                      className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-lg border border-indigo-150 transition-colors shrink-0 cursor-pointer"
+                      title="Sincronizar con el plazo más largo de los pasos o compromisos"
+                    >
+                      Calcular
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div>
@@ -592,44 +624,9 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                     actualizarInteraccion({ descripcion: localDescripcion });
                   }
                 }}
-                rows={4}
-                className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                rows={2}
+                className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase">
-                ⏰ Fecha Límite de Resolución
-              </label>
-              <div className="mt-1 flex gap-2">
-                <input
-                  type="date"
-                  value={selectedInteraccion.fechaLimite || ''}
-                  onChange={(e) => {
-                    const val = e.target.value || null;
-                    actualizarInteraccion({ fechaLimite: val });
-                  }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
-                />
-                {selectedInteraccion.pasos && selectedInteraccion.pasos.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const defDate = obtenerFechaLimiteDefecto(selectedInteraccion.pasos);
-                      if (defDate) {
-                        actualizarInteraccion({ fechaLimite: defDate });
-                      }
-                    }}
-                    className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-lg border border-indigo-150 transition-colors shrink-0 cursor-pointer"
-                    title="Sincronizar con el plazo más largo de los pasos o compromisos"
-                  >
-                    Calcular de Pasos
-                  </button>
-                )}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-1 font-medium">
-                Por defecto se sincroniza al plazo más largo de los pasos o compromisos. Puedes cambiarla libremente.
-              </p>
             </div>
 
             <div>
@@ -646,7 +643,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 }}
                 rows={2}
                 placeholder="Borrador de resolución..."
-                className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
               />
             </div>
 
@@ -962,23 +959,23 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
           <button
             onClick={() => {
               const nuevoEstado = selectedInteraccion.estado === 'pendiente' ? 'completada' : 'pendiente';
               actualizarInteraccion({ estado: nuevoEstado });
             }}
-            className={`px-4 py-2 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
+            className={`px-3.5 py-1.5 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
               selectedInteraccion.estado === 'completada'
                 ? 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
-                : 'bg-emerald-600 border-emerald-700 text-white hover:bg-emerald-700 shadow-sm'
+                : 'bg-emerald-600 border-emerald-700 text-white hover:bg-emerald-700 shadow-xs'
             }`}
           >
             {selectedInteraccion.estado === 'completada' ? 'Reabrir como Pendiente' : '✓ Marcar como Completada'}
           </button>
           <button
             onClick={handleCloseConGuardado}
-            className="px-5 py-2.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-50 transition-colors shadow-sm text-sm cursor-pointer"
+            className="px-4 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-50 transition-colors shadow-xs text-xs cursor-pointer"
           >
             Cerrar
           </button>

@@ -255,10 +255,6 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   onUpdateInteraccion,
   askConfirmation,
 }) => {
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiResponse, setAiResponse] = useState<string | null>(null);
-  const [aiError, setAiError] = useState('');
-
   // Local state for all fields (supports immediate creation & smooth editing)
   const [localNombre, setLocalNombre] = useState(selectedEmpresa?.nombre || '');
   const [localTipo, setLocalTipo] = useState<EmpresaTipo>(selectedEmpresa?.tipo || 'fabricante');
@@ -424,8 +420,6 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     setEvalFlexibilidad(selectedEmpresa?.evaluacion?.flexibilidad || 0);
     setEvalComentarios(selectedEmpresa?.evaluacion?.comentarios || '');
     setEvalSaveSuccess(false);
-    setAiResponse(null);
-    setAiError('');
     setShowAddInterFormEmp(false);
     setShowAddDocForm(false);
   }, [selectedEmpresa, isCreating]);
@@ -767,50 +761,6 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     }
   };
 
-  const generateAiInsights = async () => {
-    if (!selectedEmpresa?.id) return;
-    setAiLoading(true);
-    setAiError('');
-    try {
-      const conts = contactos.filter(
-        (c) => c.empresaId === selectedEmpresa.id || c.empresaIds?.includes(selectedEmpresa.id!)
-      );
-      const cids = conts.map((c) => c.id);
-      const history = interacciones
-        .filter((i) => {
-          const ids = i.contactoIds?.length ? i.contactoIds : (i.contactoId ? [i.contactoId] : []);
-          return ids.some((cid) => cids.includes(cid));
-        })
-        .map((i) => ({
-          date: i.fecha,
-          type: i.tipo,
-          title: i.asunto,
-          desc: i.descripcion,
-          res: i.resolucion,
-        }));
-
-      const resp = await fetch('/api/ai-insights', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          entityType: 'empresa',
-          name: localNombre || selectedEmpresa.nombre,
-          details: selectedEmpresa,
-          history,
-        }),
-      });
-
-      if (!resp.ok) throw new Error('Error al conectar con el servicio de IA');
-      const data = await resp.json();
-      setAiResponse(data.insights);
-    } catch (err) {
-      console.error(err);
-      setAiError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
   const renderStars = (currentVal: number, setVal: (v: number) => void) => (
     <div className="flex items-center gap-1.5">
       {[1, 2, 3, 4, 5].map((star) => (
@@ -859,9 +809,9 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         className="w-full max-w-6xl 2xl:max-w-7xl bg-white rounded-2xl shadow-2xl flex flex-col h-[94vh] sm:h-[90vh] max-h-[94vh] sm:max-h-[90vh] border border-slate-200 overflow-hidden"
       >
         {/* Header */}
-        <div className="p-6 bg-slate-900 text-white flex items-start justify-between">
+        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-start justify-between">
           <div>
-            <div className="flex flex-wrap gap-1 mb-1.5">
+            <div className="flex flex-wrap gap-1 mb-1">
               {isCreating ? (
                 <span className="text-[10px] font-bold text-indigo-200 bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-400/20 uppercase tracking-wider">
                   ✨ Alta de Proveedor
@@ -885,22 +835,22 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                   ))
               )}
             </div>
-            <h2 className="text-2xl font-bold mt-1 text-slate-50">
+            <h2 className="text-xl font-bold text-slate-50">
               {isCreating ? (localNombre.trim() || 'Nuevo Proveedor') : (localNombre || selectedEmpresa?.nombre)}
             </h2>
             {isCreating ? (
-              <div className="flex items-center gap-2 mt-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
-                  ✨ Ficha Completa
+              <div className="flex items-center gap-2 mt-1">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
+                  ✨ Ficha Proveedor
                 </span>
                 <span className="text-xs text-indigo-200 font-medium">
-                  Rellena todos los campos para dar de alta al proveedor
+                  Rellena los campos para dar de alta al proveedor
                 </span>
               </div>
             ) : (
-              <div className="flex items-center gap-2 mt-2">
+              <div className="flex items-center gap-2 mt-1">
                 <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide border ${
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide border ${
                     selectedEmpresa?.estado === 'homologado' || selectedEmpresa?.estado === 'validado'
                       ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
                       : selectedEmpresa?.estado === 'en_proceso'
@@ -939,7 +889,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                       3;
                     return (
                       <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border ${
                           avg >= 4.0
                             ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
                             : avg >= 2.5
@@ -957,40 +907,34 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-6 space-y-6 flex-1 overflow-y-auto">
+        <div className="px-5 py-3.5 space-y-3 flex-1 overflow-y-auto">
           {/* Action Toolbar for existing companies */}
           {!isCreating && selectedEmpresa?.id && (
-            <div className="flex flex-wrap gap-2 pb-4 border-b border-slate-100">
+            <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-slate-100">
               <button
                 onClick={() => onGeneratePDF(selectedEmpresa)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-all cursor-pointer"
               >
-                <File className="w-4 h-4" /> Exportar PDF
+                <File className="w-3.5 h-3.5" /> Exportar PDF
               </button>
               <button
                 onClick={() => onGeocodeManual(selectedEmpresa.id!)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-all cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-all cursor-pointer"
               >
-                <MapPin className="w-4 h-4" /> Fijar ubicación
+                <MapPin className="w-3.5 h-3.5" /> Fijar ubicación
               </button>
               {selectedEmpresa._lat && selectedEmpresa._lon && (
-                <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg font-mono font-medium">
+                <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-lg font-mono font-medium">
                   📍 {selectedEmpresa._lat.toFixed(5)}, {selectedEmpresa._lon.toFixed(5)}
                 </span>
               )}
-              <button
-                onClick={generateAiInsights}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-all cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" /> Análisis IA Copilot
-              </button>
               <button
                 onClick={() => {
                   askConfirmation(
@@ -1002,18 +946,18 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                     }
                   );
                 }}
-                className="ml-auto inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-lg bg-slate-50 text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-all cursor-pointer"
+                className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-50 text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-all cursor-pointer"
               >
-                <Trash2 className="w-4 h-4" /> Eliminar
+                <Trash2 className="w-3.5 h-3.5" /> Eliminar
               </button>
             </div>
           )}
 
           {/* Duplicate Supplier Banner */}
           {duplicateEmpresa && (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start justify-between gap-3 shadow-xs">
-              <div className="flex items-start gap-2.5">
-                <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-start justify-between gap-3 shadow-xs">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                 <div>
                   <h4 className="text-xs font-bold text-amber-900">
                     Posible proveedor duplicado detectado
@@ -1032,58 +976,30 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                     onOpenEmpresa(duplicateEmpresa.id);
                   }
                 }}
-                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg transition-colors shrink-0 cursor-pointer shadow-xs"
+                className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg transition-colors shrink-0 cursor-pointer shadow-xs"
               >
-                Ver Ficha Existente
+                Ver Ficha
               </button>
             </div>
           )}
 
           {/* Creation Error Banner */}
           {createError && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-700 flex items-center gap-2">
+            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-700 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{createError}</span>
             </div>
           )}
 
-          {/* AI Insights Display */}
-          {aiLoading && (
-            <div className="bg-indigo-50 border border-indigo-100 p-4 rounded-xl animate-pulse text-sm text-indigo-700 font-semibold flex items-center gap-2">
-              <Sparkles className="w-4 h-4 animate-bounce" /> Generando informe de IA con Gemini...
-            </div>
-          )}
-          {aiError && (
-            <div className="bg-rose-50 border border-rose-100 p-4 rounded-xl text-xs text-rose-600 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4" /> {aiError}
-            </div>
-          )}
-          {aiResponse && (
-            <div className="bg-gradient-to-br from-indigo-50/50 to-purple-50/50 border border-indigo-100 p-5 rounded-xl text-sm text-slate-700 relative shadow-sm">
-              <button
-                onClick={() => setAiResponse(null)}
-                className="absolute top-3 right-3 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-              <h4 className="font-bold text-indigo-900 flex items-center gap-1.5 mb-2.5">
-                <Sparkles className="w-4.5 h-4.5 text-indigo-500" /> Resumen Ejecutivo e Insights de IA
-              </h4>
-              <div className="prose prose-indigo text-xs whitespace-pre-wrap leading-relaxed">
-                {aiResponse}
-              </div>
-            </div>
-          )}
-
           {/* Nombre de la Empresa / Razón Social (Bloque Superior Destacado) */}
-          <div className="p-4 bg-indigo-50/40 border border-indigo-100 rounded-2xl">
+          <div className="p-3 bg-indigo-50/40 border border-indigo-100 rounded-xl">
             <label className="block text-xs font-bold text-indigo-950 uppercase flex items-center justify-between mb-1">
               <span className="flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-indigo-600" />
                 Nombre de la Empresa / Razón Social *
               </span>
               <span className="text-[10px] text-slate-400 font-medium">
-                {isCreating ? 'Obligatorio' : 'Se guarda automáticamente'}
+                {isCreating ? 'Obligatorio' : 'Guardado auto'}
               </span>
             </label>
             <input
@@ -1097,12 +1013,12 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               }}
               onBlur={() => !isCreating && handleBlurSave('nombre', localNombre)}
               placeholder="Ej. Suministros Industriales Ibérica S.L."
-              className="w-full bg-white border border-slate-200 rounded-lg py-2 px-3 text-sm font-bold text-slate-800 focus:border-indigo-500 outline-none transition-all shadow-2xs"
+              className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-3 text-sm font-bold text-slate-800 focus:border-indigo-500 outline-none transition-all shadow-2xs"
             />
           </div>
 
           {/* Direct contact shortcuts */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
             <div>
               <label className="block text-[10px] font-bold text-slate-400 uppercase">Teléfono central</label>
               <div className="flex items-center gap-1 mt-0.5">
@@ -1343,11 +1259,11 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
           </div>
 
           {/* Datos Corporativos y Societarios */}
-          <div className="border-t border-slate-100 pt-5 space-y-4">
-            <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+          <div className="border-t border-slate-100 pt-3.5 space-y-2.5">
+            <h4 className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-2">
               <Landmark className="w-4 h-4 text-indigo-600" /> Datos Corporativos y Societarios
             </h4>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase">Forma Jurídica</label>
                 <select
@@ -1450,11 +1366,11 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
           </div>
 
           {/* Condiciones Comerciales y Pago */}
-          <div className="border-t border-slate-100 pt-5 space-y-4">
-            <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+          <div className="border-t border-slate-100 pt-3.5 space-y-2.5">
+            <h4 className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-emerald-600" /> Condiciones Comerciales y de Pago
             </h4>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase">Plazo de Pago</label>
                 <select
@@ -2891,7 +2807,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
           {isCreating ? (
             <>
               <div className="text-xs text-slate-500 font-medium hidden sm:block">
