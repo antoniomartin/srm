@@ -166,12 +166,12 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
 
     return (
       <div
-        className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px] z-50 flex justify-end transition-opacity duration-300"
+        className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex transition-opacity duration-300"
         onClick={onClose}
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-full sm:w-[620px] md:w-[680px] lg:w-[740px] xl:w-[820px] 2xl:w-[900px] h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
+          className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
         >
           {/* Header creación */}
           <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between">
@@ -519,12 +519,12 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px] z-50 flex justify-end transition-opacity duration-300"
+      className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex transition-opacity duration-300"
       onClick={handleCloseConGuardado}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:w-[620px] md:w-[680px] lg:w-[740px] xl:w-[820px] 2xl:w-[900px] h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
+        className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
       >
         {/* Header */}
         <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between">

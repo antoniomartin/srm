@@ -26,7 +26,6 @@ import { Empresa, Contacto, Interaccion, Documento, Relacion, GrupoRelacion, UNS
 import { CompanyCard } from './components/CompanyCard';
 import { ContactCard } from './components/ContactCard';
 import { InteractionCard } from './components/InteractionCard';
-import { DashboardStats } from './components/DashboardStats';
 import { CustomCalendar } from './components/CustomCalendar';
 import { LeafletMap } from './components/LeafletMap';
 import { FichasModales } from './components/FichasModales';
@@ -1599,6 +1598,14 @@ export default function App() {
     pendientes: interacciones.filter(i => i.estado === 'pendiente').length
   });
 
+  const totalAlertas = overdueInteractions.length + expiringDocs.length + inactiveCompanies.length;
+  const totalEmpresasConMapa = useMemo(() => empresas.filter(e => e.lat && e.lng).length, [empresas]);
+  const totalEtiquetas = useMemo(() => new Set([
+    ...empresas.flatMap(e => e.tags || []),
+    ...contactos.flatMap(c => c.tags || []),
+    ...interacciones.flatMap(i => i.tags || [])
+  ]).size, [empresas, contactos, interacciones]);
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white">
@@ -1713,6 +1720,9 @@ export default function App() {
             title={`Proveedores (${empresas.length})`}
           >
             <Building2 className="w-5 h-5" />
+            <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-slate-800 text-[9px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700/80 shadow-xs">
+              {empresas.length}
+            </span>
             {currentTab === 'empresas' && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
@@ -1728,6 +1738,9 @@ export default function App() {
             title={`Contactos (${contactos.length})`}
           >
             <Users className="w-5 h-5" />
+            <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-slate-800 text-[9px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700/80 shadow-xs">
+              {contactos.length}
+            </span>
             {currentTab === 'contactos' && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
@@ -1743,6 +1756,9 @@ export default function App() {
             title={`Interacciones (${interacciones.length})`}
           >
             <MessageSquare className="w-5 h-5" />
+            <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-slate-800 text-[9px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700/80 shadow-xs">
+              {interacciones.length}
+            </span>
             {currentTab === 'interacciones' && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
@@ -1755,9 +1771,14 @@ export default function App() {
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
-            title="Mapa de Sedes"
+            title={`Mapa de Sedes (${totalEmpresasConMapa})`}
           >
             <MapPin className="w-5 h-5" />
+            {totalEmpresasConMapa > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-slate-800 text-[9px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700/80 shadow-xs">
+                {totalEmpresasConMapa}
+              </span>
+            )}
             {currentTab === 'mapa' && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
@@ -1770,9 +1791,14 @@ export default function App() {
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
-            title="Gestión de Etiquetas"
+            title={`Gestión de Etiquetas (${totalEtiquetas})`}
           >
             <Tag className="w-5 h-5" />
+            {totalEtiquetas > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-slate-800 text-[9px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700/80 shadow-xs">
+                {totalEtiquetas}
+              </span>
+            )}
             {currentTab === 'etiquetas' && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
@@ -1792,11 +1818,13 @@ export default function App() {
           <button
             onClick={() => setShowAlertsModal(true)}
             className="relative w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-400 hover:bg-slate-900 transition-all cursor-pointer"
-            title="Alertas de atención"
+            title={`Alertas de atención (${totalAlertas})`}
           >
             <AlertTriangle className="w-5 h-5" />
-            {(overdueInteractions.length + expiringDocs.length + inactiveCompanies.length) > 0 && (
-              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-slate-950 animate-pulse" />
+            {totalAlertas > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-rose-600 text-[9px] font-extrabold text-white flex items-center justify-center border border-slate-950 shadow-xs animate-pulse">
+                {totalAlertas}
+              </span>
             )}
           </button>
 
@@ -1906,9 +1934,6 @@ export default function App() {
 
         {/* Workspace Body */}
         <main className="flex-1 w-full max-w-7xl 2xl:max-w-full px-3 sm:px-6 py-4 space-y-4">
-          {/* Dashboard Stats */}
-          <DashboardStats stats={getStats()} onNavigate={(tab) => { setCurrentTab(tab); setQuickFilter(''); }} />
-
           {/* Main List & Content Section */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
           {/* Action Sub-Toolbar */}
@@ -2792,7 +2817,12 @@ export default function App() {
             currentTab === 'empresas' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Building2 className="w-5 h-5 mb-0.5" />
+          <div className="relative">
+            <Building2 className="w-5 h-5 mb-0.5" />
+            <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
+              {empresas.length}
+            </span>
+          </div>
           <span>Empresas</span>
         </button>
         <button
@@ -2801,7 +2831,12 @@ export default function App() {
             currentTab === 'contactos' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Users className="w-5 h-5 mb-0.5" />
+          <div className="relative">
+            <Users className="w-5 h-5 mb-0.5" />
+            <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
+              {contactos.length}
+            </span>
+          </div>
           <span>Contactos</span>
         </button>
         <button
@@ -2821,7 +2856,12 @@ export default function App() {
             currentTab === 'interacciones' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <MessageSquare className="w-5 h-5 mb-0.5" />
+          <div className="relative">
+            <MessageSquare className="w-5 h-5 mb-0.5" />
+            <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
+              {interacciones.length}
+            </span>
+          </div>
           <span>Interac.</span>
         </button>
         <button
@@ -2830,7 +2870,14 @@ export default function App() {
             currentTab === 'mapa' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <MapPin className="w-5 h-5 mb-0.5" />
+          <div className="relative">
+            <MapPin className="w-5 h-5 mb-0.5" />
+            {totalEmpresasConMapa > 0 && (
+              <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
+                {totalEmpresasConMapa}
+              </span>
+            )}
+          </div>
           <span>Mapa</span>
         </button>
       </nav>
