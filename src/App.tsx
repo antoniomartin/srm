@@ -2806,15 +2806,15 @@ export default function App() {
 
       {/* Calendar Modal Overlay */}
       {showCalendarModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4 lg:p-6 transition-all duration-300">
-          <div className="w-full max-w-6xl 2xl:max-w-7xl bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col h-[94vh] sm:h-[90vh] max-h-[94vh] sm:max-h-[90vh]">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-3 lg:p-4 transition-all duration-300">
+          <div className="w-full max-w-7xl 2xl:max-w-[94vw] bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col h-[96vh] max-h-[96vh]">
             {/* Header */}
-            <div className="p-4 sm:p-5 bg-indigo-600 text-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2.5">
-                <Calendar className="w-5 h-5" />
+            <div className="px-4 py-2.5 bg-indigo-600 text-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4" />
                 <div>
-                  <h3 className="font-bold text-base text-white">Calendario de Interacciones</h3>
-                  <p className="text-xs text-indigo-100 font-medium">Visualiza de forma mensual, semanal o diaria las reuniones, pasos y compromisos con tus proveedores</p>
+                  <h3 className="font-bold text-sm text-white leading-tight">Calendario de Interacciones</h3>
+                  <p className="text-[11px] text-indigo-100 font-medium">Reuniones, pasos y compromisos con tus proveedores</p>
                 </div>
               </div>
               <button 
@@ -2826,8 +2826,8 @@ export default function App() {
               </button>
             </div>
 
-            {/* Content */}
-            <div className="p-3 sm:p-6 overflow-y-auto flex-1">
+            {/* Content - full viewport height container without outer scrollbars */}
+            <div className="p-2 sm:p-2.5 flex-1 flex flex-col min-h-0 overflow-hidden">
               <CustomCalendar 
                 interacciones={interacciones}
                 contactos={contactos}
@@ -2840,7 +2840,7 @@ export default function App() {
             </div>
 
             {/* Footer */}
-            <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-100 text-right text-[10px] text-slate-400 shrink-0">
+            <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-100 text-right text-[10px] text-slate-400 shrink-0">
               Presiona <span className="bg-white border border-slate-200 px-1.5 py-0.5 rounded font-mono shadow-sm">ESC</span> o haz clic en la X para cerrar.
             </div>
           </div>

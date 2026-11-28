@@ -283,7 +283,7 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
         <div
           key={ev.id}
           onClick={() => onEventClick(ev.interaccionId)}
-          className={`text-[10px] p-1 rounded-md border flex items-center gap-1.5 cursor-pointer transition-all truncate ${bgClasses}`}
+          className={`text-[9px] sm:text-[10px] py-0.5 px-1 rounded-md border flex items-center gap-1 cursor-pointer transition-all truncate leading-tight shadow-2xs font-medium ${bgClasses}`}
           title={`${ev.titulo}${ev.empresaNombre ? ` (${ev.empresaNombre})` : ''}`}
         >
           {icon}
@@ -357,10 +357,15 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
     for (let i = 1; i <= totalDays; i++) {
       daysArray.push(i);
     }
+    // Rellenar hasta completar semanas completas exactas (múltiplo de 7)
+    while (daysArray.length % 7 !== 0) {
+      daysArray.push(null);
+    }
+    const numWeeks = daysArray.length / 7;
 
     return (
-      <>
-        <div className="grid grid-cols-7 text-center font-bold text-xs text-slate-500 bg-slate-50 py-2 border-b border-slate-200">
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden h-full">
+        <div className="grid grid-cols-7 text-center font-bold text-[11px] text-slate-500 bg-slate-50 py-1 border-b border-slate-200 shrink-0">
           <div>Lun</div>
           <div>Mar</div>
           <div>Mié</div>
@@ -370,10 +375,13 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
           <div>Dom</div>
         </div>
 
-        <div className="grid grid-cols-7 auto-rows-[minmax(65px,auto)] sm:auto-rows-[minmax(95px,auto)] border-b border-r border-slate-100">
+        <div 
+          className="grid grid-cols-7 flex-1 min-h-0 h-full border-b border-r border-slate-100 overflow-hidden"
+          style={{ gridTemplateRows: `repeat(${numWeeks}, minmax(0, 1fr))` }}
+        >
           {daysArray.map((day, idx) => {
             if (day === null) {
-              return <div key={idx} className="bg-slate-50/40 border-l border-t border-slate-100"></div>;
+              return <div key={idx} className="bg-slate-50/30 border-l border-t border-slate-100 h-full"></div>;
             }
 
             const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -383,18 +391,18 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
             return (
               <div
                 key={idx}
-                className={`p-1 sm:p-2 border-l border-t border-slate-100 flex flex-col justify-between hover:bg-slate-50/50 transition-colors ${
-                  isToday ? 'bg-indigo-50/25' : ''
+                className={`p-1 sm:p-1.5 border-l border-t border-slate-100 flex flex-col min-h-0 h-full overflow-hidden hover:bg-slate-50/50 transition-colors ${
+                  isToday ? 'bg-indigo-50/30' : ''
                 }`}
               >
-                <div className="flex justify-between items-center mb-1">
+                <div className="flex justify-between items-center mb-0.5 shrink-0">
                   <span
                     onClick={() => {
                       setCurrentDate(new Date(year, month, day));
                       setViewMode('dia');
                     }}
-                    className={`text-xs font-bold px-1.5 py-0.5 rounded-md cursor-pointer hover:underline ${
-                      isToday ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-700'
+                    className={`text-[11px] font-bold px-1.5 py-0.2 rounded cursor-pointer hover:underline ${
+                      isToday ? 'bg-indigo-600 text-white shadow-2xs' : 'text-slate-700'
                     }`}
                     title="Ver este día en detalle"
                   >
@@ -407,14 +415,14 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
                   )}
                 </div>
 
-                <div className="space-y-1 overflow-y-auto max-h-[85px]">
+                <div className="space-y-0.5 min-h-0 flex-1 overflow-y-auto pr-0.5">
                   {events.map((ev) => renderEventPill(ev, true))}
                 </div>
               </div>
             );
           })}
         </div>
-      </>
+      </div>
     );
   };
 
@@ -425,8 +433,8 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
     const weekDays = getWeekDays(currentDate);
 
     return (
-      <div className="overflow-x-auto">
-        <div className="min-w-[720px] grid grid-cols-7 border-b border-slate-200">
+      <div className="overflow-x-auto flex-1 min-h-0 flex flex-col h-full">
+        <div className="min-w-[720px] grid grid-cols-7 border-b border-slate-200 flex-1 min-h-0 h-full">
           {weekDays.map((d, idx) => {
             const dateStr = formatDateStr(d);
             const isToday = dateStr === todayStr;
@@ -435,7 +443,7 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
             return (
               <div
                 key={idx}
-                className={`flex flex-col border-r border-slate-200 last:border-r-0 min-h-[460px] ${
+                className={`flex flex-col border-r border-slate-200 last:border-r-0 min-h-0 h-full ${
                   isToday ? 'bg-indigo-50/15' : 'bg-white'
                 }`}
               >
@@ -445,19 +453,19 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
                     setCurrentDate(d);
                     setViewMode('dia');
                   }}
-                  className={`p-2.5 text-center border-b border-slate-200 cursor-pointer hover:bg-slate-100/60 transition-colors ${
+                  className={`py-1.5 px-2 text-center border-b border-slate-200 cursor-pointer hover:bg-slate-100/60 transition-colors shrink-0 ${
                     isToday ? 'bg-indigo-600 text-white' : 'bg-slate-50 text-slate-700'
                   }`}
                   title="Abrir vista diaria"
                 >
-                  <p className="text-[11px] uppercase tracking-wider font-bold opacity-80">
+                  <p className="text-[10px] uppercase tracking-wider font-bold opacity-80">
                     {DAY_SHORT[d.getDay()]}
                   </p>
-                  <p className="text-base font-extrabold">{d.getDate()}</p>
+                  <p className="text-sm font-extrabold">{d.getDate()}</p>
                 </div>
 
                 {/* Day Events Column */}
-                <div className="p-2 space-y-2 flex-1 overflow-y-auto max-h-[520px]">
+                <div className="p-2 space-y-1.5 flex-1 min-h-0 overflow-y-auto">
                   {events.length === 0 ? (
                     <p className="text-[11px] text-slate-400 text-center italic mt-6">
                       Sin eventos
@@ -487,7 +495,7 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
     const citas = events.filter((e) => e.tipo === 'interaccion');
 
     return (
-      <div className="p-4 sm:p-6 space-y-6">
+      <div className="p-4 sm:p-5 space-y-5 flex-1 min-h-0 overflow-y-auto h-full">
         {/* Day Header Banner */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-200">
           <div>
@@ -567,9 +575,9 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs h-full flex flex-col min-h-0 flex-1">
       {/* Calendar Top Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between p-3 sm:p-4 border-b border-slate-200 bg-slate-50/80 gap-3">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between px-3 py-2 border-b border-slate-200 bg-slate-50/80 gap-2 shrink-0">
         {/* Navigation & Title */}
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-0.5 shadow-2xs">
@@ -602,10 +610,10 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
         </div>
 
         {/* View mode toggle (Mes, Semana, Día) */}
-        <div className="flex items-center self-end sm:self-auto bg-slate-200/70 p-1 rounded-xl">
+        <div className="flex items-center self-end sm:self-auto bg-slate-200/70 p-0.5 sm:p-1 rounded-xl">
           <button
             onClick={() => setViewMode('mes')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               viewMode === 'mes'
                 ? 'bg-white text-indigo-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -616,7 +624,7 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
           </button>
           <button
             onClick={() => setViewMode('semana')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               viewMode === 'semana'
                 ? 'bg-white text-indigo-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -627,7 +635,7 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
           </button>
           <button
             onClick={() => setViewMode('dia')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               viewMode === 'dia'
                 ? 'bg-white text-indigo-700 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -645,25 +653,25 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
       {viewMode === 'dia' && renderDayView()}
 
       {/* Legend Footer */}
-      <div className="p-3 sm:px-4 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex flex-wrap gap-3 sm:gap-6 items-center justify-between font-medium">
-        <div className="flex flex-wrap gap-3 sm:gap-5 items-center">
-          <span className="flex items-center gap-1.5 font-bold text-purple-900">
-            <span className="w-2.5 h-2.5 rounded-full bg-purple-500 border border-purple-600 shadow-2xs"></span> 🏁 Fecha Límite / Fin
+      <div className="px-3 py-1.5 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 flex flex-wrap gap-2.5 sm:gap-5 items-center justify-between font-medium shrink-0">
+        <div className="flex flex-wrap gap-2.5 sm:gap-4 items-center text-[10px] sm:text-xs">
+          <span className="flex items-center gap-1 font-bold text-purple-900">
+            <span className="w-2 h-2 rounded-full bg-purple-500 border border-purple-600 shadow-2xs"></span> 🏁 Fecha Límite / Fin
           </span>
-          <span className="flex items-center gap-1.5 font-bold text-sky-900">
-            <span className="w-2.5 h-2.5 rounded-full bg-sky-400 border border-sky-500 shadow-2xs"></span> 📋 Paso Intermedio
+          <span className="flex items-center gap-1 font-bold text-sky-900">
+            <span className="w-2 h-2 rounded-full bg-sky-400 border border-sky-500 shadow-2xs"></span> 📋 Paso Intermedio
           </span>
-          <span className="flex items-center gap-1.5 font-bold text-indigo-900">
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 border border-indigo-600 shadow-2xs"></span> 🤝 Cita / Reunión
+          <span className="flex items-center gap-1 font-bold text-indigo-900">
+            <span className="w-2 h-2 rounded-full bg-indigo-500 border border-indigo-600 shadow-2xs"></span> 🤝 Cita / Reunión
           </span>
-          <span className="flex items-center gap-1.5 font-bold text-emerald-800">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 border border-emerald-600 shadow-2xs"></span> ✓ Completado
+          <span className="flex items-center gap-1 font-bold text-emerald-800">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 border border-emerald-600 shadow-2xs"></span> ✓ Completado
           </span>
-          <span className="flex items-center gap-1.5 font-bold text-rose-800">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 border border-rose-600 shadow-2xs animate-pulse"></span> ⚠️ Vencido
+          <span className="flex items-center gap-1 font-bold text-rose-800">
+            <span className="w-2 h-2 rounded-full bg-rose-500 border border-rose-600 shadow-2xs animate-pulse"></span> ⚠️ Vencido
           </span>
         </div>
-        <p className="text-[11px] text-slate-400 font-semibold">Haz clic en cualquier evento para abrir su ficha</p>
+        <p className="text-[10px] text-slate-400 font-semibold hidden md:block">Haz clic en cualquier evento para abrir su ficha</p>
       </div>
     </div>
   );
