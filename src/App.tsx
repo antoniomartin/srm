@@ -27,7 +27,6 @@ import { CompanyCard } from './components/CompanyCard';
 import { ContactCard } from './components/ContactCard';
 import { InteractionCard } from './components/InteractionCard';
 import { DashboardStats } from './components/DashboardStats';
-import { AlertsBanner } from './components/AlertsBanner';
 import { CustomCalendar } from './components/CustomCalendar';
 import { LeafletMap } from './components/LeafletMap';
 import { FichasModales } from './components/FichasModales';
@@ -1910,80 +1909,8 @@ export default function App() {
           {/* Dashboard Stats */}
           <DashboardStats stats={getStats()} onNavigate={(tab) => { setCurrentTab(tab); setQuickFilter(''); }} />
 
-          {/* Alerts Banner */}
-          <AlertsBanner 
-            overdueInteractions={overdueInteractions}
-            expiringDocs={expiringDocs}
-            inactiveCompanies={inactiveCompanies}
-            onOpenAlerts={() => setShowAlertsModal(true)}
-          />
-
           {/* Main List & Content Section */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-          {/* Tab Selection */}
-          <div className="flex border-b border-slate-200 bg-slate-50/50 p-1">
-            <button 
-              onClick={() => { setCurrentTab('empresas'); setQuickFilter(''); }}
-              className={`flex-1 py-2 sm:py-2.5 px-1 sm:px-3 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                currentTab === 'empresas' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-800'
-              }`}
-              title="Empresas"
-              aria-label="Empresas"
-            >
-              <Building2 className="w-4 h-4 shrink-0" /> <span className="hidden md:inline">Empresas</span>
-            </button>
-            <button 
-              onClick={() => { setCurrentTab('contactos'); setQuickFilter(''); }}
-              className={`flex-1 py-2 sm:py-2.5 px-1 sm:px-3 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                currentTab === 'contactos' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-800'
-              }`}
-              title="Contactos"
-              aria-label="Contactos"
-            >
-              <Users className="w-4 h-4 shrink-0" /> <span className="hidden md:inline">Contactos</span>
-            </button>
-            <button 
-              onClick={() => { setCurrentTab('interacciones'); setQuickFilter(''); }}
-              className={`flex-1 py-2 sm:py-2.5 px-1 sm:px-3 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                currentTab === 'interacciones' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-800'
-              }`}
-              title="Interacciones"
-              aria-label="Interacciones"
-            >
-              <MessageSquare className="w-4 h-4 shrink-0" /> <span className="hidden md:inline">Interacciones</span>
-            </button>
-            <button 
-              onClick={() => { setCurrentTab('mapa'); setQuickFilter(''); }}
-              className={`flex-1 py-2 sm:py-2.5 px-1 sm:px-3 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                currentTab === 'mapa' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-800'
-              }`}
-              title="Mapa de Proveedores"
-              aria-label="Mapa"
-            >
-              <MapPin className="w-4 h-4 shrink-0" /> <span className="hidden md:inline">Mapa</span>
-            </button>
-            <button 
-              onClick={() => { setCurrentTab('etiquetas'); setQuickFilter(''); }}
-              className={`flex-1 py-2 sm:py-2.5 px-1 sm:px-3 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                currentTab === 'etiquetas' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-800'
-              }`}
-              title="Gestión de Etiquetas"
-              aria-label="Etiquetas"
-            >
-              <Tag className="w-4 h-4 shrink-0" /> <span className="hidden md:inline">Etiquetas</span>
-            </button>
-            <button 
-              onClick={() => { setCurrentTab('configuracion'); setQuickFilter(''); }}
-              className={`flex-1 py-2 sm:py-2.5 px-1 sm:px-3 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                currentTab === 'configuracion' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-800'
-              }`}
-              title="Configuración"
-              aria-label="Configuración"
-            >
-              <Settings className="w-4 h-4 shrink-0" /> <span className="hidden md:inline">Configuración</span>
-            </button>
-          </div>
-
           {/* Action Sub-Toolbar */}
           {currentTab !== 'configuracion' && currentTab !== 'mapa' && currentTab !== 'etiquetas' && (
             <div className="p-3 sm:p-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
