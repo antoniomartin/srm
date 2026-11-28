@@ -814,7 +814,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex transition-opacity duration-300"
+      className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex overflow-hidden transition-opacity duration-300"
       onClick={onClose}
     >
       <div
@@ -822,7 +822,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
       >
         {/* Header */}
-        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-start justify-between">
+        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-start justify-between shrink-0">
           <div>
             <div className="flex flex-wrap gap-1 mb-1">
               {isCreating ? (
@@ -941,7 +941,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="px-5 py-3.5 space-y-3 flex-1 overflow-y-auto">
+        <div className="px-5 py-3.5 space-y-3 flex-1 min-h-0 overflow-y-auto">
           {/* Action Toolbar for existing companies */}
           {!isCreating && selectedEmpresa?.id && (
             <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-slate-100">
@@ -2897,7 +2897,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
           {isCreating ? (
             <>
               <div className="text-xs text-slate-500 font-medium hidden sm:block">

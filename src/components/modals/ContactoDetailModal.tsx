@@ -366,7 +366,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-[60] flex transition-opacity duration-300"
+      className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-[60] flex overflow-hidden transition-opacity duration-300"
       onClick={onClose}
     >
       <div
@@ -374,7 +374,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
       >
         {/* Header */}
-        <div className="px-5 py-3 bg-indigo-900 text-white flex items-center justify-between">
+        <div className="px-5 py-3 bg-indigo-900 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             {/* Clickable Avatar thumbnail with photo upload */}
             <div className="relative group/avatar shrink-0">
@@ -489,7 +489,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="px-5 py-4 space-y-3.5 flex-1 overflow-y-auto">
+        <div className="px-5 py-4 space-y-3.5 flex-1 min-h-0 overflow-y-auto">
           {/* Action Toolbar for existing contacts */}
           {!isCreating && selectedContacto?.id && (
             <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
@@ -1477,7 +1477,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
           {isCreating ? (
             <>
               <div className="text-xs text-slate-500 font-medium hidden sm:block">

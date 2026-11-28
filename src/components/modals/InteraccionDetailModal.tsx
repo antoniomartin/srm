@@ -166,7 +166,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
 
     return (
       <div
-        className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex transition-opacity duration-300"
+        className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex overflow-hidden transition-opacity duration-300"
         onClick={onClose}
       >
         <div
@@ -174,7 +174,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
           className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
         >
           {/* Header creación */}
-          <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between">
+          <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between shrink-0">
             <div className="flex-1 mr-4">
               <span className="text-[10px] font-bold text-amber-200 uppercase tracking-widest">
                 Nueva Interacción
@@ -240,7 +240,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
           </div>
 
           {/* Body creación */}
-          <div className="px-5 py-3.5 space-y-3 flex-1 overflow-y-auto">
+          <div className="px-5 py-3.5 space-y-3 flex-1 min-h-0 overflow-y-auto">
             <div className="space-y-3">
               {/* Lugar y Fecha Límite en rejilla 2 columnas */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -449,7 +449,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
           </div>
 
           {/* Footer creación */}
-          <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
+          <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3 shrink-0">
             <button
               onClick={onClose}
               className="px-4 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-50 transition-colors shadow-xs text-xs cursor-pointer"
@@ -519,7 +519,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex transition-opacity duration-300"
+      className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex overflow-hidden transition-opacity duration-300"
       onClick={handleCloseConGuardado}
     >
       <div
@@ -527,7 +527,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
         className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
       >
         {/* Header */}
-        <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between">
+        <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between shrink-0">
           <div className="flex-1 mr-4">
             <div className="flex flex-wrap items-center gap-1.5 mb-1">
               <select
@@ -588,7 +588,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="px-5 py-3.5 space-y-3 flex-1 overflow-y-auto">
+        <div className="px-5 py-3.5 space-y-3 flex-1 min-h-0 overflow-y-auto">
           <div className="flex flex-wrap items-center gap-2 pb-2.5 border-b border-slate-100">
             <span className="text-[11px] text-slate-400">
               Todos los cambios se guardan automáticamente
@@ -1008,7 +1008,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+        <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between shrink-0">
           <button
             onClick={() => {
               const nuevoEstado = selectedInteraccion.estado === 'pendiente' ? 'completada' : 'pendiente';

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Empresa, Contacto, Interaccion, Documento, Relacion, EmpresaTipo } from '../types';
 import { EmpresaDetailModal } from './modals/EmpresaDetailModal';
 import { ContactoDetailModal } from './modals/ContactoDetailModal';
@@ -139,6 +139,32 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
   const closeConfirmation = () => {
     setConfirmState((prev) => ({ ...prev, isOpen: false }));
   };
+
+  useEffect(() => {
+    const isAnyModalOpen = Boolean(
+      selectedEmpresa ||
+      selectedContacto ||
+      selectedInteraccion ||
+      isCreatingEmpresa ||
+      isCreatingContacto ||
+      isCreatingInteraccion
+    );
+
+    if (isAnyModalOpen) {
+      const originalOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = originalOverflow;
+      };
+    }
+  }, [
+    selectedEmpresa,
+    selectedContacto,
+    selectedInteraccion,
+    isCreatingEmpresa,
+    isCreatingContacto,
+    isCreatingInteraccion,
+  ]);
 
   return (
     <>
