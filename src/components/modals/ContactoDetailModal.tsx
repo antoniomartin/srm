@@ -6,7 +6,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { 
   X, Trash2, Phone, Mail, ExternalLink, AlertCircle, Plus, Tag,
-  Briefcase, UserCheck, UserX, User, Building2, Camera
+  Briefcase, UserCheck, UserX, User, Building2, Camera, ArrowLeft
 } from 'lucide-react';
 import md5 from 'blueimp-md5';
 import { Contacto, Empresa, Interaccion, NotaItem } from '../../types';
@@ -28,6 +28,7 @@ export interface ContactoDetailModalProps {
   onOpenEmpresa?: (id: string) => void;
   onOpenInteraccion?: (id: string) => void;
   onOpenContacto?: (id: string) => void;
+  hasHistory?: boolean;
   askConfirmation: (
     title: string,
     message: string,
@@ -52,6 +53,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   onOpenEmpresa,
   onOpenInteraccion,
   onOpenContacto,
+  hasHistory = false,
   askConfirmation,
 }) => {
   const [gravatarFailed, setGravatarFailed] = useState(false);
@@ -464,12 +466,26 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-indigo-200 hover:text-white rounded-lg hover:bg-indigo-850 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {hasHistory && (
+              <button
+                type="button"
+                onClick={onClose}
+                title="Volver a la ficha anterior"
+                className="px-2.5 py-1 text-indigo-100 hover:text-white rounded-lg hover:bg-indigo-850 bg-indigo-900/60 transition-all cursor-pointer flex items-center gap-1 text-xs font-bold border border-indigo-700/50"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              title={hasHistory ? "Volver a la ficha anterior" : "Cerrar"}
+              className="p-1.5 text-indigo-200 hover:text-white rounded-lg hover:bg-indigo-850 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}

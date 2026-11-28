@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Trash2, Pencil, Plus } from 'lucide-react';
+import { X, Trash2, Pencil, Plus, ArrowLeft } from 'lucide-react';
 import { Interaccion, Contacto, Empresa, PasoInteraccion } from '../../types';
 import { parsePasosFromExcel } from '../../utils/excel';
 import { SearchSelect } from '../SearchSelect';
@@ -20,6 +20,7 @@ export interface InteraccionDetailModalProps {
   onDeleteInteraccion: (id: string) => Promise<void>;
   onOpenContacto?: (id: string) => void;
   onOpenEmpresa?: (id: string) => void;
+  hasHistory?: boolean;
   askConfirmation: (
     title: string,
     message: string,
@@ -52,6 +53,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
   onDeleteInteraccion,
   onOpenContacto,
   onOpenEmpresa,
+  hasHistory = false,
   askConfirmation,
   isCreating,
   onCreateInteraccion,
@@ -215,12 +217,26 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 autoFocus
               />
             </div>
-            <button
-              onClick={onClose}
-              className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {hasHistory && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  title="Volver a la ficha anterior"
+                  className="px-2.5 py-1 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700/80 bg-amber-700/50 transition-all cursor-pointer flex items-center gap-1 text-xs font-bold border border-amber-500/40"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Volver</span>
+                </button>
+              )}
+              <button
+                onClick={onClose}
+                title={hasHistory ? "Volver a la ficha anterior" : "Cerrar"}
+                className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Body creación */}
@@ -548,12 +564,26 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
             </div>
             <h2 className="text-xl font-bold mt-0.5 text-slate-50">{selectedInteraccion.asunto}</h2>
           </div>
-          <button
-            onClick={handleCloseConGuardado}
-            className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {hasHistory && (
+              <button
+                type="button"
+                onClick={handleCloseConGuardado}
+                title="Volver a la ficha anterior"
+                className="px-2.5 py-1 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700/80 bg-amber-700/50 transition-all cursor-pointer flex items-center gap-1 text-xs font-bold border border-amber-500/40"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver</span>
+              </button>
+            )}
+            <button
+              onClick={handleCloseConGuardado}
+              title={hasHistory ? "Volver a la ficha anterior" : "Cerrar"}
+              className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}

@@ -7,7 +7,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { 
   X, Save, Trash2, Tag, Plus, File, MapPin, Check, Sparkles, AlertCircle, 
   Search, Phone, Mail, ExternalLink, Calendar, Upload, FileText, Clock, ShieldCheck,
-  Building2, Loader2, DollarSign, Users, Landmark, CreditCard, Building, CheckCircle2, ChevronDown
+  Building2, Loader2, DollarSign, Users, Landmark, CreditCard, Building, CheckCircle2, ChevronDown, ArrowLeft
 } from 'lucide-react';
 import { 
   Empresa, Contacto, Interaccion, Documento, Relacion, EmpresaTipo, EmpresaEstado,
@@ -217,6 +217,7 @@ export interface EmpresaDetailModalProps {
   onGeneratePDF: (emp: Empresa) => void;
   onUpdateContacto: (cont: Contacto) => Promise<void>;
   onUpdateInteraccion: (inter: Interaccion) => Promise<void>;
+  hasHistory?: boolean;
   askConfirmation: (
     title: string,
     message: string,
@@ -254,6 +255,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   onGeneratePDF,
   onUpdateContacto,
   onUpdateInteraccion,
+  hasHistory = false,
   askConfirmation,
 }) => {
   // Local state for all fields (supports immediate creation & smooth editing)
@@ -916,12 +918,26 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               </div>
             )}
           </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {hasHistory && (
+              <button
+                type="button"
+                onClick={onClose}
+                title="Volver a la ficha anterior"
+                className="px-2.5 py-1 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 bg-slate-800/60 transition-all cursor-pointer flex items-center gap-1 text-xs font-bold border border-slate-700"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Volver</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              title={hasHistory ? "Volver a la ficha anterior" : "Cerrar"}
+              className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}

@@ -100,28 +100,121 @@ export default function App() {
   const [selectedContId, setSelectedContactoId] = useState<string | null>(null);
   const [selectedInterId, setSelectedInterId] = useState<string | null>(null);
 
-  const handleOpenEmpresa = (id: string | null) => {
-    setSelectedEmpId(id);
+  // Modal History Stack for Back Navigation
+  const [modalHistory, setModalHistory] = useState<Array<{ type: 'empresa' | 'contacto' | 'interaccion'; id: string }>>([]);
+
+  const popModalHistory = () => {
+    setModalHistory(prev => {
+      if (prev.length === 0) return [];
+      const next = [...prev];
+      const last = next.pop()!;
+      if (last.type === 'empresa') {
+        setSelectedEmpId(last.id);
+        setSelectedContactoId(null);
+        setSelectedInterId(null);
+      } else if (last.type === 'contacto') {
+        setSelectedContactoId(last.id);
+        setSelectedEmpId(null);
+        setSelectedInterId(null);
+      } else if (last.type === 'interaccion') {
+        setSelectedInterId(last.id);
+        setSelectedEmpId(null);
+        setSelectedContactoId(null);
+      }
+      return next;
+    });
+  };
+
+  const handleOpenEmpresa = (id: string | null, options?: { clearHistory?: boolean }) => {
     if (id) {
+      if (options?.clearHistory) {
+        setModalHistory([]);
+      } else {
+        if (selectedInterId) {
+          setModalHistory(prev => [...prev, { type: 'interaccion', id: selectedInterId }]);
+        } else if (selectedContId) {
+          setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
+        } else if (selectedEmpId && selectedEmpId !== id) {
+          setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+        }
+      }
+      setSelectedEmpId(id);
       setSelectedContactoId(null);
       setSelectedInterId(null);
+      setIsCreatingEmpresa(false);
+      setIsCreatingContacto(false);
+      setIsCreatingInteraccion(false);
+    } else {
+      handleCloseEmpresa();
     }
   };
 
-  const handleOpenContacto = (id: string | null) => {
-    setSelectedContactoId(id);
+  const handleOpenContacto = (id: string | null, options?: { clearHistory?: boolean }) => {
     if (id) {
+      if (options?.clearHistory) {
+        setModalHistory([]);
+      } else {
+        if (selectedInterId) {
+          setModalHistory(prev => [...prev, { type: 'interaccion', id: selectedInterId }]);
+        } else if (selectedEmpId) {
+          setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+        } else if (selectedContId && selectedContId !== id) {
+          setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
+        }
+      }
+      setSelectedContactoId(id);
       setSelectedEmpId(null);
       setSelectedInterId(null);
+      setIsCreatingEmpresa(false);
+      setIsCreatingContacto(false);
+      setIsCreatingInteraccion(false);
+    } else {
+      handleCloseContacto();
     }
   };
 
-  const handleOpenInteraccion = (id: string | null) => {
-    setSelectedInterId(id);
+  const handleOpenInteraccion = (id: string | null, options?: { clearHistory?: boolean }) => {
     if (id) {
+      if (options?.clearHistory) {
+        setModalHistory([]);
+      } else {
+        if (selectedContId) {
+          setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
+        } else if (selectedEmpId) {
+          setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+        } else if (selectedInterId && selectedInterId !== id) {
+          setModalHistory(prev => [...prev, { type: 'interaccion', id: selectedInterId }]);
+        }
+      }
+      setSelectedInterId(id);
       setSelectedEmpId(null);
       setSelectedContactoId(null);
+      setIsCreatingEmpresa(false);
+      setIsCreatingContacto(false);
+      setIsCreatingInteraccion(false);
+    } else {
+      handleCloseInteraccion();
     }
+  };
+
+  const handleCloseEmpresa = () => {
+    setSelectedEmpId(null);
+    setIsCreatingEmpresa(false);
+    setCreatingEmpresaInitial(null);
+    popModalHistory();
+  };
+
+  const handleCloseContacto = () => {
+    setSelectedContactoId(null);
+    setIsCreatingContacto(false);
+    setCreatingContactoInitial(null);
+    popModalHistory();
+  };
+
+  const handleCloseInteraccion = () => {
+    setSelectedInterId(null);
+    setIsCreatingInteraccion(false);
+    popModalHistory();
   };
 
   // Creation Modals
@@ -846,12 +939,16 @@ export default function App() {
 
   // Contact Creation Handler with Full Modal
   const handleOpenCreateContacto = (empresaId?: string) => {
+    if (selectedEmpId) {
+      setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+    }
     setIsCreatingContacto(true);
     setSelectedContactoId(null);
+    setSelectedEmpId(null);
     setCreatingContactoInitial({
       id: '',
       nombre: '',
-      empresaId: empresaId || '',
+      empresaId: empresaId || selectedEmpId || '',
       cargo: '',
       reportaA: null,
       telefono: '',
@@ -873,7 +970,9 @@ export default function App() {
     const newId = await saveDocument('contactos', contactData);
     setIsCreatingContacto(false);
     setCreatingContactoInitial(null);
-    if (!selectedEmpId && newId) {
+    if (modalHistory.length > 0) {
+      popModalHistory();
+    } else if (newId) {
       handleOpenContacto(newId);
     }
     return newId;
@@ -881,14 +980,25 @@ export default function App() {
 
   // Create Interaction — open full modal in creation mode
   const handleOpenCreateInteraccion = () => {
+    if (selectedContId) {
+      setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
+    } else if (selectedEmpId) {
+      setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+    }
     setIsCreatingInteraccion(true);
     setSelectedInterId(null);
+    setSelectedContactoId(null);
+    setSelectedEmpId(null);
   };
 
   const handleCreateInteraccion = async (interData: Omit<Interaccion, 'id'>) => {
     const newId = await saveDocument('interacciones', interData);
     setIsCreatingInteraccion(false);
-    if (newId) handleOpenInteraccion(newId as string);
+    if (modalHistory.length > 0) {
+      popModalHistory();
+    } else if (newId) {
+      handleOpenInteraccion(newId as string);
+    }
     return newId as string | undefined;
   };
 
@@ -2625,20 +2735,9 @@ export default function App() {
             : (contactos.find(c => c.id === selectedContId) || null)
         }
         selectedInteraccion={interacciones.find(i => i.id === selectedInterId) || null}
-        onCloseEmpresa={() => {
-          setSelectedEmpId(null);
-          setIsCreatingEmpresa(false);
-          setCreatingEmpresaInitial(null);
-        }}
-        onCloseContacto={() => {
-          setSelectedContactoId(null);
-          setIsCreatingContacto(false);
-          setCreatingContactoInitial(null);
-        }}
-        onCloseInteraccion={() => {
-          setSelectedInterId(null);
-          setIsCreatingInteraccion(false);
-        }}
+        onCloseEmpresa={handleCloseEmpresa}
+        onCloseContacto={handleCloseContacto}
+        onCloseInteraccion={handleCloseInteraccion}
         onOpenContacto={(id) => handleOpenContacto(id)}
         onOpenInteraccion={(id) => handleOpenInteraccion(id)}
         onOpenEmpresa={(id) => handleOpenEmpresa(id)}
@@ -2651,6 +2750,7 @@ export default function App() {
         isCreatingInteraccion={isCreatingInteraccion}
         onCreateInteraccion={handleCreateInteraccion}
         allInteractionTags={availableInteraccionTags.map(t => t.name)}
+        hasHistory={modalHistory.length > 0}
         empresas={empresas}
         contactos={contactos}
         interacciones={interacciones}
@@ -3007,7 +3107,7 @@ export default function App() {
                               <div 
                                 key={emp.id}
                                 onClick={() => {
-                                  handleOpenEmpresa(emp.id!);
+                                  handleOpenEmpresa(emp.id!, { clearHistory: true });
                                   setShowSearchModal(false);
                                   setGlobalSearch('');
                                 }}
@@ -3048,7 +3148,7 @@ export default function App() {
                                 <div 
                                   key={cont.id}
                                   onClick={() => {
-                                    handleOpenContacto(cont.id!);
+                                    handleOpenContacto(cont.id!, { clearHistory: true });
                                     setShowSearchModal(false);
                                     setGlobalSearch('');
                                   }}
@@ -3081,7 +3181,7 @@ export default function App() {
                               <div 
                                 key={inter.id}
                                 onClick={() => {
-                                  handleOpenInteraccion(inter.id!);
+                                  handleOpenInteraccion(inter.id!, { clearHistory: true });
                                   setShowSearchModal(false);
                                   setGlobalSearch('');
                                 }}

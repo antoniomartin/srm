@@ -66,6 +66,7 @@ export interface FichasModalesProps {
   isCreatingInteraccion?: boolean;
   onCreateInteraccion?: (inter: Omit<Interaccion, 'id'>) => Promise<string | undefined>;
   allInteractionTags?: string[];
+  hasHistory?: boolean;
 }
 
 export const FichasModales: React.FC<FichasModalesProps> = ({
@@ -87,6 +88,7 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
   isCreatingInteraccion,
   onCreateInteraccion,
   allInteractionTags = [],
+  hasHistory = false,
   empresas,
   contactos,
   interacciones,
@@ -168,6 +170,7 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
         onUpdateInteraccion={onUpdateInteraccion}
         askConfirmation={askConfirmation}
         onOpenCreateContacto={onOpenCreateContacto}
+        hasHistory={hasHistory}
       />
 
       <ContactoDetailModal
@@ -184,6 +187,7 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
         askConfirmation={askConfirmation}
         isCreating={isCreatingContacto}
         onCreateContacto={onCreateContacto}
+        hasHistory={hasHistory}
       />
 
       <InteraccionDetailModal
@@ -199,6 +203,7 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
         isCreating={isCreatingInteraccion}
         onCreateInteraccion={onCreateInteraccion}
         allInteractionTags={allInteractionTags}
+        hasHistory={hasHistory}
       />
 
       <ConfirmDialog state={confirmState} onClose={closeConfirmation} />
