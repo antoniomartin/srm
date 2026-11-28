@@ -272,28 +272,29 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
 
               {/* Descripción */}
               <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase">
-                  Detalle o Minuta de la Interacción
+                <label className="block text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 mb-1">
+                  <span>📝 Detalle o Minuta de la Interacción</span>
                 </label>
                 <textarea
                   value={localDescripcion}
                   onChange={(e) => setLocalDescripcion(e.target.value)}
-                  rows={2}
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                  rows={8}
+                  placeholder="Describe los temas tratados, puntos clave, acuerdos o minuta completa de la reunión/llamada..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 leading-relaxed placeholder-slate-400 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-100 outline-none transition-all resize-y min-h-[180px] shadow-2xs font-normal"
                 />
               </div>
 
               {/* Resolución */}
               <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase">
-                  Resolución / Conclusión final
+                <label className="block text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 mb-1">
+                  <span>🎯 Resolución / Conclusión final</span>
                 </label>
                 <textarea
                   value={localResolucion}
                   onChange={(e) => setLocalResolucion(e.target.value)}
-                  rows={2}
-                  placeholder="Borrador de resolución..."
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                  rows={5}
+                  placeholder="Acuerdos alcanzados, conclusiones o resolución de la interacción..."
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 leading-relaxed placeholder-slate-400 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-100 outline-none transition-all resize-y min-h-[120px] shadow-2xs font-normal"
                 />
               </div>
 
@@ -660,8 +661,8 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase">
-                Detalle o Minuta de la Interacción
+              <label className="block text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 mb-1">
+                <span>📝 Detalle o Minuta de la Interacción</span>
               </label>
               <textarea
                 value={localDescripcion}
@@ -671,14 +672,15 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                     actualizarInteraccion({ descripcion: localDescripcion });
                   }
                 }}
-                rows={2}
-                className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                rows={8}
+                placeholder="Escribe la minuta, notas o detalles de la interacción..."
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 leading-relaxed placeholder-slate-400 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-100 outline-none transition-all resize-y min-h-[180px] shadow-2xs font-normal"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase">
-                Resolución / Conclusión final
+              <label className="block text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 mb-1">
+                <span>🎯 Resolución / Conclusión final</span>
               </label>
               <textarea
                 value={localResolucion}
@@ -688,9 +690,9 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                     actualizarInteraccion({ resolucion: localResolucion });
                   }
                 }}
-                rows={2}
-                placeholder="Borrador de resolución..."
-                className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
+                rows={5}
+                placeholder="Acuerdos alcanzados, conclusiones o resolución de la interacción..."
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 leading-relaxed placeholder-slate-400 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-100 outline-none transition-all resize-y min-h-[120px] shadow-2xs font-normal"
               />
             </div>
 
