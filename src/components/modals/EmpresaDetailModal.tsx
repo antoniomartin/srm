@@ -814,12 +814,12 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4 lg:p-6 transition-all duration-300"
+      className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px] z-50 flex justify-end transition-opacity duration-300"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-6xl 2xl:max-w-7xl bg-white rounded-2xl shadow-2xl flex flex-col h-[94vh] sm:h-[90vh] max-h-[94vh] sm:max-h-[90vh] border border-slate-200 overflow-hidden"
+        className="w-full sm:w-[620px] md:w-[680px] lg:w-[760px] xl:w-[840px] 2xl:w-[920px] h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
       >
         {/* Header */}
         <div className="px-5 py-3.5 bg-slate-900 text-white flex items-start justify-between">

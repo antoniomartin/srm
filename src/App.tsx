@@ -1674,97 +1674,252 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50/50 text-slate-800 font-sans flex flex-col">
-      {/* 1. Header Banner */}
-      <header className="bg-slate-900 border-b border-slate-800 text-white sticky top-0 z-40 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4">
-          <div className="flex items-center justify-between w-full md:w-auto">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 sm:w-10 sm:h-9 bg-indigo-600 rounded-xl flex items-center justify-center p-1.5 shadow-md text-white shrink-0">
-                <Logo className="w-6 h-6 sm:w-7 sm:h-7" />
-              </div>
-              <div>
-                <h1 className="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-2">
-                  SRM
-                  <span className="text-[10px] bg-indigo-500/20 text-indigo-300 font-bold px-2 py-0.5 rounded-full border border-indigo-500/20">Aura v1.0</span>
-                </h1>
-                <p className="text-[11px] sm:text-xs text-slate-400 truncate max-w-[200px] sm:max-w-none">Supplier Relationship Management Portal</p>
-              </div>
-            </div>
-
-            {/* Mobile sync status dot */}
-            <div className="flex items-center gap-1.5 md:hidden text-[10px] text-emerald-400 font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            </div>
+    <div className="min-h-screen bg-slate-100/70 text-slate-800 font-sans flex flex-col md:flex-row">
+      {/* ─── 1. SLIM SIDEBAR (Menú lateral izquierdo - mínimo imprescindible: 64px) ─── */}
+      <aside className="hidden md:flex flex-col items-center justify-between w-16 bg-slate-950 border-r border-slate-850 py-3.5 px-2 shrink-0 z-30 select-none h-screen sticky top-0 shadow-lg">
+        {/* Top: Logo & Main Navigation */}
+        <div className="flex flex-col items-center gap-1.5 w-full">
+          {/* Logo */}
+          <div 
+            onClick={() => { setCurrentTab('empresas'); setQuickFilter(''); }}
+            className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center p-1.5 shadow-md shadow-indigo-950/60 text-white shrink-0 cursor-pointer hover:scale-105 transition-all"
+            title="SRM Aura v1.0 — Proveedores"
+          >
+            <Logo className="w-6 h-6" />
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-4 w-full md:w-auto">
-            {/* Realtime Search input with Ctrl+K badge */}
-            <div className="relative flex-1 md:w-72">
-              <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
-              <input 
-                type="text" 
-                placeholder="Buscador global..."
-                value={globalSearch}
-                onChange={(e) => setGlobalSearch(e.target.value)}
-                onFocus={() => setShowSearchModal(true)}
-                className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2 pl-9 pr-10 sm:pr-14 text-xs text-slate-200 outline-none focus:border-indigo-500 focus:bg-slate-850 transition-all font-medium"
-              />
-              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 hidden sm:flex items-center pointer-events-none">
-                <kbd className="text-[10px] font-mono bg-slate-700/80 text-slate-300 px-1.5 py-0.5 rounded border border-slate-600 shadow-2xs">Ctrl K</kbd>
-              </div>
-              {globalSearch && (
-                <button 
-                  onClick={() => setGlobalSearch('')}
-                  className="absolute right-3 sm:right-12 top-2.5 text-slate-400 hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
+          {/* Quick Create + button */}
+          <button
+            onClick={() => {
+              if (currentTab === 'empresas') handleOpenCreateEmpresa();
+              else if (currentTab === 'contactos') handleOpenCreateContacto();
+              else handleOpenCreateInteraccion();
+            }}
+            className="w-10 h-10 mt-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-md shadow-indigo-950/50 transition-all cursor-pointer hover:scale-105"
+            title={`Nuevo ${currentTab === 'empresas' ? 'Proveedor' : currentTab === 'contactos' ? 'Contacto' : 'Registro'}`}
+          >
+            <Plus className="w-5 h-5" />
+          </button>
 
-            <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
-              <div className="text-right hidden md:block">
-                <p className="text-xs font-bold text-slate-300">{user.email}</p>
-                <p className="text-[10px] text-emerald-400 font-medium flex items-center gap-1 justify-end">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> Sincronizado
-                </p>
-              </div>
-              <button 
-                onClick={() => setShowCalendarModal(true)}
-                className="flex items-center gap-1.5 py-2 px-2.5 sm:px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition-all cursor-pointer text-xs font-bold shadow-md shadow-indigo-900/20"
-                title="Abrir Calendario"
-              >
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Calendario</span>
-              </button>
-              <button 
-                onClick={handleLogout}
-                className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl border border-slate-700/60 transition-all cursor-pointer"
-                title="Cerrar sesión"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
+          <div className="w-8 h-px bg-slate-800/80 my-1" />
+
+          {/* Primary Nav Icons */}
+          <button
+            onClick={() => { setCurrentTab('empresas'); setQuickFilter(''); }}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
+              currentTab === 'empresas'
+                ? 'bg-indigo-600/25 text-indigo-400 font-bold'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+            title={`Proveedores (${empresas.length})`}
+          >
+            <Building2 className="w-5 h-5" />
+            {currentTab === 'empresas' && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
+            )}
+          </button>
+
+          <button
+            onClick={() => { setCurrentTab('contactos'); setQuickFilter(''); }}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
+              currentTab === 'contactos'
+                ? 'bg-indigo-600/25 text-indigo-400 font-bold'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+            title={`Contactos (${contactos.length})`}
+          >
+            <Users className="w-5 h-5" />
+            {currentTab === 'contactos' && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
+            )}
+          </button>
+
+          <button
+            onClick={() => { setCurrentTab('interacciones'); setQuickFilter(''); }}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
+              currentTab === 'interacciones'
+                ? 'bg-indigo-600/25 text-indigo-400 font-bold'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+            title={`Interacciones (${interacciones.length})`}
+          >
+            <MessageSquare className="w-5 h-5" />
+            {currentTab === 'interacciones' && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
+            )}
+          </button>
+
+          <button
+            onClick={() => { setCurrentTab('mapa'); setQuickFilter(''); }}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
+              currentTab === 'mapa'
+                ? 'bg-indigo-600/25 text-indigo-400 font-bold'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+            title="Mapa de Sedes"
+          >
+            <MapPin className="w-5 h-5" />
+            {currentTab === 'mapa' && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
+            )}
+          </button>
+
+          <button
+            onClick={() => { setCurrentTab('etiquetas'); setQuickFilter(''); }}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
+              currentTab === 'etiquetas'
+                ? 'bg-indigo-600/25 text-indigo-400 font-bold'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+            title="Gestión de Etiquetas"
+          >
+            <Tag className="w-5 h-5" />
+            {currentTab === 'etiquetas' && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
+            )}
+          </button>
+
+          <div className="w-8 h-px bg-slate-800/80 my-1" />
+
+          {/* Tools */}
+          <button
+            onClick={() => setShowCalendarModal(true)}
+            className="relative w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-indigo-300 hover:bg-slate-900 transition-all cursor-pointer"
+            title="Calendario Mensual"
+          >
+            <Calendar className="w-5 h-5" />
+          </button>
+
+          <button
+            onClick={() => setShowAlertsModal(true)}
+            className="relative w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-400 hover:bg-slate-900 transition-all cursor-pointer"
+            title="Alertas de atención"
+          >
+            <AlertTriangle className="w-5 h-5" />
+            {(overdueInteractions.length + expiringDocs.length + inactiveCompanies.length) > 0 && (
+              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-slate-950 animate-pulse" />
+            )}
+          </button>
+
+          <button
+            onClick={() => { setCurrentTab('configuracion'); setQuickFilter(''); }}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              currentTab === 'configuracion'
+                ? 'bg-indigo-600/25 text-indigo-400 font-bold'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+            }`}
+            title="Configuración"
+          >
+            <Settings className="w-5 h-5" />
+            {currentTab === 'configuracion' && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
+            )}
+          </button>
+        </div>
+
+        {/* Bottom: Sync dot & Logout */}
+        <div className="flex flex-col items-center gap-1.5 w-full pt-2 border-t border-slate-800/80">
+          <div 
+            className="w-10 h-8 flex items-center justify-center text-emerald-400 cursor-default" 
+            title="Sincronizado en tiempo real con Firebase"
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
           </div>
+          <button
+            onClick={handleLogout}
+            className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-slate-900 transition-all cursor-pointer"
+            title={`Cerrar sesión (${user.email})`}
+          >
+            <LogOut className="w-5 h-5" />
+          </button>
+        </div>
+      </aside>
+
+      {/* ─── 2. MOBILE TOPBAR (Solo en teléfonos < md) ─── */}
+      <header className="md:hidden bg-slate-950 border-b border-slate-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-40">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 bg-indigo-600 rounded-lg flex items-center justify-center p-1 text-white">
+            <Logo className="w-4 h-4" />
+          </div>
+          <span className="font-extrabold text-sm text-white">SRM Aura</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setShowCalendarModal(true)}
+            className="p-1.5 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+            title="Calendario"
+          >
+            <Calendar className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setShowAlertsModal(true)}
+            className="p-1.5 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 relative cursor-pointer"
+            title="Alertas"
+          >
+            <AlertTriangle className="w-4 h-4" />
+            {(overdueInteractions.length + expiringDocs.length + inactiveCompanies.length) > 0 && (
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+            )}
+          </button>
+          <button
+            onClick={handleLogout}
+            className="p-1.5 text-slate-400 hover:text-rose-400 rounded-lg hover:bg-slate-800 cursor-pointer"
+            title="Cerrar sesión"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
-        {/* Dashboard Stats */}
-        <DashboardStats stats={getStats()} onNavigate={(tab) => { setCurrentTab(tab); setQuickFilter(''); }} />
+      {/* ─── 3. MAIN WORKSPACE AREA ─── */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-screen pb-16 md:pb-6">
+        {/* Top Search & Context Bar */}
+        <div className="bg-white border-b border-slate-200/80 px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3 sticky top-0 z-20 shadow-2xs">
+          {/* Quick Search */}
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+            <input 
+              type="text" 
+              placeholder="Buscador global rápido... (Ctrl+K)"
+              value={globalSearch}
+              onChange={(e) => setGlobalSearch(e.target.value)}
+              onFocus={() => setShowSearchModal(true)}
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl py-1.5 pl-9 pr-14 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:bg-white transition-all font-medium"
+            />
+            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 hidden sm:flex items-center pointer-events-none">
+              <kbd className="text-[10px] font-mono bg-white text-slate-400 px-1.5 py-0.5 rounded border border-slate-200 shadow-2xs">Ctrl K</kbd>
+            </div>
+          </div>
 
-        {/* Alerts Banner */}
-        <AlertsBanner 
-          overdueInteractions={overdueInteractions}
-          expiringDocs={expiringDocs}
-          inactiveCompanies={inactiveCompanies}
-          onOpenAlerts={() => setShowAlertsModal(true)}
-        />
+          {/* Current view indicator & user */}
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <span className="text-xs font-bold text-slate-700 capitalize inline-flex items-center gap-1.5 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200/60 shadow-2xs">
+              {currentTab === 'empresas' && <><Building2 className="w-3.5 h-3.5 text-indigo-600" /> Proveedores ({empresas.length})</>}
+              {currentTab === 'contactos' && <><Users className="w-3.5 h-3.5 text-indigo-600" /> Contactos ({contactos.length})</>}
+              {currentTab === 'interacciones' && <><MessageSquare className="w-3.5 h-3.5 text-indigo-600" /> Interacciones ({interacciones.length})</>}
+              {currentTab === 'mapa' && <><MapPin className="w-3.5 h-3.5 text-indigo-600" /> Mapa de Sedes</>}
+              {currentTab === 'etiquetas' && <><Tag className="w-3.5 h-3.5 text-indigo-600" /> Etiquetas</>}
+              {currentTab === 'configuracion' && <><Settings className="w-3.5 h-3.5 text-indigo-600" /> Configuración</>}
+            </span>
+            <span className="text-[11px] text-slate-400 font-medium hidden lg:inline">{user.email}</span>
+          </div>
+        </div>
 
-        {/* Main Tab Controller & List Sections */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+        {/* Workspace Body */}
+        <main className="flex-1 w-full max-w-7xl 2xl:max-w-full px-3 sm:px-6 py-4 space-y-4">
+          {/* Dashboard Stats */}
+          <DashboardStats stats={getStats()} onNavigate={(tab) => { setCurrentTab(tab); setQuickFilter(''); }} />
+
+          {/* Alerts Banner */}
+          <AlertsBanner 
+            overdueInteractions={overdueInteractions}
+            expiringDocs={expiringDocs}
+            inactiveCompanies={inactiveCompanies}
+            onOpenAlerts={() => setShowAlertsModal(true)}
+          />
+
+          {/* Main List & Content Section */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
           {/* Tab Selection */}
           <div className="flex border-b border-slate-200 bg-slate-50/50 p-1">
             <button 
@@ -2701,6 +2856,58 @@ export default function App() {
           </div>
         </div>
       </main>
+
+      {/* ─── 4. MOBILE BOTTOM NAVIGATION (Solo en pantallas < md) ─── */}
+      <nav className="fixed bottom-0 inset-x-0 h-14 bg-slate-950/95 backdrop-blur-md border-t border-slate-800/80 flex items-center justify-around z-40 md:hidden px-2 shadow-2xl">
+        <button
+          onClick={() => { setCurrentTab('empresas'); setQuickFilter(''); }}
+          className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
+            currentTab === 'empresas' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Building2 className="w-5 h-5 mb-0.5" />
+          <span>Empresas</span>
+        </button>
+        <button
+          onClick={() => { setCurrentTab('contactos'); setQuickFilter(''); }}
+          className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
+            currentTab === 'contactos' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Users className="w-5 h-5 mb-0.5" />
+          <span>Contactos</span>
+        </button>
+        <button
+          onClick={() => {
+            if (currentTab === 'empresas') handleOpenCreateEmpresa();
+            else if (currentTab === 'contactos') handleOpenCreateContacto();
+            else handleOpenCreateInteraccion();
+          }}
+          className="w-10 h-10 rounded-full bg-indigo-600 active:bg-indigo-700 text-white flex items-center justify-center shadow-lg shadow-indigo-900/50 -mt-4 shrink-0 cursor-pointer"
+          title="Nuevo Registro"
+        >
+          <Plus className="w-5 h-5" />
+        </button>
+        <button
+          onClick={() => { setCurrentTab('interacciones'); setQuickFilter(''); }}
+          className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
+            currentTab === 'interacciones' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <MessageSquare className="w-5 h-5 mb-0.5" />
+          <span>Interac.</span>
+        </button>
+        <button
+          onClick={() => { setCurrentTab('mapa'); setQuickFilter(''); }}
+          className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
+            currentTab === 'mapa' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <MapPin className="w-5 h-5 mb-0.5" />
+          <span>Mapa</span>
+        </button>
+      </nav>
+      </div>
 
       {/* Detail Overlay Modules */}
       <FichasModales 
