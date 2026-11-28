@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, Trash2, Pencil, Plus } from 'lucide-react';
 import { Interaccion, Contacto, Empresa, PasoInteraccion } from '../../types';
 import { parsePasosFromExcel } from '../../utils/excel';
@@ -103,6 +103,22 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
       setLocalResolucion('');
     }
   }, [isCreating, selectedInteraccion?.id]);
+
+  // Cleanly decompose single-line concatenated steps for display if present
+  const displayedPasos = useMemo(() => {
+    if (!selectedInteraccion) return [];
+    const rawPasos = selectedInteraccion.pasos || [];
+    if (rawPasos.length === 1 && rawPasos[0].texto) {
+      const txt = rawPasos[0].texto;
+      if (txt.includes(';') || txt.includes('\n') || (txt.includes('[') && txt.includes(']')) || txt.includes('•')) {
+        const decomposed = parsePasosFromExcel(txt, selectedInteraccion.fecha);
+        if (decomposed.length > 1) {
+          return decomposed;
+        }
+      }
+    }
+    return rawPasos;
+  }, [selectedInteraccion?.pasos, selectedInteraccion?.fecha]);
 
   if (!isCreating && !selectedInteraccion) return null;
 
@@ -437,21 +453,6 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
   }
   // ── END CREATION MODE ──────────────────────────────────────────────────────
 
-  // Auto-decompose legacy joined single-line steps if present in existing interaction
-  useEffect(() => {
-    if (!selectedInteraccion || isCreating) return;
-    const rawPasos = selectedInteraccion.pasos || [];
-    if (rawPasos.length === 1 && rawPasos[0].texto) {
-      const txt = rawPasos[0].texto;
-      if (txt.includes(';') || txt.includes('\n') || (txt.includes('[') && txt.includes(']')) || txt.includes('•')) {
-        const decomposed = parsePasosFromExcel(txt, selectedInteraccion.fecha);
-        if (decomposed.length > 1) {
-          actualizarInteraccion({ pasos: decomposed });
-        }
-      }
-    }
-  }, [selectedInteraccion?.id]);
-
   const actualizarInteraccion = (campos: Partial<Interaccion>) => {
     onUpdateInteraccion({
       ...selectedInteraccion,
@@ -609,11 +610,11 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                     }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs sm:text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
                   />
-                  {selectedInteraccion.pasos && selectedInteraccion.pasos.length > 0 && (
+                  {displayedPasos && displayedPasos.length > 0 && (
                     <button
                       type="button"
                       onClick={() => {
-                        const defDate = obtenerFechaLimiteDefecto(selectedInteraccion.pasos);
+                        const defDate = obtenerFechaLimiteDefecto(displayedPasos);
                         if (defDate) {
                           actualizarInteraccion({ fechaLimite: defDate });
                         }
@@ -821,7 +822,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 📋 Plan de Pasos & Compromisos
               </h4>
               <div className="space-y-2">
-                {(selectedInteraccion.pasos || []).map((paso, idx) => (
+                {displayedPasos.map((paso, idx) => (
                   <div
                     key={idx}
                     className="flex items-center justify-between p-3 rounded-lg border border-slate-100 bg-slate-50 gap-2"
@@ -843,7 +844,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                         <button
                           onClick={() => {
                             if (editingPasoText.trim()) {
-                              const updatedPasos = [...(selectedInteraccion.pasos || [])];
+                              const updatedPasos = [...displayedPasos];
                               updatedPasos[idx] = {
                                 ...paso,
                                 texto: editingPasoText.trim(),
@@ -873,7 +874,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                             type="checkbox"
                             checked={paso.completado || false}
                             onChange={(e) => {
-                              const updatedPasos = [...(selectedInteraccion.pasos || [])];
+                              const updatedPasos = [...displayedPasos];
                               updatedPasos[idx] = { ...paso, completado: e.target.checked };
                               actualizarPasosYFechaLimite(updatedPasos);
                             }}
@@ -902,7 +903,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                                 "¿Eliminar paso?",
                                 `¿Estás seguro de que deseas eliminar este paso o compromiso: "${paso.texto}"?`,
                                 () => {
-                                  const updatedPasos = (selectedInteraccion.pasos || []).filter((_, i) => i !== idx);
+                                  const updatedPasos = displayedPasos.filter((_, i) => i !== idx);
                                   actualizarPasosYFechaLimite(updatedPasos);
                                 },
                                 true,
@@ -938,7 +939,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                   <button
                     onClick={() => {
                       if (newStepText.trim()) {
-                        const steps = [...(selectedInteraccion.pasos || [])];
+                        const steps = [...displayedPasos];
                         steps.push({ texto: newStepText.trim(), fecha: newStepDate, completado: false });
                         actualizarPasosYFechaLimite(steps);
                         setNewStepText('');
