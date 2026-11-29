@@ -1054,6 +1054,32 @@ export default function App() {
     return newId as string | undefined;
   };
 
+  const handleQuickAddEmpresa = async (nombre: string, tipo: 'fabricante' | 'distribuidor') => {
+    const cleanName = (nombre || '').trim().toLowerCase();
+    const existing = empresas.find(e => e.nombre.trim().toLowerCase() === cleanName);
+    if (existing) {
+      return existing.id;
+    }
+    const newId = await saveDocument('empresas', {
+      nombre: nombre.trim(),
+      tipo,
+      estado: 'prospecto',
+      nit: '',
+      direccion: '',
+      cp: '',
+      ciudad: '',
+      provincia: '',
+      pais: 'España',
+      telefono: '',
+      email: '',
+      web: '',
+      notas: '',
+      tags: [],
+      esTambien: [],
+    });
+    return newId;
+  };
+
   // Export & Import Helpers
   const handleExportAgendaVCards = () => {
     try {
@@ -3081,31 +3107,7 @@ export default function App() {
         }}
         onDeleteInteraccion={async (id) => deleteDocument('interacciones', id)}
         onAddRelacion={async (fId, dId, pref) => saveDocument('relaciones', { fabricanteId: fId, distribuidorId: dId, preferente: pref })}
-        onAddEmpresaRapida={async (nombre, tipo) => {
-          const cleanName = (nombre || '').trim().toLowerCase();
-          const existing = empresas.find(e => e.nombre.trim().toLowerCase() === cleanName);
-          if (existing) {
-            return existing.id;
-          }
-          const newId = await saveDocument('empresas', {
-            nombre,
-            tipo,
-            estado: 'prospecto',
-            nit: '',
-            direccion: '',
-            cp: '',
-            ciudad: '',
-            provincia: '',
-            pais: 'España',
-            telefono: '',
-            email: '',
-            web: '',
-            notas: '',
-            tags: [],
-            esTambien: [],
-          });
-          return newId;
-        }}
+        onAddEmpresaRapida={handleQuickAddEmpresa}
         onUpdateRelacion={async (rel) => saveDocument('relaciones', rel, rel.id)}
         onDeleteRelacion={async (id) => deleteDocument('relaciones', id)}
         onAddDocumento={async (eId, nom, url, cad) => saveDocument('documentos', { empresaId: eId, nombre: nom, url, fecha: new Date().toISOString(), fechaCaducidad: cad })}
@@ -3665,6 +3667,7 @@ export default function App() {
           empresas={empresas}
           existingContactos={contactos}
           onImport={handleImportAgendaContacts}
+          onAddEmpresaRapida={handleQuickAddEmpresa}
         />
       )}
 

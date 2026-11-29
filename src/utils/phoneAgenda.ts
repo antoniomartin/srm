@@ -10,6 +10,7 @@ export interface ParsedPhoneContact {
   nombre: string;
   cargo?: string;
   empresaNombre?: string;
+  assignedEmpresaId?: string;
   telefono?: string;
   email?: string;
   linkedin?: string;
