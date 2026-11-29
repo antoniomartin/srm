@@ -4,16 +4,16 @@
  */
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
-import { 
-  X, 
-  Smartphone, 
-  Upload, 
-  Check, 
-  AlertCircle, 
-  User, 
-  Building2, 
-  Phone, 
-  Mail, 
+import {
+  X,
+  Smartphone,
+  Upload,
+  Check,
+  AlertCircle,
+  User,
+  Building2,
+  Phone,
+  Mail,
   Briefcase,
   CheckSquare,
   Square,
@@ -26,12 +26,12 @@ import {
   Truck
 } from 'lucide-react';
 import { Contacto, Empresa } from '../../types';
-import { 
-  isContactPickerSupported, 
-  pickContactsFromPhone, 
-  parseVCard, 
-  checkContactDuplicate, 
-  ParsedPhoneContact 
+import {
+  isContactPickerSupported,
+  pickContactsFromPhone,
+  parseVCard,
+  checkContactDuplicate,
+  ParsedPhoneContact
 } from '../../utils/phoneAgenda';
 
 interface ImportAgendaModalProps {
@@ -64,7 +64,7 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
 
   // Empresa general/por defecto seleccionada
   const [defaultEmpresaId, setDefaultEmpresaId] = useState<string>('');
-  
+
   // Estado para el buscador de empresa general
   const [isEmpresaDropdownOpen, setIsEmpresaDropdownOpen] = useState(false);
   const [empresaSearchQuery, setEmpresaSearchQuery] = useState('');
@@ -101,7 +101,7 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
   const processLoadedContacts = (contacts: ParsedPhoneContact[]) => {
     const withDupFlags = contacts.map(c => {
       const isDup = checkContactDuplicate(c, existingContactos);
-      
+
       // Buscar si el contacto tiene una empresa en su agenda que ya exista en el SRM
       let matchedEmpresaId: string | undefined = undefined;
       if (c.empresaNombre) {
@@ -262,8 +262,8 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
   const filteredEmpresas = useMemo(() => {
     const q = empresaSearchQuery.toLowerCase().trim();
     if (!q) return localEmpresas;
-    return localEmpresas.filter(e => 
-      e.nombre.toLowerCase().includes(q) || 
+    return localEmpresas.filter(e =>
+      e.nombre.toLowerCase().includes(q) ||
       (e.tipo && e.tipo.toLowerCase().includes(q))
     );
   }, [localEmpresas, empresaSearchQuery]);
@@ -343,11 +343,11 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
   };
 
   return (
-    <div 
+    <div
       className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-fadeIn"
       onClick={onClose}
     >
-      <div 
+      <div
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden text-slate-800 animate-scaleUp"
         onClick={(e) => e.stopPropagation()}
       >
@@ -360,13 +360,13 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
             <div>
               <h3 className="font-bold text-slate-900 text-base">Importar desde la Agenda del Teléfono</h3>
               <p className="text-xs text-slate-500">
-                {parsedContacts.length > 0 
-                  ? `${parsedContacts.length} contactos detectados` 
+                {parsedContacts.length > 0
+                  ? `${parsedContacts.length} contactos detectados`
                   : 'Sincroniza contactos directamente desde tu móvil o archivo vCard'}
               </p>
             </div>
           </div>
-          <button 
+          <button
             onClick={onClose}
             className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 rounded-full transition-colors cursor-pointer"
             title="Cerrar"
@@ -477,11 +477,10 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                     </div>
 
                     {/* Botón trigger del buscador de empresas */}
-                    <div 
+                    <div
                       onClick={() => setIsEmpresaDropdownOpen(prev => !prev)}
-                      className={`flex items-center justify-between px-3 py-2 bg-white border rounded-xl text-xs font-semibold cursor-pointer shadow-2xs transition-all ${
-                        isEmpresaDropdownOpen ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200 hover:border-slate-300'
-                      }`}
+                      className={`flex items-center justify-between px-3 py-2 bg-white border rounded-xl text-xs font-semibold cursor-pointer shadow-2xs transition-all ${isEmpresaDropdownOpen ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200 hover:border-slate-300'
+                        }`}
                     >
                       <div className="flex items-center gap-2 truncate">
                         {selectedDefaultEmpresa ? (
@@ -540,9 +539,8 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                               setDefaultEmpresaId('');
                               setIsEmpresaDropdownOpen(false);
                             }}
-                            className={`px-3 py-2 cursor-pointer transition-colors flex items-center justify-between ${
-                              !defaultEmpresaId ? 'bg-indigo-50/70 text-indigo-700 font-bold' : 'hover:bg-slate-50 text-slate-600'
-                            }`}
+                            className={`px-3 py-2 cursor-pointer transition-colors flex items-center justify-between ${!defaultEmpresaId ? 'bg-indigo-50/70 text-indigo-700 font-bold' : 'hover:bg-slate-50 text-slate-600'
+                              }`}
                           >
                             <span>Detectada en la agenda de cada contacto (o primera disponible)</span>
                             {!defaultEmpresaId && <Check className="w-3.5 h-3.5 text-indigo-600" />}
@@ -558,9 +556,8 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                                   setIsEmpresaDropdownOpen(false);
                                   setEmpresaSearchQuery('');
                                 }}
-                                className={`px-3 py-2 cursor-pointer transition-colors flex items-center justify-between ${
-                                  isSelected ? 'bg-indigo-50/70 text-indigo-700 font-bold' : 'hover:bg-slate-50 text-slate-700'
-                                }`}
+                                className={`px-3 py-2 cursor-pointer transition-colors flex items-center justify-between ${isSelected ? 'bg-indigo-50/70 text-indigo-700 font-bold' : 'hover:bg-slate-50 text-slate-700'
+                                  }`}
                               >
                                 <div className="flex items-center gap-2 truncate">
                                   {emp.tipo === 'fabricante' ? (
@@ -658,9 +655,8 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                       key={mode}
                       type="button"
                       onClick={() => setFilterMode(mode)}
-                      className={`px-2 py-1 rounded-md capitalize transition-all cursor-pointer ${
-                        filterMode === mode ? 'bg-white text-indigo-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                      }`}
+                      className={`px-2 py-1 rounded-md capitalize transition-all cursor-pointer ${filterMode === mode ? 'bg-white text-indigo-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                        }`}
                     >
                       {mode}
                     </button>
@@ -681,18 +677,17 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                     return (
                       <div
                         key={originalIndex}
-                        className={`p-3 flex items-center justify-between gap-3 text-xs transition-colors ${
-                          contact.selected ? 'bg-indigo-50/30' : 'hover:bg-slate-50'
-                        }`}
+                        className={`p-3 flex items-center justify-between gap-3 text-xs transition-colors ${contact.selected ? 'bg-indigo-50/30' : 'hover:bg-slate-50'
+                          }`}
                       >
-                        <div 
+                        <div
                           className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
                           onClick={() => toggleContactSelection(originalIndex)}
                         >
                           <input
                             type="checkbox"
                             checked={!!contact.selected}
-                            onChange={() => {}} // Manejado por contenedor
+                            onChange={() => { }} // Manejado por contenedor
                             className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer shrink-0"
                           />
                           <div className="min-w-0 flex-1">
@@ -756,8 +751,8 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                             className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[150px] truncate"
                           >
                             <option value="">
-                              {defaultEmpresaId 
-                                ? `Global: ${selectedDefaultEmpresa?.nombre || 'Empresa'}` 
+                              {defaultEmpresaId
+                                ? `Global: ${selectedDefaultEmpresa?.nombre || 'Empresa'}`
                                 : 'Detectada o primera'}
                             </option>
                             {localEmpresas.map(emp => (
@@ -767,9 +762,8 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                             ))}
                           </select>
 
-                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                            contact.selected ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-400'
-                          }`}>
+                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${contact.selected ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-400'
+                            }`}>
                             {contact.selected ? 'Incluir' : 'Omitir'}
                           </span>
                         </div>
@@ -805,11 +799,10 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                   type="button"
                   onClick={handleConfirmImport}
                   disabled={selectedCount === 0 || isSaving}
-                  className={`px-5 py-2 font-bold text-xs rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer ${
-                    selectedCount === 0 || isSaving
+                  className={`px-5 py-2 font-bold text-xs rounded-xl shadow-md transition-all flex items-center gap-2 cursor-pointer ${selectedCount === 0 || isSaving
                       ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                       : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-100'
-                  }`}
+                    }`}
                 >
                   {isSaving ? (
                     <>
@@ -841,11 +834,11 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
 
       {/* Mini Modal para AÑADIR NUEVA EMPRESA */}
       {showCreateEmpresaModal && (
-        <div 
+        <div
           className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn"
           onClick={() => setShowCreateEmpresaModal(false)}
         >
-          <div 
+          <div
             className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm p-5 space-y-4 animate-scaleUp text-slate-800"
             onClick={(e) => e.stopPropagation()}
           >
@@ -886,11 +879,10 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setNewEmpresaTipo('fabricante')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      newEmpresaTipo === 'fabricante'
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${newEmpresaTipo === 'fabricante'
                         ? 'bg-indigo-50 border-indigo-300 text-indigo-700 ring-2 ring-indigo-200'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <Factory className="w-3.5 h-3.5" />
                     <span>Fabricante</span>
@@ -898,11 +890,10 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setNewEmpresaTipo('distribuidor')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      newEmpresaTipo === 'distribuidor'
+                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${newEmpresaTipo === 'distribuidor'
                         ? 'bg-emerald-50 border-emerald-300 text-emerald-700 ring-2 ring-emerald-200'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+                      }`}
                   >
                     <Truck className="w-3.5 h-3.5" />
                     <span>Distribuidor</span>
@@ -923,11 +914,10 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                 type="button"
                 onClick={() => handleCreateNewEmpresa()}
                 disabled={!newEmpresaNombre.trim() || isCreatingEmpresa}
-                className={`px-4 py-2 text-xs font-bold rounded-xl text-white transition-all flex items-center gap-1.5 ${
-                  !newEmpresaNombre.trim() || isCreatingEmpresa
+                className={`px-4 py-2 text-xs font-bold rounded-xl text-white transition-all flex items-center gap-1.5 ${!newEmpresaNombre.trim() || isCreatingEmpresa
                     ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                     : 'bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-100 cursor-pointer'
-                }`}
+                  }`}
               >
                 {isCreatingEmpresa ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 <span>Crear y Asignar</span>

@@ -475,17 +475,6 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            {!isCreating && (
-              <button
-                type="button"
-                onClick={() => setShowShareModal(true)}
-                title="Compartir contacto"
-                className="px-2.5 py-1 text-indigo-100 hover:text-white rounded-lg hover:bg-indigo-850 bg-indigo-900/60 transition-all cursor-pointer flex items-center gap-1.5 text-xs font-bold border border-indigo-700/50"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Compartir</span>
-              </button>
-            )}
             {hasHistory && (
               <button
                 type="button"

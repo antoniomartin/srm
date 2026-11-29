@@ -67,8 +67,18 @@ export const TagFilterDropdown: React.FC<TagFilterDropdownProps> = ({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-xl z-40 overflow-hidden">
+        <div className="fixed inset-x-3 sm:inset-x-auto sm:right-0 sm:absolute top-auto mt-1.5 sm:w-72 max-w-[calc(100vw-1.5rem)] bg-white border border-slate-200 rounded-xl shadow-2xl z-50 overflow-hidden flex flex-col">
           <div className="p-2.5 border-b border-slate-100 space-y-2">
+            <div className="flex items-center justify-between sm:hidden pb-1 border-b border-slate-100">
+              <span className="text-[11px] font-bold text-slate-700 uppercase">Filtrar por Etiquetas</span>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="text-slate-400 hover:text-slate-600 font-bold text-xs p-1"
+              >
+                ✕ Cerrar
+              </button>
+            </div>
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input

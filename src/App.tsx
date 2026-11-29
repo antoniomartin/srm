@@ -2109,7 +2109,7 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-between sm:justify-end">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-start sm:justify-end">
                 {currentTab === 'empresas' && (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -2142,7 +2142,7 @@ export default function App() {
                       className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
                     >
                       <Smartphone className="w-3.5 h-3.5 text-indigo-600" />
-                      <span className="hidden md:inline">Importar Agenda</span>
+                      <span><span className="hidden sm:inline">Importar </span>Agenda</span>
                     </button>
                     <button
                       type="button"
@@ -2151,12 +2151,12 @@ export default function App() {
                       className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">Exportar Agenda (.vcf)</span>
+                      <span><span className="hidden sm:inline">Exportar </span>.vcf</span>
                     </button>
                   </div>
                 )}
                 {currentTab === 'empresas' && (
-                  <div className="relative flex-1 sm:flex-none min-w-0 sm:min-w-[200px] sm:max-w-[260px]" ref={mainUnspscDropdownRef}>
+                  <div className="relative flex-1 sm:flex-none min-w-[130px] sm:min-w-[190px] sm:max-w-[260px]" ref={mainUnspscDropdownRef}>
                     <div className="relative">
                       <input
                         type="text"
@@ -2192,7 +2192,7 @@ export default function App() {
                     </div>
 
                     {showMainUnspscDropdown && (
-                      <div className="absolute right-0 z-50 mt-1 w-72 max-h-60 bg-white border border-slate-200 rounded-xl shadow-lg overflow-y-auto divide-y divide-slate-100">
+                      <div className="fixed inset-x-3 sm:inset-x-auto sm:right-0 sm:absolute z-50 mt-1 sm:w-80 max-w-[calc(100vw-1.5rem)] max-h-72 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-y-auto divide-y divide-slate-100">
                         <div className="p-2 bg-slate-50 flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase">
                           <span>Resultados Catálogo UNSPSC</span>
                           <button
