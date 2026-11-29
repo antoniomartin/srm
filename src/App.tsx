@@ -277,6 +277,56 @@ export default function App() {
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [pinningEmpresa, setPinningEmpresa] = useState<Empresa | null>(null);
 
+  // El menú lateral debe mandar: cerramos cualquier ficha o modal abierto
+  const closeAllFichasYModales = () => {
+    setSelectedEmpId(null);
+    setSelectedContactoId(null);
+    setSelectedInterId(null);
+    setIsCreatingEmpresa(false);
+    setIsCreatingContacto(false);
+    setIsCreatingInteraccion(false);
+    setCreatingEmpresaInitial(null);
+    setCreatingContactoInitial(null);
+    setModalHistory([]);
+    setShowCalendarModal(false);
+    setShowAlertsModal(false);
+    setPinningEmpresa(null);
+    setShowSearchModal(false);
+  };
+
+  const handleNavClick = (tab: 'empresas' | 'contactos' | 'interacciones' | 'mapa' | 'etiquetas' | 'configuracion') => {
+    closeAllFichasYModales();
+    setCurrentTab(tab);
+    setQuickFilter('');
+  };
+
+  const handleOpenCalendarNav = () => {
+    closeAllFichasYModales();
+    setShowCalendarModal(true);
+  };
+
+  const handleOpenAlertsNav = () => {
+    closeAllFichasYModales();
+    setShowAlertsModal(true);
+  };
+
+  const handleCreateNav = () => {
+    closeAllFichasYModales();
+    if (currentTab === 'empresas') handleOpenCreateEmpresa();
+    else if (currentTab === 'contactos') handleOpenCreateContacto();
+    else handleOpenCreateInteraccion();
+  };
+
+  useEffect(() => {
+    if (showCalendarModal || showAlertsModal) {
+      const original = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = original;
+      };
+    }
+  }, [showCalendarModal, showAlertsModal]);
+
   // Import / Export State
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<{ current: number; total: number; message: string } | null>(null);
@@ -1682,12 +1732,12 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100/70 text-slate-800 font-sans flex flex-col md:flex-row">
       {/* ─── 1. SLIM SIDEBAR (Menú lateral izquierdo - mínimo imprescindible: 64px) ─── */}
-      <aside className="hidden md:flex flex-col items-center justify-between w-16 bg-slate-950 border-r border-slate-850 py-3.5 px-2 shrink-0 z-30 select-none h-screen sticky top-0 shadow-lg">
+      <aside className="hidden md:flex flex-col items-center justify-between w-16 bg-slate-950 border-r border-slate-850 py-3.5 px-2 shrink-0 z-50 select-none h-screen sticky top-0 shadow-lg">
         {/* Top: Logo & Main Navigation */}
         <div className="flex flex-col items-center gap-1.5 w-full">
           {/* Logo */}
           <div 
-            onClick={() => { setCurrentTab('empresas'); setQuickFilter(''); }}
+            onClick={() => handleNavClick('empresas')}
             className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center p-1.5 shadow-md shadow-indigo-950/60 text-white shrink-0 cursor-pointer hover:scale-105 transition-all"
             title="SRM Aura v1.0 — Proveedores"
           >
@@ -1696,11 +1746,7 @@ export default function App() {
 
           {/* Quick Create + button */}
           <button
-            onClick={() => {
-              if (currentTab === 'empresas') handleOpenCreateEmpresa();
-              else if (currentTab === 'contactos') handleOpenCreateContacto();
-              else handleOpenCreateInteraccion();
-            }}
+            onClick={handleCreateNav}
             className="w-10 h-10 mt-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-md shadow-indigo-950/50 transition-all cursor-pointer hover:scale-105"
             title={`Nuevo ${currentTab === 'empresas' ? 'Proveedor' : currentTab === 'contactos' ? 'Contacto' : 'Registro'}`}
           >
@@ -1711,9 +1757,9 @@ export default function App() {
 
           {/* Primary Nav Icons */}
           <button
-            onClick={() => { setCurrentTab('empresas'); setQuickFilter(''); }}
+            onClick={() => handleNavClick('empresas')}
             className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'empresas'
+              currentTab === 'empresas' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
@@ -1723,15 +1769,15 @@ export default function App() {
             <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-slate-800 text-[9px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700/80 shadow-xs">
               {empresas.length}
             </span>
-            {currentTab === 'empresas' && (
+            {currentTab === 'empresas' && !showCalendarModal && !showAlertsModal && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
           </button>
 
           <button
-            onClick={() => { setCurrentTab('contactos'); setQuickFilter(''); }}
+            onClick={() => handleNavClick('contactos')}
             className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'contactos'
+              currentTab === 'contactos' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
@@ -1741,15 +1787,15 @@ export default function App() {
             <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-slate-800 text-[9px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700/80 shadow-xs">
               {contactos.length}
             </span>
-            {currentTab === 'contactos' && (
+            {currentTab === 'contactos' && !showCalendarModal && !showAlertsModal && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
           </button>
 
           <button
-            onClick={() => { setCurrentTab('interacciones'); setQuickFilter(''); }}
+            onClick={() => handleNavClick('interacciones')}
             className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'interacciones'
+              currentTab === 'interacciones' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
@@ -1759,15 +1805,15 @@ export default function App() {
             <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-slate-800 text-[9px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700/80 shadow-xs">
               {interacciones.length}
             </span>
-            {currentTab === 'interacciones' && (
+            {currentTab === 'interacciones' && !showCalendarModal && !showAlertsModal && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
           </button>
 
           <button
-            onClick={() => { setCurrentTab('mapa'); setQuickFilter(''); }}
+            onClick={() => handleNavClick('mapa')}
             className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'mapa'
+              currentTab === 'mapa' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
@@ -1779,15 +1825,15 @@ export default function App() {
                 {totalEmpresasConMapa}
               </span>
             )}
-            {currentTab === 'mapa' && (
+            {currentTab === 'mapa' && !showCalendarModal && !showAlertsModal && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
           </button>
 
           <button
-            onClick={() => { setCurrentTab('etiquetas'); setQuickFilter(''); }}
+            onClick={() => handleNavClick('etiquetas')}
             className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'etiquetas'
+              currentTab === 'etiquetas' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
@@ -1799,7 +1845,7 @@ export default function App() {
                 {totalEtiquetas}
               </span>
             )}
-            {currentTab === 'etiquetas' && (
+            {currentTab === 'etiquetas' && !showCalendarModal && !showAlertsModal && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
           </button>
@@ -1808,16 +1854,27 @@ export default function App() {
 
           {/* Tools */}
           <button
-            onClick={() => setShowCalendarModal(true)}
-            className="relative w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-indigo-300 hover:bg-slate-900 transition-all cursor-pointer"
+            onClick={handleOpenCalendarNav}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              showCalendarModal
+                ? 'bg-indigo-600/30 text-indigo-300 font-bold ring-1 ring-indigo-500/50'
+                : 'text-slate-400 hover:text-indigo-300 hover:bg-slate-900'
+            }`}
             title="Calendario Mensual"
           >
             <Calendar className="w-5 h-5" />
+            {showCalendarModal && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
+            )}
           </button>
 
           <button
-            onClick={() => setShowAlertsModal(true)}
-            className="relative w-10 h-10 rounded-xl flex items-center justify-center text-slate-400 hover:text-amber-400 hover:bg-slate-900 transition-all cursor-pointer"
+            onClick={handleOpenAlertsNav}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+              showAlertsModal
+                ? 'bg-amber-600/30 text-amber-300 font-bold ring-1 ring-amber-500/50'
+                : 'text-slate-400 hover:text-amber-400 hover:bg-slate-900'
+            }`}
             title={`Alertas de atención (${totalAlertas})`}
           >
             <AlertTriangle className="w-5 h-5" />
@@ -1826,19 +1883,22 @@ export default function App() {
                 {totalAlertas}
               </span>
             )}
+            {showAlertsModal && (
+              <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-amber-500 rounded-r" />
+            )}
           </button>
 
           <button
-            onClick={() => { setCurrentTab('configuracion'); setQuickFilter(''); }}
+            onClick={() => handleNavClick('configuracion')}
             className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-              currentTab === 'configuracion'
+              currentTab === 'configuracion' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
             }`}
             title="Configuración"
           >
             <Settings className="w-5 h-5" />
-            {currentTab === 'configuracion' && (
+            {currentTab === 'configuracion' && !showCalendarModal && !showAlertsModal && (
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
           </button>
@@ -1864,7 +1924,10 @@ export default function App() {
 
       {/* ─── 2. MOBILE TOPBAR (Solo en teléfonos < md) ─── */}
       <header className="md:hidden bg-slate-950 border-b border-slate-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-40">
-        <div className="flex items-center gap-2">
+        <div 
+          onClick={() => handleNavClick('empresas')}
+          className="flex items-center gap-2 cursor-pointer"
+        >
           <div className="w-7 h-7 bg-indigo-600 rounded-lg flex items-center justify-center p-1 text-white">
             <Logo className="w-4 h-4" />
           </div>
@@ -1872,19 +1935,23 @@ export default function App() {
         </div>
         <div className="flex items-center gap-1.5">
           <button
-            onClick={() => setShowCalendarModal(true)}
-            className="p-1.5 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+            onClick={handleOpenCalendarNav}
+            className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+              showCalendarModal ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
             title="Calendario"
           >
             <Calendar className="w-4 h-4" />
           </button>
           <button
-            onClick={() => setShowAlertsModal(true)}
-            className="p-1.5 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 relative cursor-pointer"
+            onClick={handleOpenAlertsNav}
+            className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${
+              showAlertsModal ? 'bg-amber-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
             title="Alertas"
           >
             <AlertTriangle className="w-4 h-4" />
-            {(overdueInteractions.length + expiringDocs.length + inactiveCompanies.length) > 0 && (
+            {totalAlertas > 0 && (
               <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
             )}
           </button>
@@ -2809,9 +2876,9 @@ export default function App() {
       {/* ─── 4. MOBILE BOTTOM NAVIGATION (Solo en pantallas < md) ─── */}
       <nav className="fixed bottom-0 inset-x-0 h-14 bg-slate-950/95 backdrop-blur-md border-t border-slate-800/80 flex items-center justify-around z-40 md:hidden px-2 shadow-2xl">
         <button
-          onClick={() => { setCurrentTab('empresas'); setQuickFilter(''); }}
+          onClick={() => handleNavClick('empresas')}
           className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
-            currentTab === 'empresas' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+            currentTab === 'empresas' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <div className="relative">
@@ -2823,9 +2890,9 @@ export default function App() {
           <span>Empresas</span>
         </button>
         <button
-          onClick={() => { setCurrentTab('contactos'); setQuickFilter(''); }}
+          onClick={() => handleNavClick('contactos')}
           className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
-            currentTab === 'contactos' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+            currentTab === 'contactos' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <div className="relative">
@@ -2837,20 +2904,16 @@ export default function App() {
           <span>Contactos</span>
         </button>
         <button
-          onClick={() => {
-            if (currentTab === 'empresas') handleOpenCreateEmpresa();
-            else if (currentTab === 'contactos') handleOpenCreateContacto();
-            else handleOpenCreateInteraccion();
-          }}
+          onClick={handleCreateNav}
           className="w-10 h-10 rounded-full bg-indigo-600 active:bg-indigo-700 text-white flex items-center justify-center shadow-lg shadow-indigo-900/50 -mt-4 shrink-0 cursor-pointer"
           title="Nuevo Registro"
         >
           <Plus className="w-5 h-5" />
         </button>
         <button
-          onClick={() => { setCurrentTab('interacciones'); setQuickFilter(''); }}
+          onClick={() => handleNavClick('interacciones')}
           className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
-            currentTab === 'interacciones' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+            currentTab === 'interacciones' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <div className="relative">
@@ -2862,9 +2925,9 @@ export default function App() {
           <span>Interac.</span>
         </button>
         <button
-          onClick={() => { setCurrentTab('mapa'); setQuickFilter(''); }}
+          onClick={() => handleNavClick('mapa')}
           className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
-            currentTab === 'mapa' ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+            currentTab === 'mapa' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <div className="relative">
@@ -2984,20 +3047,28 @@ export default function App() {
 
       {/* Calendar Modal Overlay */}
       {showCalendarModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-3 lg:p-4 transition-all duration-300">
-          <div className="w-full max-w-7xl 2xl:max-w-[94vw] bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col h-[96vh] max-h-[96vh]">
+        <div 
+          className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex overflow-hidden transition-opacity duration-300"
+          onClick={() => setShowCalendarModal(false)}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
+          >
             {/* Header */}
-            <div className="px-4 py-2.5 bg-indigo-600 text-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4" />
+            <div className="px-5 py-3 bg-indigo-600 text-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-500/50 flex items-center justify-center text-white shrink-0">
+                  <Calendar className="w-4 h-4" />
+                </div>
                 <div>
-                  <h3 className="font-bold text-sm text-white leading-tight">Calendario de Interacciones</h3>
+                  <h3 className="font-bold text-sm sm:text-base text-white leading-tight">Calendario de Interacciones</h3>
                   <p className="text-[11px] text-indigo-100 font-medium">Reuniones, pasos y compromisos con tus proveedores</p>
                 </div>
               </div>
               <button 
                 onClick={() => setShowCalendarModal(false)} 
-                className="text-indigo-100 hover:text-white p-1 rounded-lg hover:bg-indigo-700 transition-colors cursor-pointer border-0 outline-none"
+                className="p-1.5 text-indigo-100 hover:text-white rounded-lg hover:bg-indigo-700 transition-colors cursor-pointer border-0 outline-none"
                 title="Cerrar calendario"
               >
                 <X className="w-5 h-5" />
@@ -3005,7 +3076,7 @@ export default function App() {
             </div>
 
             {/* Content - full viewport height container without outer scrollbars */}
-            <div className="p-2 sm:p-2.5 flex-1 flex flex-col min-h-0 overflow-hidden">
+            <div className="p-2 sm:p-3 flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-50/50">
               <CustomCalendar 
                 interacciones={interacciones}
                 contactos={contactos}
@@ -3018,8 +3089,14 @@ export default function App() {
             </div>
 
             {/* Footer */}
-            <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-100 text-right text-[10px] text-slate-400 shrink-0">
-              Presiona <span className="bg-white border border-slate-200 px-1.5 py-0.5 rounded font-mono shadow-sm">ESC</span> o haz clic en la X para cerrar.
+            <div className="px-5 py-2.5 bg-white border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 shrink-0">
+              <span className="text-[11px] text-slate-400">Presiona ESC o haz clic en Cerrar para salir</span>
+              <button
+                onClick={() => setShowCalendarModal(false)}
+                className="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition-colors cursor-pointer text-xs"
+              >
+                Cerrar
+              </button>
             </div>
           </div>
         </div>
@@ -3027,20 +3104,28 @@ export default function App() {
 
       {/* Alerts Modal Overlay */}
       {showAlertsModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center sm:items-start justify-center pt-3 sm:pt-[10vh] px-3 sm:px-4 overflow-y-auto pb-4 sm:pb-10">
-          <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col my-auto">
+        <div 
+          className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex overflow-hidden transition-opacity duration-300"
+          onClick={() => setShowAlertsModal(false)}
+        >
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
+          >
             {/* Header */}
-            <div className="p-4 sm:p-5 bg-amber-500 text-white flex items-center justify-between">
+            <div className="px-5 py-3.5 bg-amber-600 text-white flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                <AlertTriangle className="w-5 h-5" />
+                <div className="w-8 h-8 rounded-lg bg-amber-500/60 flex items-center justify-center text-white shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
                 <div>
-                  <h3 className="font-bold text-base text-white">Alertas de Atención Pendiente</h3>
+                  <h3 className="font-bold text-base text-white leading-tight">Alertas de Atención Pendiente</h3>
                   <p className="text-xs text-amber-100 font-medium">Revisa las tareas vencidas, documentos próximos a caducar y proveedores inactivos</p>
                 </div>
               </div>
               <button 
                 onClick={() => setShowAlertsModal(false)} 
-                className="text-amber-100 hover:text-white p-1 rounded-lg hover:bg-amber-600 transition-colors cursor-pointer border-0 outline-none"
+                className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer border-0 outline-none"
                 title="Cerrar alertas"
               >
                 <X className="w-5 h-5" />
@@ -3048,7 +3133,7 @@ export default function App() {
             </div>
 
             {/* Content */}
-            <div className="p-6 space-y-6 max-h-[70vh] overflow-y-auto">
+            <div className="p-5 sm:p-6 space-y-6 flex-1 min-h-0 overflow-y-auto">
               {overdueInteractions.length === 0 && expiringDocs.length === 0 && inactiveCompanies.length === 0 ? (
                 <div className="text-center py-10 space-y-3">
                   <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-3xl">
@@ -3204,8 +3289,16 @@ export default function App() {
             </div>
 
             {/* Footer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-100 text-right text-[10px] text-slate-400">
-              Presiona <span className="bg-white border border-slate-200 px-1.5 py-0.5 rounded font-mono shadow-sm">ESC</span> o haz clic en la X para cerrar.
+            <div className="px-5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between shrink-0 text-xs">
+              <span className="text-slate-500 font-medium">
+                Total alertas activas: <strong>{overdueInteractions.length + expiringDocs.length + inactiveCompanies.length}</strong>
+              </span>
+              <button
+                onClick={() => setShowAlertsModal(false)}
+                className="px-4 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer text-xs"
+              >
+                Cerrar
+              </button>
             </div>
           </div>
         </div>
