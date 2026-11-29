@@ -2324,18 +2324,18 @@ export default function App() {
             )}
 
             {currentTab === 'interacciones' && (
-              <div className="space-y-6">
+              <div className="space-y-3.5">
                 {/* Banner de interacciones duplicadas detectadas */}
                 {duplicateInteraccionesIds.length > 0 && (
-                  <div className="bg-amber-50 border border-amber-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm animate-fade-in">
-                    <div className="flex items-start sm:items-center gap-3">
-                      <span className="text-2xl flex-shrink-0">⚠️</span>
+                  <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs animate-fade-in">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xl flex-shrink-0">⚠️</span>
                       <div>
-                        <p className="text-sm font-bold text-amber-950">
+                        <p className="text-xs font-bold text-amber-950">
                           Se han detectado {duplicateInteraccionesIds.length} interacciones duplicadas
                         </p>
-                        <p className="text-xs text-amber-800">
-                          Generadas por importaciones previas sin filtro de duplicados. Puedes limpiarlas automáticamente conservando la versión con más información.
+                        <p className="text-[11px] text-amber-800">
+                          Puedes limpiarlas automáticamente conservando la versión con más información.
                         </p>
                       </div>
                     </div>
@@ -2343,7 +2343,7 @@ export default function App() {
                       type="button"
                       disabled={isCleaningDuplicates}
                       onClick={handleCleanDuplicateInteracciones}
-                      className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm hover:shadow flex items-center gap-2 cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                      className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap self-start sm:self-auto"
                     >
                       {isCleaningDuplicates ? (
                         <>
@@ -2357,76 +2357,73 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Quick Filters */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-50 border border-slate-200/60 rounded-2xl p-4 shadow-sm">
-                  {/* Tipo de Interacción */}
-                  <div className="space-y-1.5">
-                    <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">Canal de Contacto</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[
-                        { key: 'todos', label: '📢 Todos' },
-                        { key: 'reunion', label: '🤝 Reuniones' },
-                        { key: 'videollamada', label: '📹 Videollamadas' },
-                        { key: 'llamada', label: '📞 Llamadas' },
-                        { key: 'email', label: '✉️ Correos' },
-                        { key: 'visita', label: '🚶 Visitas' },
-                        { key: 'feria', label: '🏢 Ferias' },
-                        { key: 'otro', label: '📌 Otros' }
-                      ].map(btn => (
-                        <button
-                          key={btn.key}
-                          type="button"
-                          onClick={() => setFiltroTipoInteraccion(btn.key)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                            filtroTipoInteraccion === btn.key
-                              ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
-                              : 'bg-white border-slate-200 text-slate-600 hover:text-slate-800 hover:border-slate-300'
-                          }`}
-                        >
-                          {btn.label}
-                        </button>
-                      ))}
+                {/* Quick Filters Compact Bar */}
+                <div className="bg-slate-50/90 border border-slate-200 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    {/* Canal / Tipo */}
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-slate-500 shrink-0">Canal:</span>
+                      <select
+                        value={filtroTipoInteraccion}
+                        onChange={(e) => setFiltroTipoInteraccion(e.target.value)}
+                        className="bg-white border border-slate-200 rounded-lg py-1 px-2.5 text-xs font-semibold text-slate-700 outline-none hover:border-slate-300 focus:border-indigo-500 transition-all cursor-pointer shadow-2xs"
+                      >
+                        <option value="todos">📢 Todos los canales</option>
+                        <option value="reunion">🤝 Reuniones</option>
+                        <option value="videollamada">📹 Videollamadas</option>
+                        <option value="llamada">📞 Llamadas</option>
+                        <option value="email">✉️ Correos</option>
+                        <option value="visita">🚶 Visitas</option>
+                        <option value="feria">🏢 Ferias</option>
+                        <option value="otro">📌 Otros</option>
+                      </select>
+                    </div>
+
+                    {/* Estado */}
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-slate-500 shrink-0">Estado:</span>
+                      <div className="flex bg-slate-200/70 p-0.5 rounded-lg border border-slate-200 gap-0.5">
+                        {[
+                          { key: 'todos', label: 'Todos' },
+                          { key: 'pendiente', label: '⏳ Pendientes' },
+                          { key: 'completada', label: '✅ Completadas' }
+                        ].map(btn => (
+                          <button
+                            key={btn.key}
+                            type="button"
+                            onClick={() => setFiltroEstadoInteraccion(btn.key)}
+                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+                              filtroEstadoInteraccion === btn.key
+                                ? 'bg-white text-indigo-700 shadow-2xs'
+                                : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                          >
+                            {btn.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Empresa / Proveedor */}
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold text-slate-500 shrink-0">Empresa:</span>
+                      <select
+                        value={filtroEmpresaInteraccion}
+                        onChange={(e) => setFiltroEmpresaInteraccion(e.target.value)}
+                        className="bg-white border border-slate-200 rounded-lg py-1 px-2.5 text-xs font-semibold text-slate-700 outline-none hover:border-slate-300 focus:border-indigo-500 transition-all cursor-pointer max-w-[200px] truncate shadow-2xs"
+                      >
+                        <option value="todos">🏢 Todas las empresas</option>
+                        {empresas.map(emp => (
+                          <option key={emp.id} value={emp.id!}>{emp.nombre}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 
-                  {/* Estado de Interacción */}
-                  <div className="space-y-1.5">
-                    <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">Estado de Acción</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[
-                        { key: 'todos', label: 'Todos' },
-                        { key: 'pendiente', label: '⏳ Pendientes' },
-                        { key: 'completada', label: '✅ Completadas' }
-                      ].map(btn => (
-                        <button
-                          key={btn.key}
-                          type="button"
-                          onClick={() => setFiltroEstadoInteraccion(btn.key)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                            filtroEstadoInteraccion === btn.key
-                              ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm'
-                              : 'bg-white border-slate-200 text-slate-600 hover:text-slate-800 hover:border-slate-300'
-                          }`}
-                        >
-                          {btn.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Empresa / Proveedor */}
-                  <div className="space-y-1.5 min-w-[200px]">
-                    <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider block">Empresa / Proveedor</span>
-                    <select
-                      value={filtroEmpresaInteraccion}
-                      onChange={(e) => setFiltroEmpresaInteraccion(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl py-1.5 px-3 text-xs font-bold text-slate-600 outline-none hover:border-slate-300 transition-all cursor-pointer"
-                    >
-                      <option value="todos">🏢 Todas las empresas</option>
-                      {empresas.map(emp => (
-                        <option key={emp.id} value={emp.id!}>{emp.nombre}</option>
-                      ))}
-                    </select>
+                  {/* Contador de resultados */}
+                  <div className="text-[11px] font-bold text-slate-400 shrink-0 ml-auto flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 inline-block" />
+                    <span>{filteredInteracciones.length} {filteredInteracciones.length === 1 ? 'registro' : 'registros'}</span>
                   </div>
                 </div>
 
