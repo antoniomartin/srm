@@ -46,6 +46,13 @@ import { exportToExcel, parseExcelFile, downloadExcelTemplate, parsePasosFromExc
 import { generateCompanyReportPDF } from './utils/pdf';
 import { exportBulkVCards } from './utils/phoneAgenda';
 
+// Superadministrador Principal Designado
+export const DESIGNATED_SUPERADMIN_EMAIL = 'antoniomartin@gmail.com';
+
+export const isDesignatedSuperadmin = (email?: string | null): boolean => {
+  return (email || '').trim().toLowerCase() === DESIGNATED_SUPERADMIN_EMAIL.toLowerCase();
+};
+
 export default function App() {
   const [user, setUser] = useState<any>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -70,6 +77,11 @@ export default function App() {
   const [allAppUsers, setAllAppUsers] = useState<AppUser[]>([]);
   const [supervisedUid, setSupervisedUid] = useState<string | null>(null);
   const [checkingAppUser, setCheckingAppUser] = useState(true);
+
+  // Verificación estricta de Superadministrador (rol explícito o email designado)
+  const isSuperadminUser = useMemo(() => {
+    return appUser?.role === 'superadmin' || isDesignatedSuperadmin(appUser?.email || user?.email);
+  }, [appUser, user]);
 
   // Pagination States
   const [empresaPage, setEmpresaPage] = useState(1);
@@ -375,24 +387,33 @@ export default function App() {
         try {
           const userDocRef = doc(db, 'app_users', u.uid);
           const userDocSnap = await getDoc(userDocRef);
+          const isTargetSuperadmin = isDesignatedSuperadmin(u.email);
 
           if (!userDocSnap.exists()) {
-            // Comprobar si es el primer usuario del sistema
-            const allUsersSnap = await getDocs(collection(db, 'app_users'));
-            const isFirst = allUsersSnap.empty;
-
             const newProfile: AppUser = {
               uid: u.uid,
               email: u.email || '',
-              role: isFirst ? 'superadmin' : 'user',
-              status: isFirst ? 'approved' : 'pending',
+              role: isTargetSuperadmin ? 'superadmin' : 'user',
+              status: isTargetSuperadmin ? 'approved' : 'pending',
               createdAt: new Date().toISOString(),
             };
 
             await setDoc(userDocRef, sanitizeForFirestore(newProfile));
             setAppUser(newProfile);
           } else {
-            setAppUser(userDocSnap.data() as AppUser);
+            const currentProfile = userDocSnap.data() as AppUser;
+            // Asegurar que el superadmin designado siempre tenga rol superadmin y esté aprobado
+            if (isTargetSuperadmin && (currentProfile.role !== 'superadmin' || currentProfile.status !== 'approved')) {
+              const upgraded: AppUser = {
+                ...currentProfile,
+                role: 'superadmin',
+                status: 'approved',
+              };
+              await setDoc(userDocRef, sanitizeForFirestore(upgraded), { merge: true });
+              setAppUser(upgraded);
+            } else {
+              setAppUser(currentProfile);
+            }
           }
         } catch (err) {
           console.error('Error fetching/creating app_users profile:', err);
@@ -422,14 +443,14 @@ export default function App() {
 
   // Si el usuario es superadmin, escucha en tiempo real la lista completa de usuarios
   useEffect(() => {
-    if (!user || appUser?.role !== 'superadmin') return;
+    if (!user || !isSuperadminUser) return;
     const unsub = onSnapshot(collection(db, 'app_users'), (snap) => {
       const usersList = snap.docs.map(d => ({ ...d.data(), uid: d.id } as AppUser));
       usersList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       setAllAppUsers(usersList);
     });
     return () => unsub();
-  }, [user, appUser?.role]);
+  }, [user, isSuperadminUser]);
 
   // Escape key listener for search, alerts and calendar modal dismissal
   useEffect(() => {
@@ -494,15 +515,13 @@ export default function App() {
     try {
       const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
       if (cred.user) {
-        // Comprobar si es el primer usuario del sistema
-        const allUsersSnap = await getDocs(collection(db, 'app_users'));
-        const isFirst = allUsersSnap.empty;
+        const isTargetSuperadmin = isDesignatedSuperadmin(cred.user.email || authEmail);
 
         const newProfile: AppUser = {
           uid: cred.user.uid,
           email: cred.user.email || authEmail,
-          role: isFirst ? 'superadmin' : 'user',
-          status: isFirst ? 'approved' : 'pending',
+          role: isTargetSuperadmin ? 'superadmin' : 'user',
+          status: isTargetSuperadmin ? 'approved' : 'pending',
           createdAt: new Date().toISOString(),
         };
 
@@ -522,6 +541,16 @@ export default function App() {
   // Superadmin actions for user approval & roles
   const handleUpdateUserStatus = async (targetUid: string, newStatus: 'approved' | 'rejected') => {
     try {
+      const targetUser = allAppUsers.find(u => u.uid === targetUid);
+      if (targetUser && isDesignatedSuperadmin(targetUser.email) && newStatus === 'rejected') {
+        setExportNotice({
+          message: `⚠️ No se puede suspender al superadministrador principal (${DESIGNATED_SUPERADMIN_EMAIL}).`,
+          isError: true,
+        });
+        setTimeout(() => setExportNotice(null), 4000);
+        return;
+      }
+
       await setDoc(doc(db, 'app_users', targetUid), {
         status: newStatus,
         approvedAt: newStatus === 'approved' ? new Date().toISOString() : null,
@@ -540,6 +569,16 @@ export default function App() {
 
   const handleUpdateUserRole = async (targetUid: string, newRole: 'superadmin' | 'user') => {
     try {
+      const targetUser = allAppUsers.find(u => u.uid === targetUid);
+      if (targetUser && isDesignatedSuperadmin(targetUser.email) && newRole !== 'superadmin') {
+        setExportNotice({
+          message: `⚠️ No se puede revocar el rol de superadministrador a ${DESIGNATED_SUPERADMIN_EMAIL}.`,
+          isError: true,
+        });
+        setTimeout(() => setExportNotice(null), 4000);
+        return;
+      }
+
       await setDoc(doc(db, 'app_users', targetUid), {
         role: newRole,
       }, { merge: true });
@@ -1974,7 +2013,7 @@ export default function App() {
   }
 
   // Si el usuario no ha sido aprobado por el superadministrador
-  if (user && appUser && appUser.status !== 'approved') {
+  if (user && appUser && appUser.status !== 'approved' && !isSuperadminUser) {
     return (
       <PendingApprovalView
         user={user}
@@ -2166,7 +2205,7 @@ export default function App() {
           </button>
 
           {/* Superadmin Supervision Nav */}
-          {appUser?.role === 'superadmin' && (
+          {isSuperadminUser && (
             <button
               onClick={() => handleNavClick('supervision')}
               className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
@@ -2219,7 +2258,7 @@ export default function App() {
           <span className="font-extrabold text-sm text-white">SRM Aura</span>
         </div>
         <div className="flex items-center gap-1.5">
-          {appUser?.role === 'superadmin' && (
+          {isSuperadminUser && (
             <button
               onClick={() => handleNavClick('supervision')}
               className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${

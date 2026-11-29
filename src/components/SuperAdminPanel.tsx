@@ -229,6 +229,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           ) : (
             filteredUsers.map(u => {
               const isCurrentUser = u.uid === currentUserId;
+              const isPrimarySuperadmin = u.email.toLowerCase() === 'antoniomartin@gmail.com';
               const isBeingSupervised = u.uid === supervisedUid;
               const isLoading = actionLoadingUid === u.uid;
 
@@ -242,11 +243,11 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   {/* Datos del usuario */}
                   <div className="flex items-start sm:items-center gap-3 min-w-0">
                     <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                      u.role === 'superadmin' 
+                      u.role === 'superadmin' || isPrimarySuperadmin
                         ? 'bg-amber-100 text-amber-800 border border-amber-300' 
                         : 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                     }`}>
-                      {u.role === 'superadmin' ? '👑' : u.email.slice(0, 2).toUpperCase()}
+                      {u.role === 'superadmin' || isPrimarySuperadmin ? '👑' : u.email.slice(0, 2).toUpperCase()}
                     </div>
 
                     <div className="min-w-0">
@@ -259,9 +260,9 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                             Tú
                           </span>
                         )}
-                        {u.role === 'superadmin' && (
+                        {(u.role === 'superadmin' || isPrimarySuperadmin) && (
                           <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                            Superadmin
+                            {isPrimarySuperadmin ? 'Superadmin Principal' : 'Superadmin'}
                           </span>
                         )}
                       </div>
@@ -280,17 +281,17 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                   <div className="flex items-center gap-2 flex-wrap self-end sm:self-center">
                     {/* Badge de estado actual */}
                     <span className={`px-2.5 py-1 text-xs font-bold rounded-xl border ${
-                      u.status === 'approved'
+                      u.status === 'approved' || isPrimarySuperadmin
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         : u.status === 'pending'
                         ? 'bg-amber-50 text-amber-800 border-amber-300 animate-pulse'
                         : 'bg-rose-50 text-rose-700 border-rose-200'
                     }`}>
-                      {u.status === 'approved' ? '✓ Aprobado' : u.status === 'pending' ? '⏳ Pendiente' : '✕ Rechazado'}
+                      {u.status === 'approved' || isPrimarySuperadmin ? '✓ Aprobado' : u.status === 'pending' ? '⏳ Pendiente' : '✕ Rechazado'}
                     </span>
 
                     {/* Botón para cambiar estado: Aprobar */}
-                    {u.status !== 'approved' && (
+                    {u.status !== 'approved' && !isPrimarySuperadmin && (
                       <button
                         type="button"
                         onClick={() => handleStatusChange(u.uid, 'approved')}
@@ -304,7 +305,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                     )}
 
                     {/* Botón para cambiar estado: Rechazar / Suspender */}
-                    {u.status === 'approved' && !isCurrentUser && (
+                    {u.status === 'approved' && !isCurrentUser && !isPrimarySuperadmin && (
                       <button
                         type="button"
                         onClick={() => handleStatusChange(u.uid, 'rejected')}
@@ -318,7 +319,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                     )}
 
                     {/* Botón para cambiar rol a superadmin */}
-                    {!isCurrentUser && (
+                    {!isCurrentUser && !isPrimarySuperadmin && (
                       <button
                         type="button"
                         onClick={() => handleRoleChange(u.uid, u.role === 'superadmin' ? 'user' : 'superadmin')}
