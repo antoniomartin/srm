@@ -31,6 +31,7 @@ import { CustomCalendar } from './components/CustomCalendar';
 import { LeafletMap } from './components/LeafletMap';
 import { FichasModales } from './components/FichasModales';
 import { SearchSelect } from './components/SearchSelect';
+import { SearchableEmpresaFilter } from './components/SearchableEmpresaFilter';
 import { PinLocationMapModal } from './components/PinLocationMapModal';
 import { TagManager } from './components/TagManager';
 import { TagFilterDropdown } from './components/TagFilterDropdown';
@@ -2878,9 +2879,15 @@ export default function App() {
               </div>
             )}
 
-            {currentTab === 'interacciones' && selectedInteraccionTags.length > 0 && (
+            {currentTab === 'interacciones' && (selectedInteraccionTags.length > 0 || filtroEmpresaInteraccion !== 'todos') && (
               <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
                 <span>Filtros Activos:</span>
+                {filtroEmpresaInteraccion !== 'todos' && (
+                  <span className="inline-flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-full font-bold">
+                    🏢 Empresa: {empresas.find(e => e.id === filtroEmpresaInteraccion)?.nombre || 'Seleccionada'}
+                    <button onClick={() => setFiltroEmpresaInteraccion('todos')} className="hover:text-rose-600 font-bold ml-1" title="Quitar filtro de empresa">✕</button>
+                  </span>
+                )}
                 {selectedInteraccionTags.map(tag => (
                   <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
                     🏷️ {tag}
@@ -2888,7 +2895,10 @@ export default function App() {
                   </span>
                 ))}
                 <button
-                  onClick={() => setSelectedInteraccionTags([])}
+                  onClick={() => {
+                    setSelectedInteraccionTags([]);
+                    setFiltroEmpresaInteraccion('todos');
+                  }}
                   className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
                 >
                   Limpiar filtros
@@ -3065,16 +3075,11 @@ export default function App() {
                     {/* Empresa / Proveedor */}
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] font-bold text-slate-500 shrink-0">Empresa:</span>
-                      <select
-                        value={filtroEmpresaInteraccion}
-                        onChange={(e) => setFiltroEmpresaInteraccion(e.target.value)}
-                        className="bg-white border border-slate-200 rounded-lg py-1 px-2.5 text-xs font-semibold text-slate-700 outline-none hover:border-slate-300 focus:border-indigo-500 transition-all cursor-pointer max-w-[200px] truncate shadow-2xs"
-                      >
-                        <option value="todos">🏢 Todas las empresas</option>
-                        {empresas.map(emp => (
-                          <option key={emp.id} value={emp.id!}>{emp.nombre}</option>
-                        ))}
-                      </select>
+                      <SearchableEmpresaFilter
+                        empresas={empresas}
+                        selectedEmpresaId={filtroEmpresaInteraccion}
+                        onSelectEmpresa={setFiltroEmpresaInteraccion}
+                      />
                     </div>
                   </div>
 
