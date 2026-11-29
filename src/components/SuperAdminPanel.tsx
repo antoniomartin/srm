@@ -19,7 +19,9 @@ import {
   AlertTriangle,
   RefreshCw,
   Mail,
-  Calendar
+  Calendar,
+  Plus,
+  X
 } from 'lucide-react';
 import { AppUser } from '../types';
 
@@ -36,6 +38,7 @@ export interface SuperAdminPanelProps {
   onUpdateStatus?: (uid: string, status: 'approved' | 'rejected') => Promise<void>;
   onUpdateUserRole?: (uid: string, role: 'superadmin' | 'user') => Promise<void>;
   onUpdateRole?: (uid: string, role: 'superadmin' | 'user') => Promise<void>;
+  onAddUser?: (email: string, role: 'superadmin' | 'user', status: 'approved' | 'pending') => Promise<void>;
   onRefreshUsers?: () => void;
   totalEmpresasCount?: number;
   totalContactosCount?: number;
@@ -57,10 +60,18 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = (props) => {
   const handleUpdateStatus = props.onUpdateUserStatus || props.onUpdateStatus || (async () => {});
   const handleUpdateRole = props.onUpdateUserRole || props.onUpdateRole || (async () => {});
   const handleRefresh = props.onRefreshUsers || (() => {});
+  const handleAddUser = props.onAddUser;
 
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [actionLoadingUid, setActionLoadingUid] = useState<string | null>(null);
+
+  // Modal para añadir usuario manualmente
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [newRole, setNewRole] = useState<'superadmin' | 'user'>('user');
+  const [newStatus, setNewStatus] = useState<'approved' | 'pending'>('approved');
+  const [isSavingUser, setIsSavingUser] = useState(false);
 
   // Si safeUsers está vacío pero conocemos al usuario actual, mostrar al menos al usuario actual
   const effectiveUsers: AppUser[] = safeUsers.length > 0 
@@ -122,14 +133,32 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = (props) => {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleRefresh}
-          className="px-3.5 py-2 bg-indigo-900/60 hover:bg-indigo-800/80 text-indigo-200 border border-indigo-700/50 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer self-start sm:self-center"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Actualizar Lista</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-center">
+          {handleAddUser && (
+            <button
+              type="button"
+              onClick={() => {
+                setNewEmail('');
+                setNewRole('user');
+                setNewStatus('approved');
+                setShowAddModal(true);
+              }}
+              className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Añadir Usuario</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className="px-3.5 py-2 bg-indigo-900/60 hover:bg-indigo-800/80 text-indigo-200 border border-indigo-700/50 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Actualizar Lista</span>
+          </button>
+        </div>
       </div>
 
       {/* Banner de Modo Supervisión si está activo */}
@@ -372,6 +401,118 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = (props) => {
           )}
         </div>
       </div>
+
+      {/* Modal para Añadir / Pre-autorizar Usuario */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-fade-in">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 bg-indigo-100 text-indigo-700 rounded-lg">
+                  <Plus className="w-4 h-4" />
+                </span>
+                <h3 className="font-bold text-sm text-slate-800">Añadir o Autorizar Usuario</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="text-slate-400 hover:text-slate-600 font-bold p-1 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newEmail.trim() || !handleAddUser) return;
+                setIsSavingUser(true);
+                try {
+                  await handleAddUser(newEmail.trim(), newRole, newStatus);
+                  setShowAddModal(false);
+                } finally {
+                  setIsSavingUser(false);
+                }
+              }}
+              className="p-5 space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                  Correo Electrónico
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="email"
+                    required
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder="usuario@empresa.com"
+                    className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-indigo-500 font-medium"
+                  />
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Si el usuario ya tiene cuenta en Firebase o se registra más tarde, se vinculará con estos permisos.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                    Rol Asignado
+                  </label>
+                  <select
+                    value={newRole}
+                    onChange={(e) => setNewRole(e.target.value as any)}
+                    className="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-indigo-500 font-semibold"
+                  >
+                    <option value="user">👤 Usuario estándar</option>
+                    <option value="superadmin">👑 Superadministrador</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1">
+                    Estado de Acceso
+                  </label>
+                  <select
+                    value={newStatus}
+                    onChange={(e) => setNewStatus(e.target.value as any)}
+                    className="w-full py-2 px-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-indigo-500 font-semibold"
+                  >
+                    <option value="approved">✓ Aprobado (inmediato)</option>
+                    <option value="pending">⏳ Pendiente</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingUser || !newEmail.trim()}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                >
+                  {isSavingUser ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Guardando...</span>
+                    </>
+                  ) : (
+                    <span>Registrar Usuario</span>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

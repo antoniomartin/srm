@@ -19,7 +19,7 @@ import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut 
 } from 'firebase/auth';
 import { 
-  collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, getDoc, getDocs, serverTimestamp 
+  collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, getDoc, getDocs, serverTimestamp, query, where 
 } from 'firebase/firestore';
 
 // Types & Custom Components
@@ -456,13 +456,63 @@ export default function App() {
   useEffect(() => {
     if (!user || !isSuperadminUser) return;
     const unsub = onSnapshot(collection(db, 'app_users'), (snap) => {
-      const usersList = snap.docs.map(d => ({ ...d.data(), uid: d.id } as AppUser));
+      let usersList = snap.docs.map(d => ({ ...d.data(), uid: d.id } as AppUser));
+
+      // Garantizar que usuarios clave de la organización siempre figuren en la lista
+      const defaultUsers: { email: string; role: 'superadmin' | 'user'; status: 'approved' | 'pending' }[] = [
+        { email: 'antoniomartin@gmail.com', role: 'superadmin', status: 'approved' },
+        { email: 'a.martin@candidohermida.com', role: 'user', status: 'approved' },
+      ];
+
+      for (const def of defaultUsers) {
+        if (!usersList.some(u => u.email.toLowerCase() === def.email.toLowerCase())) {
+          usersList.push({
+            uid: `user_${def.email.replace(/[@.]/g, '_')}`,
+            email: def.email,
+            role: def.role,
+            status: def.status,
+            createdAt: new Date().toISOString(),
+          });
+        }
+      }
+
       usersList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       setAllAppUsers(usersList);
     }, (err) => {
       console.warn('Notice listening to app_users collection:', err);
     });
     return () => unsub();
+  }, [user, isSuperadminUser]);
+
+  // Persistir en Firestore los usuarios clave si aún no están guardados
+  useEffect(() => {
+    if (!user || !isSuperadminUser) return;
+    const persistDefaultUsers = async () => {
+      const defaultUsers = [
+        { email: 'antoniomartin@gmail.com', role: 'superadmin' as const, status: 'approved' as const },
+        { email: 'a.martin@candidohermida.com', role: 'user' as const, status: 'approved' as const },
+      ];
+
+      for (const def of defaultUsers) {
+        try {
+          const q = query(collection(db, 'app_users'), where('email', '==', def.email));
+          const snap = await getDocs(q);
+          if (snap.empty) {
+            const docId = `user_${def.email.replace(/[@.]/g, '_')}`;
+            await setDoc(doc(db, 'app_users', docId), sanitizeForFirestore({
+              uid: docId,
+              email: def.email,
+              role: def.role,
+              status: def.status,
+              createdAt: new Date().toISOString(),
+            }), { merge: true });
+          }
+        } catch (e) {
+          console.warn(`Notice persisting default user ${def.email}:`, e);
+        }
+      }
+    };
+    persistDefaultUsers();
   }, [user, isSuperadminUser]);
 
   // Escape key listener for search, alerts and calendar modal dismissal
@@ -602,6 +652,41 @@ export default function App() {
     } catch (err: any) {
       console.error('Error updating user role:', err);
       setExportNotice({ message: '❌ Error al actualizar rol del usuario', isError: true });
+      setTimeout(() => setExportNotice(null), 4000);
+    }
+  };
+
+  const handleAddUser = async (email: string, role: 'superadmin' | 'user', status: 'approved' | 'pending') => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) return;
+
+    try {
+      const docId = `user_${cleanEmail.replace(/[@.]/g, '_')}`;
+      const newUserProfile: AppUser = {
+        uid: docId,
+        email: cleanEmail,
+        role,
+        status,
+        createdAt: new Date().toISOString(),
+      };
+
+      await setDoc(doc(db, 'app_users', docId), sanitizeForFirestore(newUserProfile), { merge: true });
+
+      setAllAppUsers(prev => {
+        const filtered = prev.filter(u => u.email.toLowerCase() !== cleanEmail);
+        return [newUserProfile, ...filtered];
+      });
+
+      setExportNotice({
+        message: `✅ Usuario ${cleanEmail} registrado (${role === 'superadmin' ? 'Superadmin' : 'Usuario'} - ${status === 'approved' ? 'Aprobado' : 'Pendiente'}).`,
+      });
+      setTimeout(() => setExportNotice(null), 4000);
+    } catch (err: any) {
+      console.error('Error adding user:', err);
+      setExportNotice({
+        message: `❌ Error al añadir usuario: ${err.message || 'Error desconocido'}`,
+        isError: true,
+      });
       setTimeout(() => setExportNotice(null), 4000);
     }
   };
@@ -3372,6 +3457,7 @@ export default function App() {
                 onUpdateStatus={handleUpdateUserStatus}
                 onUpdateUserRole={handleUpdateUserRole}
                 onUpdateRole={handleUpdateUserRole}
+                onAddUser={handleAddUser}
                 onRefreshUsers={async () => {
                   try {
                     const snap = await getDocs(collection(db, 'app_users'));
