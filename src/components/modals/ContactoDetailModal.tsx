@@ -6,13 +6,15 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { 
   X, Trash2, Phone, Mail, ExternalLink, AlertCircle, Plus, Tag,
-  Briefcase, UserCheck, UserX, User, Building2, Camera, ArrowLeft
+  Briefcase, UserCheck, UserX, User, Building2, Camera, ArrowLeft,
+  Share2
 } from 'lucide-react';
 import md5 from 'blueimp-md5';
 import { Contacto, Empresa, Interaccion, NotaItem } from '../../types';
 import { SearchSelect } from '../SearchSelect';
 import { NotasManager } from '../NotasManager';
 import { TagInput } from '../TagInput';
+import { ShareContactModal } from './ShareContactModal';
 
 export interface ContactoDetailModalProps {
   selectedContacto: Contacto | null;
@@ -109,6 +111,12 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
 
   const [newInteresesInput, setNewInteresesInput] = useState('');
   const [showInteresesSuggestions, setShowInteresesSuggestions] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+
+  const empresaNombre = useMemo(() => {
+    const empId = localEmpresaId || selectedContacto?.empresaId;
+    return empresas.find(e => e.id === empId)?.nombre;
+  }, [empresas, localEmpresaId, selectedContacto?.empresaId]);
 
   // Sync local state when contact changes or when entering creation mode
   useEffect(() => {
@@ -467,6 +475,17 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {!isCreating && (
+              <button
+                type="button"
+                onClick={() => setShowShareModal(true)}
+                title="Compartir contacto"
+                className="px-2.5 py-1 text-indigo-100 hover:text-white rounded-lg hover:bg-indigo-850 bg-indigo-900/60 transition-all cursor-pointer flex items-center gap-1.5 text-xs font-bold border border-indigo-700/50"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Compartir</span>
+              </button>
+            )}
             {hasHistory && (
               <button
                 type="button"
@@ -496,21 +515,31 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
               <span className="text-[11px] text-slate-400">
                 Pulsa sobre la miniatura para actualizar foto · Guardado automático
               </span>
-              <button
-                onClick={() => {
-                  askConfirmation(
-                    "¿Eliminar Contacto?",
-                    `¿Estás seguro de que deseas eliminar permanentemente al contacto "${localNombre || selectedContacto.nombre}"? Esta acción no se puede deshacer.`,
-                    () => {
-                      onDeleteContacto(selectedContacto.id!);
-                      onClose();
-                    }
-                  );
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-50 text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-all cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Eliminar
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowShareModal(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 hover:text-indigo-800 transition-all cursor-pointer"
+                  title="Compartir información básica del contacto"
+                >
+                  <Share2 className="w-3.5 h-3.5" /> Compartir
+                </button>
+                <button
+                  onClick={() => {
+                    askConfirmation(
+                      "¿Eliminar Contacto?",
+                      `¿Estás seguro de que deseas eliminar permanentemente al contacto "${localNombre || selectedContacto.nombre}"? Esta acción no se puede deshacer.`,
+                      () => {
+                        onDeleteContacto(selectedContacto.id!);
+                        onClose();
+                      }
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-50 text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-all cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Eliminar
+                </button>
+              </div>
             </div>
           )}
 
@@ -1519,6 +1548,23 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
           )}
         </div>
       </div>
+
+      {showShareModal && (
+        <ShareContactModal
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          contacto={{
+            ...selectedContacto,
+            nombre: localNombre || selectedContacto?.nombre,
+            cargo: localCargo || selectedContacto?.cargo,
+            telefono: localTelefono || selectedContacto?.telefono,
+            email: localEmail || selectedContacto?.email,
+            linkedin: localLinkedin || selectedContacto?.linkedin,
+            notas: localNotas || selectedContacto?.notas,
+          }}
+          empresaNombre={empresaNombre}
+        />
+      )}
     </div>
   );
 };

@@ -4,9 +4,10 @@
  */
 
 import React from 'react';
-import { User, Mail, Phone, ExternalLink, MessageCircle, ArrowDownRight, Linkedin, Tag } from 'lucide-react';
+import { User, Mail, Phone, ExternalLink, MessageCircle, ArrowDownRight, Linkedin, Tag, Share2 } from 'lucide-react';
 import md5 from 'blueimp-md5';
 import { Contacto } from '../types';
+import { ShareContactModal } from './modals/ShareContactModal';
 
 interface ContactCardProps {
   contacto: Contacto;
@@ -29,6 +30,7 @@ export const ContactCard: React.FC<ContactCardProps> = ({
 }) => {
   const isInactive = contacto.estado === 'inactivo';
   const [gravatarFailed, setGravatarFailed] = React.useState(false);
+  const [showShareModal, setShowShareModal] = React.useState(false);
 
   React.useEffect(() => {
     setGravatarFailed(false);
@@ -235,6 +237,18 @@ export const ContactCard: React.FC<ContactCardProps> = ({
               <Linkedin className="w-4 h-4" />
             </a>
           ) : null}
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowShareModal(true);
+            }}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+            title="Compartir contacto"
+          >
+            <Share2 className="w-4 h-4" />
+          </button>
         </div>
 
         {contacto.empresaIds && contacto.empresaIds.length > 0 && (
@@ -243,6 +257,15 @@ export const ContactCard: React.FC<ContactCardProps> = ({
           </span>
         )}
       </div>
+
+      {showShareModal && (
+        <ShareContactModal
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          contacto={contacto}
+          empresaNombre={empresaNombre}
+        />
+      )}
     </div>
   );
 };
