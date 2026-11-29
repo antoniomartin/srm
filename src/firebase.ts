@@ -164,8 +164,8 @@ export async function testConnection() {
 }
 
 // Path helper
-export function getUserCollectionPath(colName: string) {
-  const uid = auth.currentUser?.uid;
+export function getUserCollectionPath(colName: string, targetUid?: string) {
+  const uid = targetUid || auth.currentUser?.uid;
   if (!uid) throw new Error("User must be authenticated to access Firestore.");
   return `users/${uid}/${colName}`;
 }

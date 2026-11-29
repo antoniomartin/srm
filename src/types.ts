@@ -6,6 +6,20 @@
 export type EmpresaTipo = 'fabricante' | 'distribuidor' | 'servicios' | 'otros';
 export type EmpresaEstado = 'prospecto' | 'en_proceso' | 'homologado' | 'en_cuarentena' | 'no_apto' | 'inactivo' | 'validado';
 
+export type UserRole = 'superadmin' | 'user';
+export type UserStatus = 'pending' | 'approved' | 'rejected';
+
+export interface AppUser {
+  uid: string;
+  email: string;
+  displayName?: string;
+  role: UserRole;
+  status: UserStatus;
+  createdAt: string;
+  approvedAt?: string;
+  approvedBy?: string;
+}
+
 export interface EvaluacionDesempeno {
   plazos: number; // 1-5 OTIF (Cumplimiento de plazos)
   calidad: number; // 1-5 (Calidad del producto/servicio / Tasa de defectos)

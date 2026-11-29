@@ -8,7 +8,7 @@ import {
   Building2, Users, MessageSquare, Settings, Search, Calendar, AlertTriangle, AlertCircle,
   LogOut, Plus, Upload, Download, RefreshCw, CheckCircle2, ChevronRight, X, Sparkles, Filter,
   LayoutGrid, List, Clock, CheckSquare, FileText, Check, ExternalLink, Paperclip, MapPin, Trash2, Tag,
-  Smartphone
+  Smartphone, ShieldCheck, Eye, EyeOff
 } from 'lucide-react';
 
 // Firebase core
@@ -19,11 +19,11 @@ import {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut 
 } from 'firebase/auth';
 import { 
-  collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, serverTimestamp 
+  collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, getDoc, getDocs, serverTimestamp 
 } from 'firebase/firestore';
 
 // Types & Custom Components
-import { Empresa, Contacto, Interaccion, Documento, Relacion, GrupoRelacion, UNSPSC_OPTIONS, UnspscCode, PasoInteraccion } from './types';
+import { Empresa, Contacto, Interaccion, Documento, Relacion, GrupoRelacion, UNSPSC_OPTIONS, UnspscCode, PasoInteraccion, AppUser } from './types';
 import { CompanyCard } from './components/CompanyCard';
 import { ContactCard } from './components/ContactCard';
 import { InteractionCard } from './components/InteractionCard';
@@ -37,6 +37,9 @@ import { TagFilterDropdown } from './components/TagFilterDropdown';
 import { Logo } from './components/Logo';
 import { WipeDatabaseModal } from './components/modals/WipeDatabaseModal';
 import { ImportAgendaModal } from './components/modals/ImportAgendaModal';
+import { Pagination } from './components/Pagination';
+import { PendingApprovalView } from './components/PendingApprovalView';
+import { SuperAdminPanel } from './components/SuperAdminPanel';
 
 // Utilities
 import { exportToExcel, parseExcelFile, downloadExcelTemplate, parsePasosFromExcel } from './utils/excel';
@@ -60,7 +63,22 @@ export default function App() {
   const [syncing, setSyncing] = useState(false);
 
   // App Navigation & Filters
-  const [currentTab, setCurrentTab] = useState<'empresas' | 'contactos' | 'interacciones' | 'mapa' | 'etiquetas' | 'configuracion'>('empresas');
+  const [currentTab, setCurrentTab] = useState<'empresas' | 'contactos' | 'interacciones' | 'mapa' | 'etiquetas' | 'configuracion' | 'supervision'>('empresas');
+  
+  // Superadmin & Approval States
+  const [appUser, setAppUser] = useState<AppUser | null>(null);
+  const [allAppUsers, setAllAppUsers] = useState<AppUser[]>([]);
+  const [supervisedUid, setSupervisedUid] = useState<string | null>(null);
+  const [checkingAppUser, setCheckingAppUser] = useState(true);
+
+  // Pagination States
+  const [empresaPage, setEmpresaPage] = useState(1);
+  const [empresaItemsPerPage, setEmpresaItemsPerPage] = useState(24);
+  const [contactoPage, setContactoPage] = useState(1);
+  const [contactoItemsPerPage, setContactoItemsPerPage] = useState(24);
+  const [interaccionPage, setInteraccionPage] = useState(1);
+  const [interaccionItemsPerPage, setInteraccionItemsPerPage] = useState(24);
+
   const [mapTipoFilter, setMapTipoFilter] = useState<string>('todos');
   const [mapEstadoFilter, setMapEstadoFilter] = useState<string>('todos');
   const [globalSearch, setGlobalSearch] = useState('');
@@ -297,7 +315,7 @@ export default function App() {
     setShowSearchModal(false);
   };
 
-  const handleNavClick = (tab: 'empresas' | 'contactos' | 'interacciones' | 'mapa' | 'etiquetas' | 'configuracion') => {
+  const handleNavClick = (tab: 'empresas' | 'contactos' | 'interacciones' | 'mapa' | 'etiquetas' | 'configuracion' | 'supervision') => {
     closeAllFichasYModales();
     setCurrentTab(tab);
     setQuickFilter('');
@@ -345,15 +363,73 @@ export default function App() {
   const [showWipeModal, setShowWipeModal] = useState(false);
   const [showImportAgendaModal, setShowImportAgendaModal] = useState(false);
 
-  // 1. Auth Listener & test connection
+  // 1. Auth Listener & AppUser Profile
   useEffect(() => {
     testConnection();
-    const unsub = onAuthStateChanged(auth, (u) => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
       setUser(u);
       setAuthLoading(false);
+      setCheckingAppUser(true);
+
+      if (u) {
+        try {
+          const userDocRef = doc(db, 'app_users', u.uid);
+          const userDocSnap = await getDoc(userDocRef);
+
+          if (!userDocSnap.exists()) {
+            // Comprobar si es el primer usuario del sistema
+            const allUsersSnap = await getDocs(collection(db, 'app_users'));
+            const isFirst = allUsersSnap.empty;
+
+            const newProfile: AppUser = {
+              uid: u.uid,
+              email: u.email || '',
+              role: isFirst ? 'superadmin' : 'user',
+              status: isFirst ? 'approved' : 'pending',
+              createdAt: new Date().toISOString(),
+            };
+
+            await setDoc(userDocRef, sanitizeForFirestore(newProfile));
+            setAppUser(newProfile);
+          } else {
+            setAppUser(userDocSnap.data() as AppUser);
+          }
+        } catch (err) {
+          console.error('Error fetching/creating app_users profile:', err);
+        } finally {
+          setCheckingAppUser(false);
+        }
+      } else {
+        setAppUser(null);
+        setAllAppUsers([]);
+        setSupervisedUid(null);
+        setCheckingAppUser(false);
+      }
     });
     return () => unsub();
   }, []);
+
+  // Escucha en tiempo real del perfil del usuario (por si el admin lo aprueba en vivo)
+  useEffect(() => {
+    if (!user) return;
+    const unsub = onSnapshot(doc(db, 'app_users', user.uid), (snap) => {
+      if (snap.exists()) {
+        setAppUser(snap.data() as AppUser);
+      }
+    });
+    return () => unsub();
+  }, [user]);
+
+  // Si el usuario es superadmin, escucha en tiempo real la lista completa de usuarios
+  useEffect(() => {
+    if (!user || appUser?.role !== 'superadmin') return;
+    const unsub = onSnapshot(collection(db, 'app_users'), (snap) => {
+      const usersList = snap.docs.map(d => ({ ...d.data(), uid: d.id } as AppUser));
+      usersList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      setAllAppUsers(usersList);
+    });
+    return () => unsub();
+  }, [user, appUser?.role]);
 
   // Escape key listener for search, alerts and calendar modal dismissal
   useEffect(() => {
@@ -369,15 +445,16 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // 2. Real-time Collections Synchronization
+  // 2. Real-time Collections Synchronization (Soporta modo supervisión)
   useEffect(() => {
-    if (!user) return;
+    if (!user || appUser?.status !== 'approved') return;
 
     setSyncing(true);
     const unsubscribers: (() => void)[] = [];
+    const effectiveUid = supervisedUid || user.uid;
 
     const syncCollection = (colName: string, setter: (data: any[]) => void) => {
-      const path = getUserCollectionPath(colName);
+      const path = getUserCollectionPath(colName, effectiveUid);
       const unsub = onSnapshot(collection(db, path), (snap) => {
         const data = snap.docs.map(d => ({ ...d.data(), id: d.id }));
         setter(data);
@@ -398,7 +475,7 @@ export default function App() {
     return () => {
       unsubscribers.forEach(u => u());
     };
-  }, [user]);
+  }, [user, appUser?.status, supervisedUid]);
 
   // Auth Actions
   const handleLogin = async (e: React.FormEvent) => {
@@ -415,20 +492,73 @@ export default function App() {
     e.preventDefault();
     setAuthError('');
     try {
-      await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+      const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+      if (cred.user) {
+        // Comprobar si es el primer usuario del sistema
+        const allUsersSnap = await getDocs(collection(db, 'app_users'));
+        const isFirst = allUsersSnap.empty;
+
+        const newProfile: AppUser = {
+          uid: cred.user.uid,
+          email: cred.user.email || authEmail,
+          role: isFirst ? 'superadmin' : 'user',
+          status: isFirst ? 'approved' : 'pending',
+          createdAt: new Date().toISOString(),
+        };
+
+        await setDoc(doc(db, 'app_users', cred.user.uid), sanitizeForFirestore(newProfile));
+        setAppUser(newProfile);
+      }
     } catch (err: any) {
       setAuthError(err.message || 'Error al registrarse');
     }
   };
 
   const handleLogout = async () => {
+    setSupervisedUid(null);
     await signOut(auth);
+  };
+
+  // Superadmin actions for user approval & roles
+  const handleUpdateUserStatus = async (targetUid: string, newStatus: 'approved' | 'rejected') => {
+    try {
+      await setDoc(doc(db, 'app_users', targetUid), {
+        status: newStatus,
+        approvedAt: newStatus === 'approved' ? new Date().toISOString() : null,
+        approvedBy: user?.email || user?.uid,
+      }, { merge: true });
+      setExportNotice({
+        message: newStatus === 'approved' ? '✅ Usuario aprobado con éxito.' : '🚫 Acceso de usuario suspendido/rechazado.',
+      });
+      setTimeout(() => setExportNotice(null), 4000);
+    } catch (err: any) {
+      console.error('Error updating user status:', err);
+      setExportNotice({ message: '❌ Error al actualizar estado del usuario', isError: true });
+      setTimeout(() => setExportNotice(null), 4000);
+    }
+  };
+
+  const handleUpdateUserRole = async (targetUid: string, newRole: 'superadmin' | 'user') => {
+    try {
+      await setDoc(doc(db, 'app_users', targetUid), {
+        role: newRole,
+      }, { merge: true });
+      setExportNotice({
+        message: `✅ Rol actualizado a ${newRole === 'superadmin' ? 'Superadmin' : 'Usuario'}.`,
+      });
+      setTimeout(() => setExportNotice(null), 4000);
+    } catch (err: any) {
+      console.error('Error updating user role:', err);
+      setExportNotice({ message: '❌ Error al actualizar rol del usuario', isError: true });
+      setTimeout(() => setExportNotice(null), 4000);
+    }
   };
 
   // CRUD Operations Helpers (wrapped to adhere to standard error handlers)
   const saveDocument = async (col: string, data: any, id?: string, skipSyncState = false): Promise<string | undefined> => {
     if (!skipSyncState) setSyncing(true);
-    const path = getUserCollectionPath(col);
+    const effectiveUid = supervisedUid || user?.uid;
+    const path = getUserCollectionPath(col, effectiveUid);
     try {
       const sanitizedData = sanitizeForFirestore(data);
       if (id) {
@@ -452,7 +582,8 @@ export default function App() {
 
   const deleteDocument = async (col: string, id: string) => {
     setSyncing(true);
-    const path = getUserCollectionPath(col);
+    const effectiveUid = supervisedUid || user?.uid;
+    const path = getUserCollectionPath(col, effectiveUid);
     try {
       await deleteDoc(doc(db, path, id));
     } catch (err) {
@@ -897,6 +1028,27 @@ export default function App() {
     
     return list;
   }, [interacciones, quickFilter, selectedInteraccionTags, interaccionTagMatchMode, sortBy, filtroTipoInteraccion, filtroEstadoInteraccion, filtroEmpresaInteraccion, empresas, contactos]);
+
+  // Reseteo de páginas al filtrar u ordenar
+  useEffect(() => { setEmpresaPage(1); }, [quickFilter, selectedEmpresaTags, selectedUnspsc, sortBy]);
+  useEffect(() => { setContactoPage(1); }, [quickFilter, selectedContactoTags, sortBy]);
+  useEffect(() => { setInteraccionPage(1); }, [quickFilter, selectedInteraccionTags, filtroTipoInteraccion, filtroEstadoInteraccion, filtroEmpresaInteraccion, sortBy]);
+
+  // Slices paginados para optimizar rendimiento de memoria y DOM
+  const paginatedEmpresas = useMemo(() => {
+    const start = (empresaPage - 1) * empresaItemsPerPage;
+    return filteredEmpresas.slice(start, start + empresaItemsPerPage);
+  }, [filteredEmpresas, empresaPage, empresaItemsPerPage]);
+
+  const paginatedContactos = useMemo(() => {
+    const start = (contactoPage - 1) * contactoItemsPerPage;
+    return filteredContactos.slice(start, start + contactoItemsPerPage);
+  }, [filteredContactos, contactoPage, contactoItemsPerPage]);
+
+  const paginatedInteracciones = useMemo(() => {
+    const start = (interaccionPage - 1) * interaccionItemsPerPage;
+    return filteredInteracciones.slice(start, start + interaccionItemsPerPage);
+  }, [filteredInteracciones, interaccionPage, interaccionItemsPerPage]);
 
   // Global search multi-faceted
   const searchResults = useMemo(() => {
@@ -1735,6 +1887,9 @@ export default function App() {
     ...interacciones.flatMap(i => i.tags || [])
   ]).size, [empresas, contactos, interacciones]);
 
+  const pendingUsersCount = useMemo(() => allAppUsers.filter(u => u.status === 'pending').length, [allAppUsers]);
+  const supervisedUser = useMemo(() => allAppUsers.find(u => u.uid === supervisedUid), [allAppUsers, supervisedUid]);
+
   if (authLoading) {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white">
@@ -1805,6 +1960,34 @@ export default function App() {
           </div>
         </div>
       </div>
+    );
+  }
+
+  // Comprobación de estado de cuenta
+  if (user && checkingAppUser && !appUser) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white">
+        <RefreshCw className="w-12 h-12 text-indigo-500 animate-spin" />
+        <h2 className="mt-4 font-bold text-lg">Comprobando permisos de usuario...</h2>
+      </div>
+    );
+  }
+
+  // Si el usuario no ha sido aprobado por el superadministrador
+  if (user && appUser && appUser.status !== 'approved') {
+    return (
+      <PendingApprovalView
+        user={user}
+        appUser={appUser}
+        onRefresh={() => {
+          setCheckingAppUser(true);
+          getDoc(doc(db, 'app_users', user.uid)).then(snap => {
+            if (snap.exists()) setAppUser(snap.data() as AppUser);
+            setCheckingAppUser(false);
+          });
+        }}
+        onLogout={handleLogout}
+      />
     );
   }
 
@@ -1981,6 +2164,29 @@ export default function App() {
               <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-indigo-500 rounded-r" />
             )}
           </button>
+
+          {/* Superadmin Supervision Nav */}
+          {appUser?.role === 'superadmin' && (
+            <button
+              onClick={() => handleNavClick('supervision')}
+              className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
+                currentTab === 'supervision' && !showCalendarModal && !showAlertsModal
+                  ? 'bg-purple-600/30 text-purple-300 font-bold ring-1 ring-purple-500/50'
+                  : 'text-slate-400 hover:text-purple-300 hover:bg-slate-900'
+              }`}
+              title={`Supervisión y Usuarios ${allAppUsers.filter(u => u.status === 'pending').length > 0 ? `(${allAppUsers.filter(u => u.status === 'pending').length} pendientes)` : ''}`}
+            >
+              <ShieldCheck className="w-5 h-5" />
+              {allAppUsers.filter(u => u.status === 'pending').length > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-amber-500 text-[9px] font-extrabold text-slate-950 flex items-center justify-center border border-slate-950 shadow-xs animate-pulse">
+                  {allAppUsers.filter(u => u.status === 'pending').length}
+                </span>
+              )}
+              {currentTab === 'supervision' && !showCalendarModal && !showAlertsModal && (
+                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-purple-500 rounded-r" />
+              )}
+            </button>
+          )}
         </div>
 
         {/* Bottom: Sync dot & Logout */}
@@ -2013,6 +2219,20 @@ export default function App() {
           <span className="font-extrabold text-sm text-white">SRM Aura</span>
         </div>
         <div className="flex items-center gap-1.5">
+          {appUser?.role === 'superadmin' && (
+            <button
+              onClick={() => handleNavClick('supervision')}
+              className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${
+                currentTab === 'supervision' ? 'bg-purple-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+              title="Supervisión"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {allAppUsers.filter(u => u.status === 'pending').length > 0 && (
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              )}
+            </button>
+          )}
           <button
             onClick={handleOpenCalendarNav}
             className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
@@ -2073,17 +2293,57 @@ export default function App() {
               {currentTab === 'mapa' && <><MapPin className="w-3.5 h-3.5 text-indigo-600" /> Mapa de Sedes</>}
               {currentTab === 'etiquetas' && <><Tag className="w-3.5 h-3.5 text-indigo-600" /> Etiquetas</>}
               {currentTab === 'configuracion' && <><Settings className="w-3.5 h-3.5 text-indigo-600" /> Configuración</>}
+              {currentTab === 'supervision' && <><ShieldCheck className="w-3.5 h-3.5 text-purple-600" /> Supervisión ({allAppUsers.length})</>}
             </span>
             <span className="text-[11px] text-slate-400 font-medium hidden lg:inline">{user.email}</span>
           </div>
         </div>
+
+        {/* Banner de Modo Supervisión Activo */}
+        {supervisedUid && (
+          <div className="bg-gradient-to-r from-purple-700 via-indigo-700 to-purple-800 text-white px-4 sm:px-6 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-md">
+            <div className="flex items-center gap-2.5">
+              <span className="p-1 bg-white/20 rounded-lg text-white">
+                <Eye className="w-4 h-4" />
+              </span>
+              <div>
+                <p className="text-xs font-bold leading-tight flex items-center gap-2">
+                  <span>Modo Supervisión Activo</span>
+                  <span className="bg-purple-900/60 text-purple-200 text-[10px] px-2 py-0.5 rounded-full border border-purple-400/30">
+                    Solo lectura / Auditoría de datos
+                  </span>
+                </p>
+                <p className="text-[11px] text-purple-200">
+                  Explorando los datos de: <span className="font-semibold text-white underline">{allAppUsers.find(u => u.uid === supervisedUid)?.email || supervisedUid}</span>
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setCurrentTab('supervision')}
+                className="px-2.5 py-1 text-xs font-bold bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors cursor-pointer"
+              >
+                Ver panel
+              </button>
+              <button
+                type="button"
+                onClick={() => setSupervisedUid(null)}
+                className="px-3 py-1 text-xs font-bold bg-white text-purple-900 hover:bg-purple-50 rounded-lg shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <EyeOff className="w-3.5 h-3.5" />
+                <span>Volver a mis datos</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Workspace Body */}
         <main className="flex-1 w-full max-w-7xl 2xl:max-w-full px-3 sm:px-6 py-4 space-y-4">
           {/* Main List & Content Section */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
           {/* Action Sub-Toolbar */}
-          {currentTab !== 'configuracion' && currentTab !== 'mapa' && currentTab !== 'etiquetas' && (
+          {currentTab !== 'configuracion' && currentTab !== 'mapa' && currentTab !== 'etiquetas' && currentTab !== 'supervision' && (
             <div className="p-3 sm:p-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
               <div className="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
                 <button 
@@ -2449,45 +2709,87 @@ export default function App() {
             )}
 
             {currentTab === 'empresas' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                {filteredEmpresas.map(emp => (
-                  <CompanyCard 
-                    key={emp.id}
-                    empresa={emp}
-                    contactCount={contactos.filter(c => c.empresaId === emp.id || c.empresaIds?.includes(emp.id!)).length}
-                    score={scores[emp.id!] || { nivel: 'gris', label: 'Sin datos', dias: null }}
-                    selectedTags={selectedEmpresaTags}
-                    onTagClick={(tag) => setSelectedEmpresaTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
-                    onClick={() => handleOpenEmpresa(emp.id!)}
+              <div className="space-y-6">
+                {filteredEmpresas.length === 0 ? (
+                  <div className="text-center py-12 bg-slate-50 border border-slate-150 rounded-2xl">
+                    <Building2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                    <p className="text-sm font-semibold text-slate-500">No se encontraron empresas con los filtros aplicados.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                    {paginatedEmpresas.map(emp => (
+                      <CompanyCard 
+                        key={emp.id}
+                        empresa={emp}
+                        contactCount={contactos.filter(c => c.empresaId === emp.id || c.empresaIds?.includes(emp.id!)).length}
+                        score={scores[emp.id!] || { nivel: 'gris', label: 'Sin datos', dias: null }}
+                        selectedTags={selectedEmpresaTags}
+                        onTagClick={(tag) => setSelectedEmpresaTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
+                        onClick={() => handleOpenEmpresa(emp.id!)}
+                      />
+                    ))}
+                  </div>
+                )}
+                {filteredEmpresas.length > 0 && (
+                  <Pagination
+                    currentPage={empresaPage}
+                    totalItems={filteredEmpresas.length}
+                    itemsPerPage={empresaItemsPerPage}
+                    onPageChange={setEmpresaPage}
+                    onItemsPerPageChange={(val) => {
+                      setEmpresaItemsPerPage(val);
+                      setEmpresaPage(1);
+                    }}
                   />
-                ))}
+                )}
               </div>
             )}
 
             {currentTab === 'contactos' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                {filteredContactos.map(cont => {
-                  const empName = empresas.find(e => e.id === cont.empresaId)?.nombre || 'Sin empresa';
-                  const pend = interacciones.filter(i => {
-                    const ids = i.contactoIds?.length ? i.contactoIds : (i.contactoId ? [i.contactoId] : []);
-                    return ids.includes(cont.id!) && i.estado === 'pendiente';
-                  }).length;
-                  const superiorName = cont.reportaA 
-                    ? contactos.find(c => c.id === cont.reportaA)?.nombre || null 
-                    : null;
-                  return (
-                    <ContactCard 
-                      key={cont.id}
-                      contacto={cont}
-                      empresaNombre={empName}
-                      pendingCount={pend}
-                      superiorNombre={superiorName}
-                      selectedTags={selectedContactoTags}
-                      onTagClick={(tag) => setSelectedContactoTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
-                      onClick={() => handleOpenContacto(cont.id!)}
-                    />
-                  );
-                })}
+              <div className="space-y-6">
+                {filteredContactos.length === 0 ? (
+                  <div className="text-center py-12 bg-slate-50 border border-slate-150 rounded-2xl">
+                    <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                    <p className="text-sm font-semibold text-slate-500">No se encontraron contactos con los filtros aplicados.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                    {paginatedContactos.map(cont => {
+                      const empName = empresas.find(e => e.id === cont.empresaId)?.nombre || 'Sin empresa';
+                      const pend = interacciones.filter(i => {
+                        const ids = i.contactoIds?.length ? i.contactoIds : (i.contactoId ? [i.contactoId] : []);
+                        return ids.includes(cont.id!) && i.estado === 'pendiente';
+                      }).length;
+                      const superiorName = cont.reportaA 
+                        ? contactos.find(c => c.id === cont.reportaA)?.nombre || null 
+                        : null;
+                      return (
+                        <ContactCard 
+                          key={cont.id}
+                          contacto={cont}
+                          empresaNombre={empName}
+                          pendingCount={pend}
+                          superiorNombre={superiorName}
+                          selectedTags={selectedContactoTags}
+                          onTagClick={(tag) => setSelectedContactoTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
+                          onClick={() => handleOpenContacto(cont.id!)}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+                {filteredContactos.length > 0 && (
+                  <Pagination
+                    currentPage={contactoPage}
+                    totalItems={filteredContactos.length}
+                    itemsPerPage={contactoItemsPerPage}
+                    onPageChange={setContactoPage}
+                    onItemsPerPageChange={(val) => {
+                      setContactoItemsPerPage(val);
+                      setContactoPage(1);
+                    }}
+                  />
+                )}
               </div>
             )}
 
@@ -2603,7 +2905,7 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {filteredInteracciones.map(inter => {
+                      {paginatedInteracciones.map(inter => {
                         const ids = inter.contactoIds?.length ? inter.contactoIds : (inter.contactoId ? [inter.contactoId] : []);
                         const conts = ids.map(cid => contactos.find(c => c.id === cid)).filter(Boolean);
                         const empName = conts.length > 0 ? empresas.find(e => e.id === conts[0].empresaId)?.nombre || '' : '';
@@ -2633,7 +2935,7 @@ export default function App() {
                     </div>
                   ) : (
                     <div className="relative border-l-2 border-indigo-100 ml-4 md:ml-8 pl-6 md:pl-10 space-y-8 py-2">
-                      {filteredInteracciones.map((inter) => {
+                      {paginatedInteracciones.map((inter) => {
                         const ids = inter.contactoIds?.length ? inter.contactoIds : (inter.contactoId ? [inter.contactoId] : []);
                         const conts = ids.map(cid => contactos.find(c => c.id === cid)).filter(Boolean);
                         const empName = conts.length > 0 ? empresas.find(e => e.id === conts[0].empresaId)?.nombre || '' : '';
@@ -2842,6 +3144,21 @@ export default function App() {
                     </div>
                   )
                 )}
+
+                {filteredInteracciones.length > 0 && (
+                  <div className="pt-2">
+                    <Pagination
+                      currentPage={interaccionPage}
+                      totalItems={filteredInteracciones.length}
+                      itemsPerPage={interaccionItemsPerPage}
+                      onPageChange={setInteraccionPage}
+                      onItemsPerPageChange={(val) => {
+                        setInteraccionItemsPerPage(val);
+                        setInteraccionPage(1);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             )}
 
@@ -2969,6 +3286,21 @@ export default function App() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {currentTab === 'supervision' && (
+              <SuperAdminPanel
+                currentAppUser={appUser}
+                allUsers={allAppUsers}
+                onUpdateStatus={handleUpdateUserStatus}
+                onUpdateRole={handleUpdateUserRole}
+                onSuperviseUser={(targetUid) => {
+                  setSupervisedUid(targetUid);
+                  setCurrentTab('empresas');
+                }}
+                supervisedUid={supervisedUid}
+                onClearSupervision={() => setSupervisedUid(null)}
+              />
             )}
           </div>
         </div>
