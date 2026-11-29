@@ -7,7 +7,8 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Building2, Users, MessageSquare, Settings, Search, Calendar, AlertTriangle, AlertCircle,
   LogOut, Plus, Upload, Download, RefreshCw, CheckCircle2, ChevronRight, X, Sparkles, Filter,
-  LayoutGrid, List, Clock, CheckSquare, FileText, Check, ExternalLink, Paperclip, MapPin, Trash2, Tag
+  LayoutGrid, List, Clock, CheckSquare, FileText, Check, ExternalLink, Paperclip, MapPin, Trash2, Tag,
+  Smartphone
 } from 'lucide-react';
 
 // Firebase core
@@ -35,10 +36,12 @@ import { TagManager } from './components/TagManager';
 import { TagFilterDropdown } from './components/TagFilterDropdown';
 import { Logo } from './components/Logo';
 import { WipeDatabaseModal } from './components/modals/WipeDatabaseModal';
+import { ImportAgendaModal } from './components/modals/ImportAgendaModal';
 
 // Utilities
 import { exportToExcel, parseExcelFile, downloadExcelTemplate, parsePasosFromExcel } from './utils/excel';
 import { generateCompanyReportPDF } from './utils/pdf';
+import { exportBulkVCards } from './utils/phoneAgenda';
 
 export default function App() {
   const [user, setUser] = useState<any>(null);
@@ -340,6 +343,7 @@ export default function App() {
   const [exportNotice, setExportNotice] = useState<{ message: string; isError?: boolean } | null>(null);
   const [isCleaningDuplicates, setIsCleaningDuplicates] = useState(false);
   const [showWipeModal, setShowWipeModal] = useState(false);
+  const [showImportAgendaModal, setShowImportAgendaModal] = useState(false);
 
   // 1. Auth Listener & test connection
   useEffect(() => {
@@ -1051,6 +1055,55 @@ export default function App() {
   };
 
   // Export & Import Helpers
+  const handleExportAgendaVCards = () => {
+    try {
+      if (filteredContactos.length === 0) {
+        setExportNotice({
+          message: '⚠️ No hay contactos para exportar con los filtros actuales.',
+          isError: true,
+        });
+        setTimeout(() => setExportNotice(null), 4000);
+        return;
+      }
+      exportBulkVCards(filteredContactos, empresas);
+      setExportNotice({
+        message: `✅ Archivo vCard generado: ${filteredContactos.length} contactos listos para añadir a la agenda.`,
+      });
+      setTimeout(() => setExportNotice(null), 5000);
+    } catch (err: any) {
+      console.error('Error al exportar contactos a la agenda:', err);
+      setExportNotice({
+        message: `❌ Error al exportar agenda: ${err.message || 'Error desconocido'}`,
+        isError: true,
+      });
+      setTimeout(() => setExportNotice(null), 5000);
+    }
+  };
+
+  const handleImportAgendaContacts = async (newContactos: Omit<Contacto, 'id'>[]) => {
+    setSyncing(true);
+    let successCount = 0;
+    try {
+      for (const cont of newContactos) {
+        await saveDocument('contactos', cont, undefined, true);
+        successCount++;
+      }
+      setExportNotice({
+        message: `✅ ¡Importación con éxito! Se han añadido ${successCount} contactos desde la agenda.`,
+      });
+      setTimeout(() => setExportNotice(null), 6000);
+    } catch (err: any) {
+      console.error('Error al guardar contactos de la agenda:', err);
+      setExportNotice({
+        message: `❌ Error al importar contactos: ${err.message || 'Error desconocido'}`,
+        isError: true,
+      });
+      setTimeout(() => setExportNotice(null), 6000);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const handleExportExcel = () => {
     try {
       const res = exportToExcel(empresas, contactos, interacciones, relaciones, documentos);
@@ -2052,6 +2105,28 @@ export default function App() {
                       <span className="hidden md:inline">{isImporting ? 'Importando...' : 'Importar'}</span>
                       <input type="file" accept=".xlsx, .xls, .csv" onChange={handleImportExcel} disabled={isImporting} className="hidden" />
                     </label>
+                  </div>
+                )}
+                {currentTab === 'contactos' && (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowImportAgendaModal(true)}
+                      title="Importar contactos desde la agenda del teléfono o archivo vCard (.vcf)"
+                      className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <Smartphone className="w-3.5 h-3.5 text-indigo-600" />
+                      <span className="hidden md:inline">Importar Agenda</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportAgendaVCards}
+                      title="Exportar contactos a la agenda del teléfono (.vcf / vCard)"
+                      className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span className="hidden md:inline">Exportar Agenda (.vcf)</span>
+                    </button>
                   </div>
                 )}
                 {currentTab === 'empresas' && (
@@ -3581,6 +3656,17 @@ export default function App() {
         onExportExcel={handleExportExcel}
         onConfirmWipe={handleWipeDatabase}
       />
+
+      {/* Import Agenda Modal */}
+      {showImportAgendaModal && (
+        <ImportAgendaModal
+          isOpen={showImportAgendaModal}
+          onClose={() => setShowImportAgendaModal(false)}
+          empresas={empresas}
+          existingContactos={contactos}
+          onImport={handleImportAgendaContacts}
+        />
+      )}
 
       {/* Toast Notice for Export */}
       {exportNotice && (

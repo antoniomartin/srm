@@ -17,7 +17,8 @@ import {
   Briefcase,
   Building2,
   Phone,
-  Linkedin
+  Linkedin,
+  Smartphone
 } from 'lucide-react';
 import { Contacto } from '../../types';
 import { 
@@ -197,21 +198,21 @@ export const ShareContactModal: React.FC<ShareContactModalProps> = ({
               </span>
             </button>
 
-            {/* Opción 3: Descargar tarjeta vCard (.vcf) */}
+            {/* Opción 3: Guardar en la agenda telefónica (vCard .vcf) */}
             <button
               type="button"
               onClick={handleDownloadVCard}
               className="w-full flex items-center justify-between px-4 py-3 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl font-medium transition-colors"
             >
               <div className="flex items-center gap-3">
-                <Download className="w-5 h-5 text-emerald-600" />
+                <Smartphone className="w-5 h-5 text-indigo-600" />
                 <div className="text-left">
-                  <div className="text-sm font-semibold">Descargar archivo vCard (.vcf)</div>
-                  <div className="text-xs text-slate-500">Añadir directamente a la agenda del móvil o PC</div>
+                  <div className="text-sm font-semibold">Guardar en la agenda del teléfono</div>
+                  <div className="text-xs text-slate-500">Abre directamente la app Contactos en tu móvil o PC (.vcf)</div>
                 </div>
               </div>
-              <span className="text-xs font-semibold px-2 py-1 rounded bg-slate-100 text-slate-600">
-                .vcf
+              <span className="text-xs font-semibold px-2 py-1 rounded bg-indigo-50 text-indigo-600">
+                Agenda
               </span>
             </button>
           </div>
