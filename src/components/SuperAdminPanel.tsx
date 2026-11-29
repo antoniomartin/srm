@@ -23,50 +23,68 @@ import {
 } from 'lucide-react';
 import { AppUser } from '../types';
 
-interface SuperAdminPanelProps {
-  currentUserId: string;
-  users: AppUser[];
-  supervisedUid: string | null;
-  onSetSupervisedUid: (uid: string | null) => void;
-  onUpdateUserStatus: (uid: string, status: 'approved' | 'rejected') => Promise<void>;
-  onUpdateUserRole: (uid: string, role: 'superadmin' | 'user') => Promise<void>;
-  onRefreshUsers: () => void;
-  totalEmpresasCount: number;
-  totalContactosCount: number;
-  totalInteraccionesCount: number;
+export interface SuperAdminPanelProps {
+  currentUserId?: string;
+  currentAppUser?: AppUser | null;
+  users?: AppUser[];
+  allUsers?: AppUser[];
+  supervisedUid?: string | null;
+  onSetSupervisedUid?: (uid: string | null) => void;
+  onSuperviseUser?: (uid: string | null) => void;
+  onClearSupervision?: () => void;
+  onUpdateUserStatus?: (uid: string, status: 'approved' | 'rejected') => Promise<void>;
+  onUpdateStatus?: (uid: string, status: 'approved' | 'rejected') => Promise<void>;
+  onUpdateUserRole?: (uid: string, role: 'superadmin' | 'user') => Promise<void>;
+  onUpdateRole?: (uid: string, role: 'superadmin' | 'user') => Promise<void>;
+  onRefreshUsers?: () => void;
+  totalEmpresasCount?: number;
+  totalContactosCount?: number;
+  totalInteraccionesCount?: number;
 }
 
-export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
-  currentUserId,
-  users,
-  supervisedUid,
-  onSetSupervisedUid,
-  onUpdateUserStatus,
-  onUpdateUserRole,
-  onRefreshUsers,
-  totalEmpresasCount,
-  totalContactosCount,
-  totalInteraccionesCount,
-}) => {
+export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = (props) => {
+  const currentUserId = props.currentUserId || props.currentAppUser?.uid || '';
+  const usersProp = props.users || props.allUsers || [];
+  const safeUsers: AppUser[] = Array.isArray(usersProp) ? usersProp : [];
+  const supervisedUid = props.supervisedUid || null;
+  
+  const handleSetSupervisedUid = (uid: string | null) => {
+    if (props.onSetSupervisedUid) props.onSetSupervisedUid(uid);
+    else if (props.onSuperviseUser && uid) props.onSuperviseUser(uid);
+    else if (props.onClearSupervision && !uid) props.onClearSupervision();
+  };
+
+  const handleUpdateStatus = props.onUpdateUserStatus || props.onUpdateStatus || (async () => {});
+  const handleUpdateRole = props.onUpdateUserRole || props.onUpdateRole || (async () => {});
+  const handleRefresh = props.onRefreshUsers || (() => {});
+
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [actionLoadingUid, setActionLoadingUid] = useState<string | null>(null);
 
-  const pendingCount = users.filter(u => u.status === 'pending').length;
-  const approvedCount = users.filter(u => u.status === 'approved').length;
-  const rejectedCount = users.filter(u => u.status === 'rejected').length;
+  // Si safeUsers está vacío pero conocemos al usuario actual, mostrar al menos al usuario actual
+  const effectiveUsers: AppUser[] = safeUsers.length > 0 
+    ? safeUsers 
+    : props.currentAppUser 
+    ? [props.currentAppUser] 
+    : [];
 
-  const filteredUsers = users.filter(u => {
+  const pendingCount = effectiveUsers.filter(u => u && u.status === 'pending').length;
+  const approvedCount = effectiveUsers.filter(u => u && u.status === 'approved').length;
+  const rejectedCount = effectiveUsers.filter(u => u && u.status === 'rejected').length;
+
+  const filteredUsers = effectiveUsers.filter(u => {
+    if (!u) return false;
     if (filterStatus !== 'all' && u.status !== filterStatus) return false;
     if (!search.trim()) return true;
     const q = search.toLowerCase();
-    return u.email.toLowerCase().includes(q) || (u.displayName && u.displayName.toLowerCase().includes(q));
+    return (u.email || '').toLowerCase().includes(q) || ((u.displayName || '').toLowerCase().includes(q));
   });
 
   const handleStatusChange = async (uid: string, newStatus: 'approved' | 'rejected') => {
     setActionLoadingUid(uid);
     try {
-      await onUpdateUserStatus(uid, newStatus);
+      await handleUpdateStatus(uid, newStatus);
     } finally {
       setActionLoadingUid(null);
     }
@@ -75,13 +93,13 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
   const handleRoleChange = async (uid: string, newRole: 'superadmin' | 'user') => {
     setActionLoadingUid(uid);
     try {
-      await onUpdateUserRole(uid, newRole);
+      await handleUpdateRole(uid, newRole);
     } finally {
       setActionLoadingUid(null);
     }
   };
 
-  const supervisedUser = users.find(u => u.uid === supervisedUid);
+  const supervisedUser = effectiveUsers.find(u => u && u.uid === supervisedUid);
 
   return (
     <div className="space-y-6">
@@ -106,7 +124,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
 
         <button
           type="button"
-          onClick={onRefreshUsers}
+          onClick={handleRefresh}
           className="px-3.5 py-2 bg-indigo-900/60 hover:bg-indigo-800/80 text-indigo-200 border border-indigo-700/50 rounded-xl text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer self-start sm:self-center"
         >
           <RefreshCw className="w-3.5 h-3.5" />
@@ -132,7 +150,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => onSetSupervisedUid(null)}
+            onClick={() => handleSetSupervisedUid(null)}
             className="px-4 py-2 bg-amber-900 text-white rounded-xl text-xs font-bold hover:bg-amber-950 transition-colors cursor-pointer flex items-center gap-1.5 shrink-0"
           >
             <EyeOff className="w-4 h-4" />
@@ -147,7 +165,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5 text-slate-400" /> Total Usuarios
           </span>
-          <p className="text-2xl font-extrabold text-slate-900">{users.length}</p>
+          <p className="text-2xl font-extrabold text-slate-900">{effectiveUsers.length}</p>
         </div>
 
         <div className={`p-4 rounded-2xl border transition-all ${
@@ -199,7 +217,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
 
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold w-full sm:w-auto justify-between sm:justify-start">
             {[
-              { id: 'all', label: `Todos (${users.length})` },
+              { id: 'all', label: `Todos (${effectiveUsers.length})` },
               { id: 'pending', label: `Pendientes (${pendingCount})`, badge: pendingCount > 0 },
               { id: 'approved', label: `Aprobados (${approvedCount})` },
               { id: 'rejected', label: `Rechazados (${rejectedCount})` },
@@ -335,7 +353,7 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = ({
                     {u.status === 'approved' && !isCurrentUser && (
                       <button
                         type="button"
-                        onClick={() => onSetSupervisedUid(isBeingSupervised ? null : u.uid)}
+                        onClick={() => handleSetSupervisedUid(isBeingSupervised ? null : u.uid)}
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
                           isBeingSupervised
                             ? 'bg-amber-600 text-white border-amber-700 shadow-sm'

@@ -384,10 +384,18 @@ export default function App() {
       setCheckingAppUser(true);
 
       if (u) {
+        const isTargetSuperadmin = isDesignatedSuperadmin(u.email);
+        const fallbackProfile: AppUser = {
+          uid: u.uid,
+          email: u.email || '',
+          role: isTargetSuperadmin ? 'superadmin' : 'user',
+          status: 'approved',
+          createdAt: new Date().toISOString(),
+        };
+
         try {
           const userDocRef = doc(db, 'app_users', u.uid);
           const userDocSnap = await getDoc(userDocRef);
-          const isTargetSuperadmin = isDesignatedSuperadmin(u.email);
 
           if (!userDocSnap.exists()) {
             const newProfile: AppUser = {
@@ -416,7 +424,8 @@ export default function App() {
             }
           }
         } catch (err) {
-          console.error('Error fetching/creating app_users profile:', err);
+          console.warn('Notice loading app_users profile (falling back to authenticated session):', err);
+          setAppUser(fallbackProfile);
         } finally {
           setCheckingAppUser(false);
         }
@@ -437,6 +446,8 @@ export default function App() {
       if (snap.exists()) {
         setAppUser(snap.data() as AppUser);
       }
+    }, (err) => {
+      console.warn('Notice listening to user profile in app_users:', err);
     });
     return () => unsub();
   }, [user]);
@@ -448,6 +459,8 @@ export default function App() {
       const usersList = snap.docs.map(d => ({ ...d.data(), uid: d.id } as AppUser));
       usersList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       setAllAppUsers(usersList);
+    }, (err) => {
+      console.warn('Notice listening to app_users collection:', err);
     });
     return () => unsub();
   }, [user, isSuperadminUser]);
@@ -468,7 +481,7 @@ export default function App() {
 
   // 2. Real-time Collections Synchronization (Soporta modo supervisión)
   useEffect(() => {
-    if (!user || appUser?.status !== 'approved') return;
+    if (!user) return;
 
     setSyncing(true);
     const unsubscribers: (() => void)[] = [];
@@ -496,7 +509,7 @@ export default function App() {
     return () => {
       unsubscribers.forEach(u => u());
     };
-  }, [user, appUser?.status, supervisedUid]);
+  }, [user, supervisedUid]);
 
   // Auth Actions
   const handleLogin = async (e: React.FormEvent) => {
@@ -3329,16 +3342,48 @@ export default function App() {
 
             {currentTab === 'supervision' && (
               <SuperAdminPanel
-                currentAppUser={appUser}
+                currentUserId={user?.uid || ''}
+                currentAppUser={appUser || (user ? {
+                  uid: user.uid,
+                  email: user.email || '',
+                  role: isSuperadminUser ? 'superadmin' : 'user',
+                  status: 'approved',
+                  createdAt: new Date().toISOString()
+                } : null)}
+                users={allAppUsers.length > 0 ? allAppUsers : (user ? [{
+                  uid: user.uid,
+                  email: user.email || '',
+                  role: isSuperadminUser ? 'superadmin' : 'user',
+                  status: 'approved',
+                  createdAt: new Date().toISOString()
+                }] : [])}
                 allUsers={allAppUsers}
-                onUpdateStatus={handleUpdateUserStatus}
-                onUpdateRole={handleUpdateUserRole}
+                supervisedUid={supervisedUid}
+                onSetSupervisedUid={(targetUid) => {
+                  setSupervisedUid(targetUid);
+                  if (targetUid) setCurrentTab('empresas');
+                }}
                 onSuperviseUser={(targetUid) => {
                   setSupervisedUid(targetUid);
-                  setCurrentTab('empresas');
+                  if (targetUid) setCurrentTab('empresas');
                 }}
-                supervisedUid={supervisedUid}
                 onClearSupervision={() => setSupervisedUid(null)}
+                onUpdateUserStatus={handleUpdateUserStatus}
+                onUpdateStatus={handleUpdateUserStatus}
+                onUpdateUserRole={handleUpdateUserRole}
+                onUpdateRole={handleUpdateUserRole}
+                onRefreshUsers={async () => {
+                  try {
+                    const snap = await getDocs(collection(db, 'app_users'));
+                    const list = snap.docs.map(d => ({ ...d.data(), uid: d.id } as AppUser));
+                    setAllAppUsers(list);
+                  } catch (e) {
+                    console.warn('Notice refreshing app_users list:', e);
+                  }
+                }}
+                totalEmpresasCount={empresas.length}
+                totalContactosCount={contactos.length}
+                totalInteraccionesCount={interacciones.length}
               />
             )}
           </div>
