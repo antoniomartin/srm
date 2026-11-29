@@ -461,7 +461,6 @@ export default function App() {
       // Garantizar que usuarios clave de la organización siempre figuren en la lista
       const defaultUsers: { email: string; role: 'superadmin' | 'user'; status: 'approved' | 'pending' }[] = [
         { email: 'antoniomartin@gmail.com', role: 'superadmin', status: 'approved' },
-        { email: 'a.martin@candidohermida.com', role: 'user', status: 'approved' },
       ];
 
       for (const def of defaultUsers) {
@@ -476,6 +475,9 @@ export default function App() {
         }
       }
 
+      // Filtrar usuarios eliminados explícitamente
+      usersList = usersList.filter(u => u.email.toLowerCase() !== 'a.martin@candidohermida.com');
+
       usersList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       setAllAppUsers(usersList);
     }, (err) => {
@@ -484,13 +486,12 @@ export default function App() {
     return () => unsub();
   }, [user, isSuperadminUser]);
 
-  // Persistir en Firestore los usuarios clave si aún no están guardados
+  // Persistir en Firestore los usuarios clave y limpiar eliminados
   useEffect(() => {
     if (!user || !isSuperadminUser) return;
     const persistDefaultUsers = async () => {
       const defaultUsers = [
         { email: 'antoniomartin@gmail.com', role: 'superadmin' as const, status: 'approved' as const },
-        { email: 'a.martin@candidohermida.com', role: 'user' as const, status: 'approved' as const },
       ];
 
       for (const def of defaultUsers) {
@@ -510,6 +511,18 @@ export default function App() {
         } catch (e) {
           console.warn(`Notice persisting default user ${def.email}:`, e);
         }
+      }
+
+      // Eliminar a.martin@candidohermida.com de la base de datos app_users
+      try {
+        const candidoQ = query(collection(db, 'app_users'), where('email', '==', 'a.martin@candidohermida.com'));
+        const candidoSnap = await getDocs(candidoQ);
+        for (const d of candidoSnap.docs) {
+          await deleteDoc(d.ref);
+        }
+        await deleteDoc(doc(db, 'app_users', 'user_a_martin_candidohermida_com')).catch(() => {});
+      } catch (e) {
+        console.warn('Notice cleaning up candido user from app_users:', e);
       }
     };
     persistDefaultUsers();
@@ -685,6 +698,44 @@ export default function App() {
       console.error('Error adding user:', err);
       setExportNotice({
         message: `❌ Error al añadir usuario: ${err.message || 'Error desconocido'}`,
+        isError: true,
+      });
+      setTimeout(() => setExportNotice(null), 4000);
+    }
+  };
+
+  const handleDeleteUser = async (targetUid: string) => {
+    try {
+      const targetUser = allAppUsers.find(u => u.uid === targetUid);
+      if (targetUser && isDesignatedSuperadmin(targetUser.email)) {
+        setExportNotice({
+          message: `⚠️ No se puede eliminar al superadministrador principal (${DESIGNATED_SUPERADMIN_EMAIL}).`,
+          isError: true,
+        });
+        setTimeout(() => setExportNotice(null), 4000);
+        return;
+      }
+
+      await deleteDoc(doc(db, 'app_users', targetUid)).catch(() => {});
+
+      if (targetUser?.email) {
+        const q = query(collection(db, 'app_users'), where('email', '==', targetUser.email.toLowerCase()));
+        const snap = await getDocs(q);
+        for (const d of snap.docs) {
+          await deleteDoc(d.ref).catch(() => {});
+        }
+      }
+
+      setAllAppUsers(prev => prev.filter(u => u.uid !== targetUid && u.email.toLowerCase() !== targetUser?.email.toLowerCase()));
+
+      setExportNotice({
+        message: `🗑️ Usuario eliminado correctamente del panel de supervisión.`,
+      });
+      setTimeout(() => setExportNotice(null), 4000);
+    } catch (err: any) {
+      console.error('Error deleting user:', err);
+      setExportNotice({
+        message: `❌ Error al eliminar usuario: ${err.message || 'Error desconocido'}`,
         isError: true,
       });
       setTimeout(() => setExportNotice(null), 4000);
@@ -3458,6 +3509,7 @@ export default function App() {
                 onUpdateUserRole={handleUpdateUserRole}
                 onUpdateRole={handleUpdateUserRole}
                 onAddUser={handleAddUser}
+                onDeleteUser={handleDeleteUser}
                 onRefreshUsers={async () => {
                   try {
                     const snap = await getDocs(collection(db, 'app_users'));

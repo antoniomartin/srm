@@ -21,6 +21,7 @@ import {
   Mail,
   Calendar,
   Plus,
+  Trash2,
   X
 } from 'lucide-react';
 import { AppUser } from '../types';
@@ -375,6 +376,28 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = (props) => {
                         title={u.role === 'superadmin' ? 'Quitar rol de superadmin' : 'Hacer superadministrador'}
                       >
                         <Crown className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
+                    {/* Botón para eliminar usuario permanentemente */}
+                    {!isCurrentUser && !isPrimarySuperadmin && props.onDeleteUser && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (window.confirm(`¿Estás seguro de que deseas eliminar permanentemente a ${u.email} del panel de supervisión y de la base de datos?`)) {
+                            setActionLoadingUid(u.uid);
+                            try {
+                              await props.onDeleteUser!(u.uid);
+                            } finally {
+                              setActionLoadingUid(null);
+                            }
+                          }
+                        }}
+                        disabled={isLoading}
+                        className="px-2.5 py-1.5 bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                        title="Eliminar usuario definitivamente"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
 
