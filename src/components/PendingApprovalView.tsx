@@ -36,11 +36,19 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
     setIsSendingEmail(true);
     setResendNotice(null);
     try {
-      await sendEmailVerification(user);
-      setResendNotice('✓ Correo de verificación enviado con éxito. Revisa tu bandeja de entrada y spam.');
+      const actionCodeSettings = {
+        url: window.location.origin,
+        handleCodeInApp: true,
+      };
+      try {
+        await sendEmailVerification(user, actionCodeSettings);
+      } catch (errFirst) {
+        await sendEmailVerification(user);
+      }
+      setResendNotice('✓ Correo de verificación enviado con éxito. Revisa tu bandeja de entrada y la carpeta de Correo no deseado (Spam).');
     } catch (err: any) {
       if (err.code === 'auth/too-many-requests') {
-        setResendNotice('⚠️ Demasiadas solicitudes recientes. Por favor espera unos minutos antes de reenviar.');
+        setResendNotice('⚠️ Demasiadas solicitudes recientes. Firebase limita los reenvíos seguidos. Por favor espera unos minutos antes de volver a intentarlo.');
       } else {
         setResendNotice(`⚠️ ${err.message || 'No se pudo reenviar el correo de verificación.'}`);
       }
@@ -115,7 +123,7 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
                     <p className="text-[11px] mt-0.5 opacity-80">
                       {isEmailVerified 
                         ? 'Tu dirección de correo ha sido validada correctamente.' 
-                        : 'Revisa tu bandeja de entrada o spam y pulsa en el enlace de confirmación.'}
+                        : 'Firebase Auth ha enviado un enlace de confirmación a tu correo. Por favor revisa la bandeja de entrada, la carpeta de Spam/Correo no deseado y la pestaña de Promociones.'}
                     </p>
                   </div>
                 </div>

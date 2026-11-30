@@ -657,11 +657,22 @@ export default function App() {
     try {
       const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
       if (cred.user) {
-        // Enviar correo de verificación de Firebase Auth
+        // Enviar correo de verificación de Firebase Auth con actionCodeSettings explícito
+        const actionCodeSettings = {
+          url: window.location.origin,
+          handleCodeInApp: true,
+        };
+
         try {
-          await sendEmailVerification(cred.user);
-        } catch (verifErr) {
-          console.warn('Notice sending verification email:', verifErr);
+          await sendEmailVerification(cred.user, actionCodeSettings);
+          console.log('Verification email dispatched successfully for:', cred.user.email);
+        } catch (verifErr: any) {
+          console.error('Error sending verification email with actionCodeSettings, trying default:', verifErr);
+          try {
+            await sendEmailVerification(cred.user);
+          } catch (fallbackVerifErr: any) {
+            console.error('Fallback verification email error:', fallbackVerifErr);
+          }
         }
 
         const isTargetSuperadmin = isDesignatedSuperadmin(cred.user.email || authEmail);
