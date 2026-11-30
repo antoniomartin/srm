@@ -95,6 +95,7 @@ export interface Empresa {
   viesValido?: boolean;
   viesFechaConsulta?: string;
   viesNombreOficial?: string;
+  viesDireccionOficial?: string;
 }
 
 export interface UnspscCode {

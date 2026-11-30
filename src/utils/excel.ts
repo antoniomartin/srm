@@ -61,6 +61,7 @@ export interface ParsedEmpresaRow {
   viesValido?: boolean;
   viesFechaConsulta?: string;
   viesNombreOficial?: string;
+  viesDireccionOficial?: string;
   fecha_creacion?: string;
 }
 
@@ -588,7 +589,7 @@ export const exportToExcel = (
       'Latitud', 'Longitud', 'Telefono', 'Email', 'Web', 'Grupo', 'Facturacion', 'Empleados', 'AnoFundacion', 
       'FormaJuridica', 'CNAE', 'CapitalSocial', 'PlazoPago', 'MetodoPago', 'IBAN', 'Tags', 'RolesAdicionales', 
       'Notas', 'NotasHistorial', 'UNSPSC', 'Evaluacion_Plazos', 'Evaluacion_Calidad', 'Evaluacion_Flexibilidad', 
-      'Evaluacion_Comentarios', 'SedesAdicionales', 'VIES_Valido', 'VIES_FechaConsulta', 'VIES_NombreOficial', 'FechaCreacion'
+      'Evaluacion_Comentarios', 'SedesAdicionales', 'VIES_Valido', 'VIES_FechaConsulta', 'VIES_NombreOficial', 'VIES_DireccionOficial', 'FechaCreacion'
     ];
 
     const empresasData = empresas.map(e => ({
@@ -630,6 +631,7 @@ export const exportToExcel = (
       VIES_Valido: e.viesValido === true ? 'si' : (e.viesValido === false ? 'no' : ''),
       VIES_FechaConsulta: safeString(e.viesFechaConsulta),
       VIES_NombreOficial: safeString(e.viesNombreOficial),
+      VIES_DireccionOficial: safeString(e.viesDireccionOficial),
       FechaCreacion: safeString(e.fecha_creacion, new Date().toISOString().slice(0, 10)),
     }));
 
@@ -1191,6 +1193,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             : undefined;
           const viesFechaConsulta = safeString(getRowField(normRow, ['viesfechaconsulta', 'viesfecha']));
           const viesNombreOficial = safeString(getRowField(normRow, ['viesnombreoficial', 'viesnombre']));
+          const viesDireccionOficial = safeString(getRowField(normRow, ['viesdireccionoficial', 'viesdireccion']));
 
           parsedEmpresas.push({
             ...(id ? { id } : {}),
@@ -1227,6 +1230,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             ...(viesValido !== undefined ? { viesValido } : {}),
             ...(viesFechaConsulta ? { viesFechaConsulta } : {}),
             ...(viesNombreOficial ? { viesNombreOficial } : {}),
+            ...(viesDireccionOficial ? { viesDireccionOficial } : {}),
             fecha_creacion,
           });
         }

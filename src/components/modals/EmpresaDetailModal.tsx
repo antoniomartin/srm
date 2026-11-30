@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { 
-  X, Save, Trash2, Tag, Plus, File, MapPin, Check, Sparkles, AlertCircle, 
+  X, Save, Trash2, Tag, Plus, File, MapPin, Check, Sparkles, AlertCircle, AlertTriangle,
   Search, Phone, Mail, ExternalLink, Calendar, Upload, FileText, Clock, ShieldCheck,
   Building2, Loader2, DollarSign, Users, Landmark, CreditCard, Building, CheckCircle2, ChevronDown, ArrowLeft
 } from 'lucide-react';
@@ -227,6 +227,48 @@ export interface EmpresaDetailModalProps {
     cancelLabel?: string
   ) => void;
 }
+ 
+const mapCountryToCode = (countryName: string): string => {
+  const norm = (countryName || '').trim().toLowerCase();
+  if (norm.includes('portugal')) return 'PT';
+  if (norm.includes('francia') || norm.includes('france')) return 'FR';
+  if (norm.includes('alemania') || norm.includes('germany') || norm.includes('deutschland')) return 'DE';
+  if (norm.includes('italia') || norm.includes('italy')) return 'IT';
+  if (norm.includes('países bajos') || norm.includes('holanda') || norm.includes('netherlands')) return 'NL';
+  if (norm.includes('bélgica') || norm.includes('belgium')) return 'BE';
+  if (norm.includes('austria')) return 'AT';
+  if (norm.includes('irlanda') || norm.includes('ireland')) return 'IE';
+  if (norm.includes('polonia') || norm.includes('poland')) return 'PL';
+  if (norm.includes('suecia') || norm.includes('sweden')) return 'SE';
+  if (norm.includes('dinamarca') || norm.includes('denmark')) return 'DK';
+  if (norm.includes('finlandia') || norm.includes('finland')) return 'FI';
+  if (norm.includes('grecia') || norm.includes('greece')) return 'EL';
+  if (norm.includes('república checa') || norm.includes('czech')) return 'CZ';
+  if (norm.includes('rumanía') || norm.includes('romania')) return 'RO';
+  if (norm.includes('hungría') || norm.includes('hungary')) return 'HU';
+  return 'ES';
+};
+
+const isNameSimilar = (name1: string, name2: string): boolean => {
+  const norm1 = (name1 || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(s\.?l\.?u?|s\.?a\.?|sociedad limitada|sociedad anonima|gmbh|sas|srl|b\.?v\.?|ltd|corp|inc)\b/gi, '')
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+
+  const norm2 = (name2 || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(s\.?l\.?u?|s\.?a\.?|sociedad limitada|sociedad anonima|gmbh|sas|srl|b\.?v\.?|ltd|corp|inc)\b/gi, '')
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+
+  if (!norm1 || !norm2) return false;
+  return norm1 === norm2 || norm1.includes(norm2) || norm2.includes(norm1);
+};
 
 export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   selectedEmpresa,
@@ -314,6 +356,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     message: string;
     name?: string;
     address?: string;
+    requestDate?: string;
   } | null>(() => {
     if (selectedEmpresa?.viesValido !== undefined) {
       return {
@@ -322,6 +365,8 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
           ? '✓ NIF Operador Intracomunitario activo en VIES (Comisión Europea)'
           : '⚠️ NIF no registrado en el censo VIES de la Unión Europea',
         name: selectedEmpresa.viesNombreOficial,
+        address: selectedEmpresa.viesDireccionOficial,
+        requestDate: selectedEmpresa.viesFechaConsulta,
       };
     }
     return null;
@@ -415,6 +460,8 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               ? '✓ NIF Operador Intracomunitario activo en VIES (Comisión Europea)'
               : '⚠️ NIF no registrado en el censo VIES de la Unión Europea',
             name: selectedEmpresa.viesNombreOficial,
+            address: selectedEmpresa.viesDireccionOficial,
+            requestDate: selectedEmpresa.viesFechaConsulta,
           }
         : null
     );
@@ -580,7 +627,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     if (!localNit.trim()) return;
     setIsCheckingVies(true);
     try {
-      const countryCode = localPais === 'Portugal' ? 'PT' : localPais === 'Francia' ? 'FR' : localPais === 'Alemania' ? 'DE' : localPais === 'Italia' ? 'IT' : 'ES';
+      const countryCode = mapCountryToCode(localPais);
       const res = await checkVatVies(localNit, countryCode);
       setViesResult(res);
       if (!isCreating && selectedEmpresa?.id) {
@@ -589,10 +636,45 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
           viesValido: res.valid,
           viesFechaConsulta: res.requestDate,
           viesNombreOficial: res.name || undefined,
+          viesDireccionOficial: res.address || undefined,
         });
       }
     } finally {
       setIsCheckingVies(false);
+    }
+  };
+
+  const handleApplyViesField = async (field: 'nombre' | 'direccion', val: string) => {
+    if (field === 'nombre') {
+      setLocalNombre(val);
+      if (!isCreating && selectedEmpresa?.id) {
+        await handleInlineSave('nombre', val);
+      }
+    } else if (field === 'direccion') {
+      setLocalDireccion(val);
+      if (!isCreating && selectedEmpresa?.id) {
+        await handleInlineSave('direccion', val);
+      }
+    }
+  };
+
+  const handleApplyAllVies = async () => {
+    if (!viesResult) return;
+    const updates: Partial<Empresa> = {};
+    if (viesResult.name && viesResult.name !== '---') {
+      setLocalNombre(viesResult.name);
+      updates.nombre = viesResult.name;
+    }
+    if (viesResult.address && viesResult.address !== '---') {
+      const cleanAddr = viesResult.address.replace(/\n+/g, ', ').trim();
+      setLocalDireccion(cleanAddr);
+      updates.direccion = cleanAddr;
+    }
+    if (!isCreating && selectedEmpresa?.id && Object.keys(updates).length > 0) {
+      await onUpdateEmpresa({
+        ...selectedEmpresa,
+        ...updates,
+      });
     }
   };
 
@@ -750,6 +832,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         viesValido: viesResult?.valid,
         viesFechaConsulta: viesResult?.valid !== undefined ? new Date().toISOString() : undefined,
         viesNombreOficial: viesResult?.name || undefined,
+        viesDireccionOficial: viesResult?.address || undefined,
         ...(isEvalFilled
           ? {
               evaluacion: {
@@ -1185,6 +1268,189 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Panel de Cotejo y Validación VIES */}
+            {viesResult && (
+              <div className="md:col-span-2">
+                <div
+                  className={`rounded-2xl p-4 border transition-all shadow-xs space-y-3 ${
+                    viesResult.valid
+                      ? 'bg-gradient-to-br from-emerald-50/80 via-blue-50/40 to-slate-50 border-emerald-200/90 text-slate-800'
+                      : 'bg-amber-50/80 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  {/* Cabecera del Panel */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5 border-slate-200/60">
+                    <div className="flex items-center gap-2 font-bold text-xs">
+                      {viesResult.valid ? (
+                        <>
+                          <span className="p-1 bg-emerald-100 text-emerald-700 rounded-lg">
+                            <CheckCircle2 className="w-4 h-4" />
+                          </span>
+                          <span className="text-emerald-950 font-extrabold text-sm">
+                            Operador Intracomunitario VIES Activo
+                          </span>
+                          <span className="bg-emerald-100/80 text-emerald-800 text-[10px] px-2 py-0.5 rounded-full font-bold border border-emerald-300/60">
+                            Comisión Europea
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="p-1 bg-amber-100 text-amber-700 rounded-lg">
+                            <AlertTriangle className="w-4 h-4" />
+                          </span>
+                          <span className="text-amber-950 font-extrabold text-sm">
+                            NIF no registrado en VIES
+                          </span>
+                          <span className="bg-amber-100 text-amber-800 text-[10px] px-2 py-0.5 rounded-full font-bold border border-amber-300">
+                            Censo Intracomunitario
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    {viesResult.requestDate && (
+                      <span className="text-[11px] text-slate-500 font-medium">
+                        Fecha consulta: {new Date(viesResult.requestDate).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
+                  </div>
+
+                  {!viesResult.valid ? (
+                    <p className="text-xs text-amber-800 leading-relaxed">
+                      {viesResult.message || 'El NIF consultado no figura en el censo oficial de Operadores Intracomunitarios (ROI/VIES) de la Unión Europea.'}
+                    </p>
+                  ) : (
+                    <>
+                      {/* Grid de Cotejo de Datos */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                        {/* 1. Razón Social */}
+                        <div className="bg-white/90 rounded-xl p-3 border border-slate-200/80 shadow-2xs space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                              Razón Social
+                            </span>
+                            {viesResult.name && viesResult.name !== '---' && localNombre.trim().toLowerCase() !== viesResult.name.trim().toLowerCase() && (
+                              <button
+                                type="button"
+                                onClick={() => handleApplyViesField('nombre', viesResult.name!)}
+                                className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 cursor-pointer"
+                                title="Actualizar nombre en el SRM con la razón social oficial"
+                              >
+                                <Sparkles className="w-3 h-3 text-indigo-600" />
+                                <span>Adoptar oficial</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="space-y-1">
+                            <div>
+                              <span className="text-[10px] text-slate-400 font-semibold block">Oficial VIES (UE):</span>
+                              <p className="text-xs font-bold text-slate-900 leading-snug">
+                                {viesResult.name && viesResult.name !== '---' ? viesResult.name : '(No facilitada por el país)'}
+                              </p>
+                            </div>
+                            <div className="pt-1 border-t border-slate-100">
+                              <span className="text-[10px] text-slate-400 font-semibold block">Registrado en SRM:</span>
+                              <p className="text-xs font-medium text-slate-700">
+                                {localNombre || '(Sin nombre)'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Comparador de coincidencia */}
+                          {viesResult.name && viesResult.name !== '---' && (
+                            <div className="pt-1.5 border-t border-slate-100 text-[11px] font-semibold">
+                              {localNombre.trim().toLowerCase() === viesResult.name.trim().toLowerCase() ? (
+                                <span className="text-emerald-700 flex items-center gap-1">
+                                  ✓ Coincide exactamente con la razón social oficial.
+                                </span>
+                              ) : isNameSimilar(localNombre, viesResult.name) ? (
+                                <span className="text-blue-700 flex items-center gap-1">
+                                  ℹ️ Nombre comercial similar a la razón social oficial.
+                                </span>
+                              ) : (
+                                <span className="text-amber-700 font-bold flex items-center gap-1">
+                                  ⚠️ Discrepancia: El nombre registrado difiere del oficial.
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 2. Domicilio Fiscal */}
+                        <div className="bg-white/90 rounded-xl p-3 border border-slate-200/80 shadow-2xs space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                              Domicilio Fiscal
+                            </span>
+                            {viesResult.address && viesResult.address !== '---' && localDireccion.trim().toLowerCase() !== viesResult.address.replace(/\n+/g, ', ').trim().toLowerCase() && (
+                              <button
+                                type="button"
+                                onClick={() => handleApplyViesField('direccion', viesResult.address!.replace(/\n+/g, ', '))}
+                                className="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 cursor-pointer"
+                                title="Copiar domicilio fiscal a la dirección en el SRM"
+                              >
+                                <MapPin className="w-3 h-3 text-indigo-600" />
+                                <span>Copiar dirección</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="space-y-1">
+                            <div>
+                              <span className="text-[10px] text-slate-400 font-semibold block">Domicilio VIES:</span>
+                              <p className="text-xs font-semibold text-slate-900 leading-snug">
+                                {viesResult.address && viesResult.address !== '---' ? viesResult.address.replace(/\n+/g, ', ') : '(No facilitado por el país)'}
+                              </p>
+                            </div>
+                            <div className="pt-1 border-t border-slate-100">
+                              <span className="text-[10px] text-slate-400 font-semibold block">Dirección en SRM:</span>
+                              <p className="text-xs font-medium text-slate-700">
+                                {localDireccion || '(Sin dirección indicada)'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Comparador de coincidencia de dirección */}
+                          {viesResult.address && viesResult.address !== '---' && (
+                            <div className="pt-1.5 border-t border-slate-100 text-[11px] font-semibold">
+                              {localDireccion.trim().toLowerCase() === viesResult.address.replace(/\n+/g, ', ').trim().toLowerCase() ? (
+                                <span className="text-emerald-700 flex items-center gap-1">
+                                  ✓ El domicilio coincide con el registro oficial.
+                                </span>
+                              ) : !localDireccion.trim() ? (
+                                <span className="text-slate-500 font-normal">
+                                  ℹ️ Puedes autocompletar la dirección con el domicilio de VIES.
+                                </span>
+                              ) : (
+                                <span className="text-amber-700 flex items-center gap-1">
+                                  ⚠️ La dirección del sistema difiere del domicilio fiscal en VIES.
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Botón de acción global para actualizar todo */}
+                      {((viesResult.name && viesResult.name !== '---' && localNombre.trim().toLowerCase() !== viesResult.name.trim().toLowerCase()) ||
+                        (viesResult.address && viesResult.address !== '---' && localDireccion.trim().toLowerCase() !== viesResult.address.replace(/\n+/g, ', ').trim().toLowerCase())) && (
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="button"
+                            onClick={handleApplyAllVies}
+                            className="w-full sm:w-auto py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <Sparkles className="w-4 h-4 text-emerald-200" />
+                            <span>Actualizar Razón Social y Domicilio desde VIES</span>
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
             <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase">Dirección</label>

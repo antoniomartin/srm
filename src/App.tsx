@@ -1669,7 +1669,7 @@ export default function App() {
             unspscCodes: empRow.unspscCodes?.length ? empRow.unspscCodes : existing.unspscCodes,
             ...(empRow.evaluacion || existing.evaluacion ? { evaluacion: empRow.evaluacion || existing.evaluacion } : {}),
             ...(empRow.otrasDirecciones?.length ? { otrasDirecciones: empRow.otrasDirecciones } : {}),
-            ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial } : {}),
+            ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial, viesDireccionOficial: empRow.viesDireccionOficial } : {}),
             ...(empRow._lat !== undefined && empRow._lon !== undefined
               ? { _lat: empRow._lat, _lon: empRow._lon, _manual: true, _geoAddr: empRow.direccion || empRow.ciudad || existing._geoAddr }
               : existing._lat !== undefined && existing._lon !== undefined
@@ -1716,7 +1716,7 @@ export default function App() {
             unspscCodes: empRow.unspscCodes || [],
             ...(empRow.evaluacion ? { evaluacion: empRow.evaluacion } : {}),
             ...(empRow.otrasDirecciones?.length ? { otrasDirecciones: empRow.otrasDirecciones } : {}),
-            ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial } : {}),
+            ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial, viesDireccionOficial: empRow.viesDireccionOficial } : {}),
             fecha_creacion: empRow.fecha_creacion || new Date().toISOString(),
           };
 
