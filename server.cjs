@@ -28,6 +28,7 @@ var import_fs = __toESM(require("fs"), 1);
 var import_vite = require("vite");
 var import_genai = require("@google/genai");
 var import_dotenv = __toESM(require("dotenv"), 1);
+var import_nodemailer = __toESM(require("nodemailer"), 1);
 
 // src/data/unspscData.ts
 var UNSPSC_SEGMENTS = [
@@ -760,6 +761,131 @@ Quedo a la espera de tus comentarios. \xA1Muchas gracias!
 **Gesti\xF3n de Compras y Proveedores**`;
   }
 }
+function getMailTransporter() {
+  const host = process.env.SMTP_HOST || "smtp.gmail.com";
+  const port = Number(process.env.SMTP_PORT || 587);
+  const user = process.env.SMTP_USER || process.env.GMAIL_USER || "";
+  const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || "";
+  if (!user || !pass) {
+    return null;
+  }
+  return import_nodemailer.default.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass }
+  });
+}
+async function sendSuperadminNewUserNotification(newUserEmail, userUid) {
+  const superadminEmail = process.env.SUPERADMIN_EMAIL || "antoniomartin@gmail.com";
+  const transporter = getMailTransporter();
+  const formattedDate = (/* @__PURE__ */ new Date()).toLocaleString("es-ES", {
+    dateStyle: "full",
+    timeStyle: "short"
+  });
+  if (transporter) {
+    try {
+      const fromAddr = process.env.SMTP_FROM || process.env.SMTP_USER || process.env.GMAIL_USER;
+      await transporter.sendMail({
+        from: `"SRM Aura - Notificaciones" <${fromAddr}>`,
+        to: superadminEmail,
+        subject: `\u{1F514} Nueva solicitud de registro en SRM Aura: ${newUserEmail}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+            <div style="background: #4f46e5; color: white; padding: 18px 24px; border-radius: 8px 8px 0 0; text-align: center;">
+              <h2 style="margin: 0; font-size: 20px;">SRM Aura \u2014 Gesti\xF3n de Usuarios</h2>
+            </div>
+            <div style="padding: 24px;">
+              <p style="font-size: 15px; color: #334155; margin-top: 0;">Hola <strong>Antonio</strong>,</p>
+              <p style="font-size: 14px; color: #334155; line-height: 1.5;">
+                Se ha registrado una nueva cuenta en la plataforma SRM Aura que requiere tu revisi\xF3n y aprobaci\xF3n:
+              </p>
+              <div style="background: #f8fafc; border: 1px solid #cbd5e1; padding: 16px; border-radius: 8px; margin: 18px 0;">
+                <p style="margin: 6px 0; font-size: 14px;"><strong>\u{1F4E7} Correo del solicitante:</strong> <a href="mailto:${newUserEmail}" style="color: #4f46e5; font-weight: bold;">${newUserEmail}</a></p>
+                <p style="margin: 6px 0; font-size: 14px;"><strong>\u{1F4C5} Fecha de registro:</strong> ${formattedDate}</p>
+                <p style="margin: 6px 0; font-size: 14px;"><strong>\u23F3 Estado actual:</strong> <span style="background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-weight: bold;">Pendiente de Aprobaci\xF3n</span></p>
+                ${userUid ? `<p style="margin: 6px 0; font-size: 12px; color: #64748b;"><strong>ID de usuario:</strong> ${userUid}</p>` : ""}
+              </div>
+              <p style="font-size: 13px; color: #64748b; line-height: 1.5;">
+                El usuario permanece en estado de espera y <strong>no podr\xE1 consultar ni acceder a la base de datos de proveedores</strong> hasta que apruebes su solicitud desde el <strong>Panel de Supervisi\xF3n</strong> de SRM Aura.
+              </p>
+            </div>
+            <div style="padding: 16px 24px; background: #f1f5f9; border-top: 1px solid #e2e8f0; border-radius: 0 0 8px 8px; text-align: center;">
+              <p style="margin: 0; font-size: 12px; color: #94a3b8;">Notificaci\xF3n autom\xE1tica de seguridad generada por SRM Aura.</p>
+            </div>
+          </div>
+        `
+      });
+      return { sent: true };
+    } catch (err) {
+      console.warn("Error enviando email con nodemailer:", err.message);
+      return { sent: false, error: err.message };
+    }
+  } else {
+    console.log(`[AVISO EMAIL SUPERADMIN] Nuevo usuario registrado: ${newUserEmail}. Notificaci\xF3n registrada para ${superadminEmail}.`);
+    return { sent: false, reason: "smtp_not_configured" };
+  }
+}
+async function sendUserApprovalNotification(userEmail) {
+  const transporter = getMailTransporter();
+  if (transporter) {
+    try {
+      const fromAddr = process.env.SMTP_FROM || process.env.SMTP_USER || process.env.GMAIL_USER;
+      await transporter.sendMail({
+        from: `"SRM Aura" <${fromAddr}>`,
+        to: userEmail,
+        subject: `\u2705 Tu cuenta en SRM Aura ha sido aprobada`,
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+            <div style="background: #10b981; color: white; padding: 18px 24px; border-radius: 8px 8px 0 0; text-align: center;">
+              <h2 style="margin: 0; font-size: 20px;">\xA1Cuenta Aprobada!</h2>
+            </div>
+            <div style="padding: 24px;">
+              <p style="font-size: 15px; color: #334155;">Hola,</p>
+              <p style="font-size: 14px; color: #334155; line-height: 1.5;">
+                Tu cuenta para <strong>${userEmail}</strong> en la plataforma <strong>SRM Aura</strong> ha sido revisada y aprobada por el superadministrador.
+              </p>
+              <p style="font-size: 14px; color: #334155; line-height: 1.5;">
+                Ya puedes iniciar sesi\xF3n y acceder a la plataforma con tu correo y contrase\xF1a.
+              </p>
+            </div>
+          </div>
+        `
+      });
+      return { sent: true };
+    } catch (err) {
+      console.warn("Error enviando email de aprobaci\xF3n:", err.message);
+      return { sent: false, error: err.message };
+    }
+  }
+  return { sent: false, reason: "smtp_not_configured" };
+}
+app.post("/api/notify-new-user", async (req, res) => {
+  try {
+    const { email, uid } = req.body;
+    if (!email) {
+      return res.status(400).json({ error: "Email requerido" });
+    }
+    const result = await sendSuperadminNewUserNotification(email, uid);
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    console.error("Error in /api/notify-new-user:", err);
+    return res.status(500).json({ error: err.message || "Error interno" });
+  }
+});
+app.post("/api/notify-user-approved", async (req, res) => {
+  try {
+    const { userEmail } = req.body;
+    if (!userEmail) {
+      return res.status(400).json({ error: "Email requerido" });
+    }
+    const result = await sendUserApprovalNotification(userEmail);
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    console.error("Error in /api/notify-user-approved:", err);
+    return res.status(500).json({ error: err.message || "Error interno" });
+  }
+});
 app.get("/api/ai/status", (req, res) => {
   const envKey = (process.env.GEMINI_API_KEY || "").trim();
   const hasEnvKey = Boolean(envKey && envKey !== "MY_GEMINI_API_KEY");
