@@ -83,9 +83,6 @@ export default function App() {
   const isSuperadminUser = useMemo(() => {
     const userEmail = (user?.email || '').trim().toLowerCase();
     const appUserEmail = (appUser?.email || '').trim().toLowerCase();
-    if (userEmail === 'a.martin@candidohermida.com' || appUserEmail === 'a.martin@candidohermida.com') {
-      return false;
-    }
     if (isDesignatedSuperadmin(userEmail) || isDesignatedSuperadmin(appUserEmail)) {
       return true;
     }
@@ -393,23 +390,6 @@ export default function App() {
       setCheckingAppUser(true);
 
       if (u) {
-        const lowerEmail = (u.email || '').trim().toLowerCase();
-
-        // ── BLOQUEO ESTRICTO: a.martin@candidohermida.com ──
-        if (lowerEmail === 'a.martin@candidohermida.com') {
-          try {
-            await u.delete();
-          } catch (e) {
-            console.warn('Notice deleting user from Firebase Auth:', e);
-          }
-          await signOut(auth);
-          setUser(null);
-          setAppUser(null);
-          setCheckingAppUser(false);
-          setAuthError('La cuenta a.martin@candidohermida.com ha sido eliminada permanentemente del sistema.');
-          return;
-        }
-
         const isTargetSuperadmin = isDesignatedSuperadmin(u.email);
         const fallbackProfile: AppUser = {
           uid: u.uid,
@@ -501,9 +481,6 @@ export default function App() {
         }
       }
 
-      // Filtrar usuarios eliminados explícitamente
-      usersList = usersList.filter(u => u.email.toLowerCase() !== 'a.martin@candidohermida.com');
-
       usersList.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
       setAllAppUsers(usersList);
     }, (err) => {
@@ -512,7 +489,7 @@ export default function App() {
     return () => unsub();
   }, [user, isSuperadminUser]);
 
-  // Persistir en Firestore los usuarios clave y limpiar eliminados
+  // Persistir en Firestore los usuarios clave si aún no están guardados
   useEffect(() => {
     if (!user || !isSuperadminUser) return;
     const persistDefaultUsers = async () => {
@@ -539,22 +516,10 @@ export default function App() {
         }
       }
 
-      // Eliminar y bloquear permanentemente a a.martin@candidohermida.com
+      // Limpiar bloqueo previo de blocked_users si existiese
       try {
-        await setDoc(doc(db, 'blocked_users', 'blocked_a_martin_candidohermida_com'), {
-          email: 'a.martin@candidohermida.com',
-          blockedAt: new Date().toISOString(),
-        }, { merge: true }).catch(() => {});
-
-        const candidoQ = query(collection(db, 'app_users'), where('email', '==', 'a.martin@candidohermida.com'));
-        const candidoSnap = await getDocs(candidoQ);
-        for (const d of candidoSnap.docs) {
-          await deleteDoc(d.ref);
-        }
-        await deleteDoc(doc(db, 'app_users', 'user_a_martin_candidohermida_com')).catch(() => {});
-      } catch (e) {
-        console.warn('Notice cleaning up candido user from app_users:', e);
-      }
+        await deleteDoc(doc(db, 'blocked_users', 'blocked_a_martin_candidohermida_com')).catch(() => {});
+      } catch (e) {}
     };
     persistDefaultUsers();
   }, [user, isSuperadminUser]);
@@ -576,8 +541,6 @@ export default function App() {
   // 2. Real-time Collections Synchronization (Soporta modo supervisión)
   useEffect(() => {
     if (!user) return;
-    const lowerEmail = (user.email || '').trim().toLowerCase();
-    if (lowerEmail === 'a.martin@candidohermida.com') return;
     // Si no es el superadmin y la cuenta no está aprobada, no sincronizar datos
     if (!isSuperadminUser && appUser?.status !== 'approved') return;
 
@@ -613,25 +576,9 @@ export default function App() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
-    const cleanEmail = authEmail.trim().toLowerCase();
-
-    if (cleanEmail === 'a.martin@candidohermida.com') {
-      setAuthError('La cuenta a.martin@candidohermida.com ha sido eliminada por el administrador y no tiene acceso.');
-      return;
-    }
 
     try {
-      const cred = await signInWithEmailAndPassword(auth, authEmail, authPassword);
-      if (cred.user && (cred.user.email || '').trim().toLowerCase() === 'a.martin@candidohermida.com') {
-        try {
-          await cred.user.delete();
-        } catch (e) {}
-        await signOut(auth);
-        setUser(null);
-        setAppUser(null);
-        setAuthError('La cuenta a.martin@candidohermida.com ha sido eliminada permanentemente del sistema.');
-        return;
-      }
+      await signInWithEmailAndPassword(auth, authEmail, authPassword);
     } catch (err: any) {
       setAuthError(err.message || 'Error de autenticación');
     }
@@ -646,11 +593,6 @@ export default function App() {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!cleanEmail || !emailRegex.test(cleanEmail)) {
       setAuthError('Por favor introduce una dirección de correo electrónico válida (ej. usuario@empresa.com).');
-      return;
-    }
-
-    if (cleanEmail === 'a.martin@candidohermida.com') {
-      setAuthError('Este correo electrónico está bloqueado y no puede registrarse.');
       return;
     }
 
@@ -2300,38 +2242,6 @@ export default function App() {
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white">
         <RefreshCw className="w-12 h-12 text-indigo-500 animate-spin" />
         <h2 className="mt-4 font-bold text-lg">Comprobando permisos de usuario...</h2>
-      </div>
-    );
-  }
-
-  // ── BLOQUEO ESTRICTO DE a.martin@candidohermida.com ──
-  if (user && (user.email || '').trim().toLowerCase() === 'a.martin@candidohermida.com') {
-    return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-        <div className="bg-white rounded-3xl shadow-2xl border border-rose-200 max-w-md w-full p-8 text-center space-y-6 animate-scaleUp">
-          <div className="w-16 h-16 mx-auto rounded-3xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200 shadow-md">
-            <ShieldAlert className="w-8 h-8" />
-          </div>
-          <div className="space-y-2">
-            <h2 className="text-xl font-extrabold text-slate-900">Acceso Bloqueado</h2>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              La cuenta <strong className="text-slate-900">{user.email}</strong> ha sido eliminada permanentemente por el superadministrador.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await user.delete();
-              } catch (e) {}
-              await handleLogout();
-            }}
-            className="w-full py-2.5 px-4 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Salir y cerrar sesión</span>
-          </button>
-        </div>
       </div>
     );
   }
