@@ -8,7 +8,7 @@ import {
   Building2, Users, MessageSquare, Settings, Search, Calendar, AlertTriangle, AlertCircle,
   LogOut, Plus, Upload, Download, RefreshCw, CheckCircle2, ChevronRight, X, Sparkles, Filter,
   LayoutGrid, List, Clock, CheckSquare, FileText, Check, ExternalLink, Paperclip, MapPin, Trash2, Tag,
-  Smartphone, ShieldCheck, Eye, EyeOff
+  Smartphone, ShieldCheck, ShieldAlert, Eye, EyeOff
 } from 'lucide-react';
 
 // Firebase core
@@ -81,7 +81,15 @@ export default function App() {
 
   // Verificación estricta de Superadministrador (rol explícito o email designado)
   const isSuperadminUser = useMemo(() => {
-    return appUser?.role === 'superadmin' || isDesignatedSuperadmin(appUser?.email || user?.email);
+    const userEmail = (user?.email || '').trim().toLowerCase();
+    const appUserEmail = (appUser?.email || '').trim().toLowerCase();
+    if (userEmail === 'a.martin@candidohermida.com' || appUserEmail === 'a.martin@candidohermida.com') {
+      return false;
+    }
+    if (isDesignatedSuperadmin(userEmail) || isDesignatedSuperadmin(appUserEmail)) {
+      return true;
+    }
+    return appUser?.role === 'superadmin' && appUser?.status === 'approved';
   }, [appUser, user]);
 
   // Pagination States
@@ -385,12 +393,29 @@ export default function App() {
       setCheckingAppUser(true);
 
       if (u) {
+        const lowerEmail = (u.email || '').trim().toLowerCase();
+
+        // ── BLOQUEO ESTRICTO: a.martin@candidohermida.com ──
+        if (lowerEmail === 'a.martin@candidohermida.com') {
+          try {
+            await u.delete();
+          } catch (e) {
+            console.warn('Notice deleting user from Firebase Auth:', e);
+          }
+          await signOut(auth);
+          setUser(null);
+          setAppUser(null);
+          setCheckingAppUser(false);
+          setAuthError('La cuenta a.martin@candidohermida.com ha sido eliminada permanentemente del sistema.');
+          return;
+        }
+
         const isTargetSuperadmin = isDesignatedSuperadmin(u.email);
         const fallbackProfile: AppUser = {
           uid: u.uid,
           email: u.email || '',
           role: isTargetSuperadmin ? 'superadmin' : 'user',
-          status: 'approved',
+          status: isTargetSuperadmin ? 'approved' : 'pending',
           createdAt: new Date().toISOString(),
         };
 
@@ -407,7 +432,7 @@ export default function App() {
               createdAt: new Date().toISOString(),
             };
 
-            await setDoc(userDocRef, sanitizeForFirestore(newProfile));
+            await setDoc(userDocRef, sanitizeForFirestore(newProfile)).catch(() => {});
             setAppUser(newProfile);
           } else {
             const currentProfile = userDocSnap.data() as AppUser;
@@ -425,7 +450,7 @@ export default function App() {
             }
           }
         } catch (err) {
-          console.warn('Notice loading app_users profile (falling back to authenticated session):', err);
+          console.warn('Notice loading app_users profile (falling back to pending session):', err);
           setAppUser(fallbackProfile);
         } finally {
           setCheckingAppUser(false);
@@ -514,8 +539,13 @@ export default function App() {
         }
       }
 
-      // Eliminar a.martin@candidohermida.com de la base de datos app_users
+      // Eliminar y bloquear permanentemente a a.martin@candidohermida.com
       try {
+        await setDoc(doc(db, 'blocked_users', 'blocked_a_martin_candidohermida_com'), {
+          email: 'a.martin@candidohermida.com',
+          blockedAt: new Date().toISOString(),
+        }, { merge: true }).catch(() => {});
+
         const candidoQ = query(collection(db, 'app_users'), where('email', '==', 'a.martin@candidohermida.com'));
         const candidoSnap = await getDocs(candidoQ);
         for (const d of candidoSnap.docs) {
@@ -546,6 +576,10 @@ export default function App() {
   // 2. Real-time Collections Synchronization (Soporta modo supervisión)
   useEffect(() => {
     if (!user) return;
+    const lowerEmail = (user.email || '').trim().toLowerCase();
+    if (lowerEmail === 'a.martin@candidohermida.com') return;
+    // Si no es el superadmin y la cuenta no está aprobada, no sincronizar datos
+    if (!isSuperadminUser && appUser?.status !== 'approved') return;
 
     setSyncing(true);
     const unsubscribers: (() => void)[] = [];
@@ -573,14 +607,31 @@ export default function App() {
     return () => {
       unsubscribers.forEach(u => u());
     };
-  }, [user, supervisedUid]);
+  }, [user, supervisedUid, appUser, isSuperadminUser]);
 
   // Auth Actions
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
+    const cleanEmail = authEmail.trim().toLowerCase();
+
+    if (cleanEmail === 'a.martin@candidohermida.com') {
+      setAuthError('La cuenta a.martin@candidohermida.com ha sido eliminada por el administrador y no tiene acceso.');
+      return;
+    }
+
     try {
-      await signInWithEmailAndPassword(auth, authEmail, authPassword);
+      const cred = await signInWithEmailAndPassword(auth, authEmail, authPassword);
+      if (cred.user && (cred.user.email || '').trim().toLowerCase() === 'a.martin@candidohermida.com') {
+        try {
+          await cred.user.delete();
+        } catch (e) {}
+        await signOut(auth);
+        setUser(null);
+        setAppUser(null);
+        setAuthError('La cuenta a.martin@candidohermida.com ha sido eliminada permanentemente del sistema.');
+        return;
+      }
     } catch (err: any) {
       setAuthError(err.message || 'Error de autenticación');
     }
@@ -589,6 +640,13 @@ export default function App() {
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
+    const cleanEmail = authEmail.trim().toLowerCase();
+
+    if (cleanEmail === 'a.martin@candidohermida.com') {
+      setAuthError('Este correo electrónico está bloqueado y no puede registrarse.');
+      return;
+    }
+
     try {
       const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
       if (cred.user) {
@@ -717,14 +775,33 @@ export default function App() {
         return;
       }
 
-      await deleteDoc(doc(db, 'app_users', targetUid)).catch(() => {});
-
+      // Marcar como rechazado en app_users para bloquear acceso inmediato si vuelve a intentar iniciar sesión
       if (targetUser?.email) {
-        const q = query(collection(db, 'app_users'), where('email', '==', targetUser.email.toLowerCase()));
+        const lowerEmail = targetUser.email.toLowerCase();
+        await setDoc(doc(db, 'app_users', targetUid), {
+          uid: targetUid,
+          email: lowerEmail,
+          role: 'user',
+          status: 'rejected',
+          deletedAt: new Date().toISOString(),
+          deletedBy: user?.email || user?.uid,
+        }, { merge: true }).catch(() => {});
+
+        const blockedDocId = `blocked_${lowerEmail.replace(/[@.]/g, '_')}`;
+        await setDoc(doc(db, 'blocked_users', blockedDocId), {
+          email: lowerEmail,
+          blockedAt: new Date().toISOString(),
+        }, { merge: true }).catch(() => {});
+
+        const q = query(collection(db, 'app_users'), where('email', '==', lowerEmail));
         const snap = await getDocs(q);
         for (const d of snap.docs) {
-          await deleteDoc(d.ref).catch(() => {});
+          if (d.id !== targetUid) {
+            await deleteDoc(d.ref).catch(() => {});
+          }
         }
+      } else {
+        await deleteDoc(doc(db, 'app_users', targetUid)).catch(() => {});
       }
 
       setAllAppUsers(prev => prev.filter(u => u.uid !== targetUid && u.email.toLowerCase() !== targetUser?.email.toLowerCase()));
@@ -2162,12 +2239,50 @@ export default function App() {
     );
   }
 
-  // Si el usuario no ha sido aprobado por el superadministrador
-  if (user && appUser && appUser.status !== 'approved' && !isSuperadminUser) {
+  // ── BLOQUEO ESTRICTO DE a.martin@candidohermida.com ──
+  if (user && (user.email || '').trim().toLowerCase() === 'a.martin@candidohermida.com') {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl shadow-2xl border border-rose-200 max-w-md w-full p-8 text-center space-y-6 animate-scaleUp">
+          <div className="w-16 h-16 mx-auto rounded-3xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-200 shadow-md">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-xl font-extrabold text-slate-900">Acceso Bloqueado</h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              La cuenta <strong className="text-slate-900">{user.email}</strong> ha sido eliminada permanentemente por el superadministrador.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await user.delete();
+              } catch (e) {}
+              await handleLogout();
+            }}
+            className="w-full py-2.5 px-4 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Salir y cerrar sesión</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Si el usuario no es el superadmin y no está explícitamente aprobado (o no tiene perfil activo)
+  if (user && (!appUser || appUser.status !== 'approved') && !isSuperadminUser) {
     return (
       <PendingApprovalView
         user={user}
-        appUser={appUser}
+        appUser={appUser || {
+          uid: user.uid,
+          email: user.email || '',
+          role: 'user',
+          status: 'pending',
+          createdAt: new Date().toISOString()
+        }}
         onRefresh={() => {
           setCheckingAppUser(true);
           getDoc(doc(db, 'app_users', user.uid)).then(snap => {
