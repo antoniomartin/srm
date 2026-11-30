@@ -16,7 +16,7 @@ import {
   auth, db, getUserCollectionPath, testConnection, handleFirestoreError, OperationType, sanitizeForFirestore 
 } from './firebase';
 import { 
-  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut 
+  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendEmailVerification 
 } from 'firebase/auth';
 import { 
   collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, getDoc, getDocs, serverTimestamp, query, where 
@@ -642,6 +642,13 @@ export default function App() {
     setAuthError('');
     const cleanEmail = authEmail.trim().toLowerCase();
 
+    // 1. Validación de formato de correo electrónico
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+      setAuthError('Por favor introduce una dirección de correo electrónico válida (ej. usuario@empresa.com).');
+      return;
+    }
+
     if (cleanEmail === 'a.martin@candidohermida.com') {
       setAuthError('Este correo electrónico está bloqueado y no puede registrarse.');
       return;
@@ -650,6 +657,13 @@ export default function App() {
     try {
       const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
       if (cred.user) {
+        // Enviar correo de verificación de Firebase Auth
+        try {
+          await sendEmailVerification(cred.user);
+        } catch (verifErr) {
+          console.warn('Notice sending verification email:', verifErr);
+        }
+
         const isTargetSuperadmin = isDesignatedSuperadmin(cred.user.email || authEmail);
 
         const newProfile: AppUser = {
@@ -658,10 +672,21 @@ export default function App() {
           role: isTargetSuperadmin ? 'superadmin' : 'user',
           status: isTargetSuperadmin ? 'approved' : 'pending',
           createdAt: new Date().toISOString(),
+          emailVerified: cred.user.emailVerified || false,
+          verificationSentAt: new Date().toISOString(),
         };
 
         await setDoc(doc(db, 'app_users', cred.user.uid), sanitizeForFirestore(newProfile));
         setAppUser(newProfile);
+
+        // Notificar por correo al superadministrador si es un nuevo usuario pendiente
+        if (!isTargetSuperadmin) {
+          fetch('/api/notify-new-user', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: cleanEmail, uid: cred.user.uid }),
+          }).catch((err) => console.warn('Notice notifying superadmin of new user:', err));
+        }
       }
     } catch (err: any) {
       setAuthError(err.message || 'Error al registrarse');
@@ -691,6 +716,15 @@ export default function App() {
         approvedAt: newStatus === 'approved' ? new Date().toISOString() : null,
         approvedBy: user?.email || user?.uid,
       }, { merge: true });
+
+      // Notificar por correo al usuario cuando es aprobado
+      if (newStatus === 'approved' && targetUser?.email) {
+        fetch('/api/notify-user-approved', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userEmail: targetUser.email }),
+        }).catch((e) => console.warn('Notice sending approval notification:', e));
+      }
       setExportNotice({
         message: newStatus === 'approved' ? '✅ Usuario aprobado con éxito.' : '🚫 Acceso de usuario suspendido/rechazado.',
       });
@@ -2281,14 +2315,23 @@ export default function App() {
           email: user.email || '',
           role: 'user',
           status: 'pending',
-          createdAt: new Date().toISOString()
+          createdAt: new Date().toISOString(),
+          emailVerified: user.emailVerified || false,
         }}
-        onRefresh={() => {
+        onRefresh={async () => {
           setCheckingAppUser(true);
-          getDoc(doc(db, 'app_users', user.uid)).then(snap => {
-            if (snap.exists()) setAppUser(snap.data() as AppUser);
+          try {
+            await user.reload();
+            const snap = await getDoc(doc(db, 'app_users', user.uid));
+            if (snap.exists()) {
+              const data = snap.data() as AppUser;
+              setAppUser({ ...data, emailVerified: user.emailVerified });
+            }
+          } catch (e) {
+            console.warn('Error refreshing pending user:', e);
+          } finally {
             setCheckingAppUser(false);
-          });
+          }
         }}
         onLogout={handleLogout}
       />

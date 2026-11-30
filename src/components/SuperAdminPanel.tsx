@@ -162,6 +162,33 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = (props) => {
         </div>
       </div>
 
+      {/* Banner de Solicitudes Pendientes para el Superadmin */}
+      {pendingCount > 0 && (
+        <div className="p-4 bg-gradient-to-r from-amber-500/15 via-amber-50 to-orange-50 border-2 border-amber-400 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-md">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-amber-500 text-white rounded-xl shadow-xs shrink-0 animate-bounce">
+              <Clock className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="font-extrabold text-amber-950 text-sm">
+                Tienes {pendingCount} {pendingCount === 1 ? 'cuenta pendiente' : 'cuentas pendientes'} de aprobación
+              </p>
+              <p className="text-xs text-amber-900/80 mt-0.5">
+                Los nuevos usuarios deben verificar su dirección de correo electrónico y ser activados por ti antes de poder acceder al sistema.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFilterStatus('pending')}
+            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5 shrink-0"
+          >
+            <Clock className="w-4 h-4" />
+            <span>Ver solo pendientes ({pendingCount})</span>
+          </button>
+        </div>
+      )}
+
       {/* Banner de Modo Supervisión si está activo */}
       {supervisedUid && supervisedUser && (
         <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm animate-pulse">
@@ -319,6 +346,14 @@ export const SuperAdminPanel: React.FC<SuperAdminPanelProps> = (props) => {
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3 h-3 text-slate-400" />
                           Registro: {new Date(u.createdAt).toLocaleDateString('es-ES')}
+                        </span>
+                        <span className={`flex items-center gap-1 font-semibold ${
+                          u.emailVerified || isPrimarySuperadmin
+                            ? 'text-emerald-600'
+                            : 'text-amber-600'
+                        }`}>
+                          <Mail className="w-3 h-3" />
+                          {u.emailVerified || isPrimarySuperadmin ? 'Email verificado' : 'Email pendiente de validación'}
                         </span>
                         <span>UID: {u.uid.slice(0, 8)}...</span>
                       </div>
