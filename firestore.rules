@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper para verificar superadministrador designado
+    function isSuperadmin() {
+      return request.auth != null && (
+        request.auth.token.email == 'antoniomartin@gmail.com' ||
+        get(/databases/$(database)/documents/app_users/$(request.auth.uid)).data.role == 'superadmin'
+      );
+    }
+
+    // Reglas para la colección global de perfiles de usuario
+    match /app_users/{userId} {
+      // Cualquier usuario autenticado puede leer para comprobar su estado
+      allow read: if request.auth != null;
+      // Cada usuario puede crear/actualizar su propio perfil básico al registrarse
+      allow create, update: if request.auth != null && (request.auth.uid == userId || isSuperadmin());
+      // Solo el superadmin puede eliminar perfiles
+      allow delete: if isSuperadmin();
+    }
+
+    // Reglas para usuarios bloqueados
+    match /blocked_users/{blockId} {
+      allow read: if request.auth != null;
+      allow write: if isSuperadmin();
+    }
+
+    // Reglas para notificaciones administrativas
+    match /admin_notifications/{notifId} {
+      allow create: if request.auth != null;
+      allow read, update, delete: if isSuperadmin();
+    }
+
+    // Reglas para los datos de los usuarios (empresas, contactos, interacciones, etc.)
+    match /users/{userId}/{document=**} {
+      // El propio usuario puede leer y escribir sus datos
+      // El superadministrador puede leer los datos en modo supervisión
+      allow read: if request.auth != null && (request.auth.uid == userId || isSuperadmin());
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Acceso para pruebas de conexión
+    match /test/{docId} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}

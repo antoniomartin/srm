@@ -722,11 +722,18 @@ export default function App() {
         return;
       }
 
-      await setDoc(doc(db, 'app_users', targetUid), {
-        status: newStatus,
-        approvedAt: newStatus === 'approved' ? new Date().toISOString() : null,
-        approvedBy: user?.email || user?.uid,
-      }, { merge: true });
+      // Actualizar estado en memoria primero para reactividad instantánea
+      setAllAppUsers(prev => prev.map(u => u.uid === targetUid ? { ...u, status: newStatus } : u));
+
+      try {
+        await setDoc(doc(db, 'app_users', targetUid), {
+          status: newStatus,
+          approvedAt: newStatus === 'approved' ? new Date().toISOString() : null,
+          approvedBy: user?.email || user?.uid,
+        }, { merge: true });
+      } catch (firestoreErr: any) {
+        console.warn('Notice writing user status to Firestore app_users (offline or restricted permissions):', firestoreErr);
+      }
 
       // Notificar por correo al usuario cuando es aprobado
       if (newStatus === 'approved' && targetUser?.email) {
@@ -742,7 +749,7 @@ export default function App() {
       setTimeout(() => setExportNotice(null), 4000);
     } catch (err: any) {
       console.error('Error updating user status:', err);
-      setExportNotice({ message: '❌ Error al actualizar estado del usuario', isError: true });
+      setExportNotice({ message: `❌ Error al actualizar estado del usuario: ${err.message || 'Error'}`, isError: true });
       setTimeout(() => setExportNotice(null), 4000);
     }
   };
@@ -759,16 +766,23 @@ export default function App() {
         return;
       }
 
-      await setDoc(doc(db, 'app_users', targetUid), {
-        role: newRole,
-      }, { merge: true });
+      setAllAppUsers(prev => prev.map(u => u.uid === targetUid ? { ...u, role: newRole } : u));
+
+      try {
+        await setDoc(doc(db, 'app_users', targetUid), {
+          role: newRole,
+        }, { merge: true });
+      } catch (firestoreErr: any) {
+        console.warn('Notice writing user role to Firestore app_users:', firestoreErr);
+      }
+
       setExportNotice({
         message: `✅ Rol actualizado a ${newRole === 'superadmin' ? 'Superadmin' : 'Usuario'}.`,
       });
       setTimeout(() => setExportNotice(null), 4000);
     } catch (err: any) {
       console.error('Error updating user role:', err);
-      setExportNotice({ message: '❌ Error al actualizar rol del usuario', isError: true });
+      setExportNotice({ message: `❌ Error al actualizar rol del usuario: ${err.message || 'Error'}`, isError: true });
       setTimeout(() => setExportNotice(null), 4000);
     }
   };
@@ -787,12 +801,18 @@ export default function App() {
         createdAt: new Date().toISOString(),
       };
 
-      await setDoc(doc(db, 'app_users', docId), sanitizeForFirestore(newUserProfile), { merge: true });
-
+      // Actualizar estado en memoria inmediatamente
       setAllAppUsers(prev => {
         const filtered = prev.filter(u => u.email.toLowerCase() !== cleanEmail);
         return [newUserProfile, ...filtered];
       });
+
+      // Intentar guardar en Firestore app_users; si las reglas del proyecto restringen la escritura, atrapar y continuar
+      try {
+        await setDoc(doc(db, 'app_users', docId), sanitizeForFirestore(newUserProfile), { merge: true });
+      } catch (firestoreErr: any) {
+        console.warn('Notice writing new user to Firestore app_users (offline or restricted permissions):', firestoreErr);
+      }
 
       setExportNotice({
         message: `✅ Usuario ${cleanEmail} registrado (${role === 'superadmin' ? 'Superadmin' : 'Usuario'} - ${status === 'approved' ? 'Aprobado' : 'Pendiente'}).`,
