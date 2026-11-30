@@ -761,11 +761,12 @@ Quedo a la espera de tus comentarios. \xA1Muchas gracias!
 **Gesti\xF3n de Compras y Proveedores**`;
   }
 }
+var serverCustomSmtpConfig = null;
 function getMailTransporter() {
-  const host = process.env.SMTP_HOST || "smtp.gmail.com";
-  const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.SMTP_USER || process.env.GMAIL_USER || "";
-  const pass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || "";
+  const host = serverCustomSmtpConfig?.host || process.env.SMTP_HOST || "smtp.gmail.com";
+  const port = Number(serverCustomSmtpConfig?.port || process.env.SMTP_PORT || 587);
+  const user = serverCustomSmtpConfig?.user || process.env.SMTP_USER || process.env.GMAIL_USER || "";
+  const pass = serverCustomSmtpConfig?.pass || process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || "";
   if (!user || !pass) {
     return null;
   }
@@ -885,6 +886,54 @@ app.post("/api/notify-user-approved", async (req, res) => {
     console.error("Error in /api/notify-user-approved:", err);
     return res.status(500).json({ error: err.message || "Error interno" });
   }
+});
+app.get("/api/smtp/status", (req, res) => {
+  const isConfigured = Boolean(
+    serverCustomSmtpConfig?.user && serverCustomSmtpConfig?.pass || (process.env.SMTP_USER || process.env.GMAIL_USER) && (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD)
+  );
+  const activeUser = serverCustomSmtpConfig?.user || process.env.SMTP_USER || process.env.GMAIL_USER || "";
+  res.json({
+    configured: isConfigured,
+    senderEmail: activeUser ? activeUser.replace(/(?<=^.).(?=.*@)/g, "*") : null
+  });
+});
+app.post("/api/smtp/config", (req, res) => {
+  const { host, port, user, pass, from } = req.body;
+  if (!user || !pass) {
+    serverCustomSmtpConfig = null;
+    return res.json({ success: true, configured: false });
+  }
+  serverCustomSmtpConfig = {
+    host: host || "smtp.gmail.com",
+    port: Number(port || 587),
+    user: String(user).trim(),
+    pass: String(pass).trim(),
+    from: from ? String(from).trim() : String(user).trim()
+  };
+  try {
+    const envPath = import_path.default.join(process.cwd(), ".env");
+    let envContent = import_fs.default.existsSync(envPath) ? import_fs.default.readFileSync(envPath, "utf-8") : "";
+    const updateOrAppend = (key, val) => {
+      if (envContent.includes(`${key}=`)) {
+        envContent = envContent.replace(new RegExp(`${key}=.*`), `${key}="${val}"`);
+      } else {
+        envContent += `
+${key}="${val}"
+`;
+      }
+    };
+    updateOrAppend("SMTP_HOST", serverCustomSmtpConfig.host);
+    updateOrAppend("SMTP_PORT", String(serverCustomSmtpConfig.port));
+    updateOrAppend("SMTP_USER", serverCustomSmtpConfig.user);
+    updateOrAppend("SMTP_PASS", serverCustomSmtpConfig.pass);
+    if (serverCustomSmtpConfig.from) {
+      updateOrAppend("SMTP_FROM", serverCustomSmtpConfig.from);
+    }
+    import_fs.default.writeFileSync(envPath, envContent, "utf-8");
+  } catch (e) {
+    console.warn("Could not persist SMTP config to .env:", e);
+  }
+  return res.json({ success: true, configured: true });
 });
 app.get("/api/ai/status", (req, res) => {
   const envKey = (process.env.GEMINI_API_KEY || "").trim();
