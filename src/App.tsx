@@ -599,10 +599,52 @@ export default function App() {
         }
       }
 
-      // Limpiar bloqueo previo de blocked_users si existiese
+      // Rehabilitar todos los correos bloqueados/rechazados una sola vez automáticamente
       try {
-        await deleteDoc(doc(db, 'blocked_users', 'blocked_a_martin_candidohermida_com')).catch(() => {});
-      } catch (e) {}
+        let alreadyUnblocked = false;
+        try {
+          alreadyUnblocked = localStorage.getItem('srm_unblock_all_v1') === 'done';
+        } catch {}
+        if (!alreadyUnblocked) {
+          const flagSnap = await getDoc(doc(db, 'app_config', 'unblock_all_v1')).catch(() => null);
+          if (flagSnap && flagSnap.exists()) {
+            alreadyUnblocked = true;
+            try { localStorage.setItem('srm_unblock_all_v1', 'done'); } catch {}
+          }
+        }
+
+        if (!alreadyUnblocked) {
+          // 1. Vaciar completamente la colección blocked_users
+          try {
+            const blockedSnap = await getDocs(collection(db, 'blocked_users'));
+            for (const bDoc of blockedSnap.docs) {
+              await deleteDoc(bDoc.ref).catch(() => {});
+            }
+          } catch {}
+
+          // 2. Rehabilitar todos los usuarios en estado 'rejected' a 'pending' (limpiando marcas de borrado)
+          try {
+            const rejectedQ = query(collection(db, 'app_users'), where('status', '==', 'rejected'));
+            const rejectedSnap = await getDocs(rejectedQ);
+            for (const rDoc of rejectedSnap.docs) {
+              await setDoc(
+                rDoc.ref,
+                { status: 'pending', deletedAt: null, deletedBy: null },
+                { merge: true }
+              ).catch(() => {});
+            }
+          } catch {}
+
+          await setDoc(
+            doc(db, 'app_config', 'unblock_all_v1'),
+            { completedAt: new Date().toISOString(), by: user.email || user.uid },
+            { merge: true }
+          ).catch(() => {});
+          try { localStorage.setItem('srm_unblock_all_v1', 'done'); } catch {}
+        }
+      } catch (e) {
+        console.warn('Notice running automatic unblock cleanup:', e);
+      }
     };
     persistDefaultUsers();
   }, [user, isSuperadminUser]);
@@ -790,7 +832,14 @@ export default function App() {
           status: newStatus,
           approvedAt: newStatus === 'approved' ? new Date().toISOString() : null,
           approvedBy: user?.email || user?.uid,
+          ...(newStatus === 'approved' ? { deletedAt: null, deletedBy: null } : {}),
         }, { merge: true });
+
+        // Si se aprueba, eliminar cualquier bloqueo previo en blocked_users
+        if (newStatus === 'approved' && targetUser?.email) {
+          const blockedDocId = `blocked_${targetUser.email.trim().toLowerCase().replace(/[@.]/g, '_')}`;
+          await deleteDoc(doc(db, 'blocked_users', blockedDocId)).catch(() => {});
+        }
       } catch (firestoreErr: any) {
         console.warn('Notice writing user status to Firestore app_users (offline or restricted permissions):', firestoreErr);
       }
@@ -865,9 +914,11 @@ export default function App() {
         return [newUserProfile, ...filtered];
       });
 
-      // Intentar guardar en Firestore app_users; si las reglas del proyecto restringen la escritura, atrapar y continuar
+      // Intentar guardar en Firestore app_users y limpiar cualquier bloqueo previo en blocked_users
       try {
         await setDoc(doc(db, 'app_users', docId), sanitizeForFirestore(newUserProfile), { merge: true });
+        const blockedDocId = `blocked_${cleanEmail.replace(/[@.]/g, '_')}`;
+        await deleteDoc(doc(db, 'blocked_users', blockedDocId)).catch(() => {});
       } catch (firestoreErr: any) {
         console.warn('Notice writing new user to Firestore app_users (offline or restricted permissions):', firestoreErr);
       }
@@ -886,6 +937,60 @@ export default function App() {
     }
   };
 
+  const handleUnblockAllEmails = async () => {
+    try {
+      let unblockedCount = 0;
+
+      // 1. Eliminar todos los documentos de blocked_users
+      try {
+        const blockedSnap = await getDocs(collection(db, 'blocked_users'));
+        for (const bDoc of blockedSnap.docs) {
+          await deleteDoc(bDoc.ref).catch(() => {});
+          unblockedCount++;
+        }
+      } catch (e) {
+        console.warn('Notice clearing blocked_users:', e);
+      }
+
+      // 2. Rehabilitar todos los usuarios rechazados en app_users a estado pendiente
+      try {
+        const snap = await getDocs(collection(db, 'app_users'));
+        for (const d of snap.docs) {
+          const data = d.data() as any;
+          if (data.status === 'rejected' || data.deletedAt) {
+            await setDoc(
+              d.ref,
+              { status: 'pending', deletedAt: null, deletedBy: null },
+              { merge: true }
+            ).catch(() => {});
+            unblockedCount++;
+          }
+        }
+      } catch (e) {
+        console.warn('Notice rehabilitating rejected app_users:', e);
+      }
+
+      setAllAppUsers((prev) =>
+        prev.map((u) => (u.status === 'rejected' ? { ...u, status: 'pending' } : u))
+      );
+
+      setExportNotice({
+        message:
+          unblockedCount > 0
+            ? `✅ Todos los correos bloqueados/rechazados han sido habilitados nuevamente.`
+            : `✅ No quedaban correos bloqueados; todos están habilitados.`,
+      });
+      setTimeout(() => setExportNotice(null), 4000);
+    } catch (err: any) {
+      console.error('Error unblocking all emails:', err);
+      setExportNotice({
+        message: `❌ Error al desbloquear correos: ${err.message || 'Error desconocido'}`,
+        isError: true,
+      });
+      setTimeout(() => setExportNotice(null), 4000);
+    }
+  };
+
   const handleDeleteUser = async (targetUid: string) => {
     try {
       const targetUser = allAppUsers.find(u => u.uid === targetUid);
@@ -898,33 +1003,18 @@ export default function App() {
         return;
       }
 
-      // Marcar como rechazado en app_users para bloquear acceso inmediato si vuelve a intentar iniciar sesión
+      // Eliminar limpiamente los documentos del usuario en app_users (sin dejar el correo bloqueado permanentemente)
+      await deleteDoc(doc(db, 'app_users', targetUid)).catch(() => {});
       if (targetUser?.email) {
         const lowerEmail = targetUser.email.toLowerCase();
-        await setDoc(doc(db, 'app_users', targetUid), {
-          uid: targetUid,
-          email: lowerEmail,
-          role: 'user',
-          status: 'rejected',
-          deletedAt: new Date().toISOString(),
-          deletedBy: user?.email || user?.uid,
-        }, { merge: true }).catch(() => {});
-
         const blockedDocId = `blocked_${lowerEmail.replace(/[@.]/g, '_')}`;
-        await setDoc(doc(db, 'blocked_users', blockedDocId), {
-          email: lowerEmail,
-          blockedAt: new Date().toISOString(),
-        }, { merge: true }).catch(() => {});
+        await deleteDoc(doc(db, 'blocked_users', blockedDocId)).catch(() => {});
 
         const q = query(collection(db, 'app_users'), where('email', '==', lowerEmail));
         const snap = await getDocs(q);
         for (const d of snap.docs) {
-          if (d.id !== targetUid) {
-            await deleteDoc(d.ref).catch(() => {});
-          }
+          await deleteDoc(d.ref).catch(() => {});
         }
-      } else {
-        await deleteDoc(doc(db, 'app_users', targetUid)).catch(() => {});
       }
 
       setAllAppUsers(prev => prev.filter(u => u.uid !== targetUid && u.email.toLowerCase() !== targetUser?.email.toLowerCase()));
@@ -3885,6 +3975,7 @@ export default function App() {
                 onUpdateRole={handleUpdateUserRole}
                 onAddUser={handleAddUser}
                 onDeleteUser={handleDeleteUser}
+                onUnblockAllEmails={handleUnblockAllEmails}
                 onRefreshUsers={async () => {
                   try {
                     const snap = await getDocs(collection(db, 'app_users'));
