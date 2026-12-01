@@ -16,7 +16,7 @@ import {
   auth, db, getUserCollectionPath, testConnection, handleFirestoreError, OperationType, sanitizeForFirestore 
 } from './firebase';
 import { 
-  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendEmailVerification 
+  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendEmailVerification, applyActionCode 
 } from 'firebase/auth';
 import { 
   collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, getDoc, getDocs, serverTimestamp, query, where 
@@ -78,6 +78,11 @@ export default function App() {
   const [allAppUsers, setAllAppUsers] = useState<AppUser[]>([]);
   const [supervisedUid, setSupervisedUid] = useState<string | null>(null);
   const [checkingAppUser, setCheckingAppUser] = useState(true);
+  const [emailVerificationState, setEmailVerificationState] = useState<{
+    status: 'idle' | 'sending' | 'sent' | 'verified' | 'error';
+    message?: string;
+    code?: string;
+  }>({ status: 'idle' });
 
   // Verificación estricta de Superadministrador (rol explícito o email designado)
   const isSuperadminUser = useMemo(() => {
@@ -381,6 +386,40 @@ export default function App() {
   const [showWipeModal, setShowWipeModal] = useState(false);
   const [showImportAgendaModal, setShowImportAgendaModal] = useState(false);
 
+  // 0. Procesar enlaces de verificación de correo si llegan parámetros oobCode en la URL
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('mode');
+    const oobCode = params.get('oobCode');
+
+    if (mode === 'verifyEmail' && oobCode) {
+      applyActionCode(auth, oobCode)
+        .then(async () => {
+          window.history.replaceState({}, document.title, window.location.pathname);
+          if (auth.currentUser) {
+            await auth.currentUser.reload().catch(() => {});
+            const uid = auth.currentUser.uid;
+            await setDoc(doc(db, 'app_users', uid), { emailVerified: true }, { merge: true }).catch(() => {});
+            setAppUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
+          }
+          setEmailVerificationState({
+            status: 'verified',
+            message: '✓ ¡Correo electrónico validado correctamente!',
+          });
+        })
+        .catch((err: any) => {
+          console.error('Error applying email verification action code:', err);
+          setEmailVerificationState({
+            status: 'error',
+            code: err?.code,
+            message: err?.code === 'auth/invalid-action-code'
+              ? 'El enlace de verificación ha caducado o ya fue utilizado. Pulsa «Reenviar correo de validación» si aún aparece pendiente.'
+              : `No se pudo aplicar el enlace de verificación (${err?.code || err?.message || 'error desconocido'}).`,
+          });
+        });
+    }
+  }, []);
+
   // 1. Auth Listener & AppUser Profile
   useEffect(() => {
     testConnection();
@@ -390,43 +429,73 @@ export default function App() {
       setCheckingAppUser(true);
 
       if (u) {
-        const isTargetSuperadmin = isDesignatedSuperadmin(u.email);
+        // Recargar siempre desde el servidor de Firebase Auth para obtener emailVerified actualizado
+        await u.reload().catch(() => {});
+        const liveUser = auth.currentUser || u;
+        const isLiveEmailVerified = Boolean(liveUser.emailVerified);
+        const isTargetSuperadmin = isDesignatedSuperadmin(liveUser.email);
+        const cleanEmail = (liveUser.email || '').trim().toLowerCase();
+
         const fallbackProfile: AppUser = {
-          uid: u.uid,
-          email: u.email || '',
+          uid: liveUser.uid,
+          email: liveUser.email || '',
           role: isTargetSuperadmin ? 'superadmin' : 'user',
           status: isTargetSuperadmin ? 'approved' : 'pending',
           createdAt: new Date().toISOString(),
+          emailVerified: isLiveEmailVerified,
         };
 
         try {
-          const userDocRef = doc(db, 'app_users', u.uid);
+          const userDocRef = doc(db, 'app_users', liveUser.uid);
           const userDocSnap = await getDoc(userDocRef);
 
           if (!userDocSnap.exists()) {
+            // Comprobar si existe un perfil pre-autorizado por email creado por el superadmin
+            let preAuthorized: Partial<AppUser> | null = null;
+            if (cleanEmail) {
+              const preAuthDocId = `user_${cleanEmail.replace(/[@.]/g, '_')}`;
+              try {
+                const preSnap = await getDoc(doc(db, 'app_users', preAuthDocId));
+                if (preSnap.exists()) {
+                  preAuthorized = preSnap.data() as Partial<AppUser>;
+                }
+              } catch {}
+            }
+
             const newProfile: AppUser = {
-              uid: u.uid,
-              email: u.email || '',
-              role: isTargetSuperadmin ? 'superadmin' : 'user',
-              status: isTargetSuperadmin ? 'approved' : 'pending',
-              createdAt: new Date().toISOString(),
+              uid: liveUser.uid,
+              email: liveUser.email || '',
+              role: isTargetSuperadmin ? 'superadmin' : (preAuthorized?.role || 'user'),
+              status: isTargetSuperadmin ? 'approved' : (preAuthorized?.status || 'pending'),
+              createdAt: preAuthorized?.createdAt || new Date().toISOString(),
+              emailVerified: isLiveEmailVerified,
             };
 
-            await setDoc(userDocRef, sanitizeForFirestore(newProfile)).catch(() => {});
+            await setDoc(userDocRef, sanitizeForFirestore(newProfile), { merge: true }).catch(() => {});
             setAppUser(newProfile);
           } else {
             const currentProfile = userDocSnap.data() as AppUser;
+            const mergedEmailVerified = Boolean(currentProfile.emailVerified || isLiveEmailVerified);
+
             // Asegurar que el superadmin designado siempre tenga rol superadmin y esté aprobado
             if (isTargetSuperadmin && (currentProfile.role !== 'superadmin' || currentProfile.status !== 'approved')) {
               const upgraded: AppUser = {
                 ...currentProfile,
                 role: 'superadmin',
                 status: 'approved',
+                emailVerified: true,
               };
-              await setDoc(userDocRef, sanitizeForFirestore(upgraded), { merge: true });
+              await setDoc(userDocRef, sanitizeForFirestore(upgraded), { merge: true }).catch(() => {});
               setAppUser(upgraded);
             } else {
-              setAppUser(currentProfile);
+              // Si Firebase Auth confirma emailVerified=true pero Firestore tenía false, sincronizarlo
+              if (isLiveEmailVerified && !currentProfile.emailVerified) {
+                await setDoc(userDocRef, { emailVerified: true }, { merge: true }).catch(() => {});
+              }
+              setAppUser({
+                ...currentProfile,
+                emailVerified: mergedEmailVerified,
+              });
             }
           }
         } catch (err) {
@@ -450,7 +519,15 @@ export default function App() {
     if (!user) return;
     const unsub = onSnapshot(doc(db, 'app_users', user.uid), (snap) => {
       if (snap.exists()) {
-        setAppUser(snap.data() as AppUser);
+        const data = snap.data() as AppUser;
+        const liveVerified = Boolean(auth.currentUser?.emailVerified);
+        if (liveVerified && !data.emailVerified) {
+          setDoc(doc(db, 'app_users', user.uid), { emailVerified: true }, { merge: true }).catch(() => {});
+        }
+        setAppUser({
+          ...data,
+          emailVerified: Boolean(data.emailVerified || liveVerified),
+        });
       }
     }, (err) => {
       console.warn('Notice listening to user profile in app_users:', err);
@@ -597,57 +674,94 @@ export default function App() {
     }
 
     try {
-      const cred = await createUserWithEmailAndPassword(auth, authEmail, authPassword);
+      setEmailVerificationState({ status: 'sending', message: 'Enviando enlace de validación de correo...' });
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, authPassword);
       if (cred.user) {
-        // Enviar correo de verificación de Firebase Auth con actionCodeSettings explícito
-        const actionCodeSettings = {
-          url: window.location.origin,
-          handleCodeInApp: true,
-        };
-
+        // Enviar correo de verificación estándar de Firebase Auth (sin handleCodeInApp:true ni continueUrl no autorizada)
+        let verificationSent = false;
         try {
-          await sendEmailVerification(cred.user, actionCodeSettings);
-          console.log('Verification email dispatched successfully for:', cred.user.email);
+          await sendEmailVerification(cred.user);
+          verificationSent = true;
+          setEmailVerificationState({
+            status: 'sent',
+            message: `✓ Enlace de verificación enviado por Firebase a ${cleanEmail}. Revisa Bandeja de Entrada y Spam (remitente: noreply@my-srm-82dfc.firebaseapp.com).`,
+          });
         } catch (verifErr: any) {
-          console.error('Error sending verification email with actionCodeSettings, trying default:', verifErr);
-          try {
-            await sendEmailVerification(cred.user);
-          } catch (fallbackVerifErr: any) {
-            console.error('Fallback verification email error:', fallbackVerifErr);
-          }
+          console.error('Error sending verification email:', verifErr);
+          const errCode = verifErr?.code || '';
+          const friendlyMsg =
+            errCode === 'auth/too-many-requests'
+              ? '⚠️ Firebase ha bloqueado temporalmente el envío por demasiados intentos seguidos. Espera unos minutos y pulsa «Reenviar correo de validación».'
+              : `⚠️ Error al enviar el correo de verificación (${errCode || verifErr?.message || 'desconocido'}). Puedes reintentarlo con el botón inferior.`;
+          setEmailVerificationState({
+            status: 'error',
+            code: errCode,
+            message: friendlyMsg,
+          });
         }
 
-        const isTargetSuperadmin = isDesignatedSuperadmin(cred.user.email || authEmail);
+        const isTargetSuperadmin = isDesignatedSuperadmin(cred.user.email || cleanEmail);
+
+        // Comprobar si el superadmin había pre-autorizado este correo
+        let preAuthorized: Partial<AppUser> | null = null;
+        try {
+          const preSnap = await getDoc(doc(db, 'app_users', `user_${cleanEmail.replace(/[@.]/g, '_')}`));
+          if (preSnap.exists()) {
+            preAuthorized = preSnap.data() as Partial<AppUser>;
+          }
+        } catch {}
 
         const newProfile: AppUser = {
           uid: cred.user.uid,
-          email: cred.user.email || authEmail,
-          role: isTargetSuperadmin ? 'superadmin' : 'user',
-          status: isTargetSuperadmin ? 'approved' : 'pending',
+          email: cred.user.email || cleanEmail,
+          role: isTargetSuperadmin ? 'superadmin' : (preAuthorized?.role || 'user'),
+          status: isTargetSuperadmin ? 'approved' : (preAuthorized?.status || 'pending'),
           createdAt: new Date().toISOString(),
           emailVerified: cred.user.emailVerified || false,
-          verificationSentAt: new Date().toISOString(),
+          ...(verificationSent ? { verificationSentAt: new Date().toISOString() } : {}),
         };
 
-        await setDoc(doc(db, 'app_users', cred.user.uid), sanitizeForFirestore(newProfile));
+        try {
+          await setDoc(doc(db, 'app_users', cred.user.uid), sanitizeForFirestore(newProfile), { merge: true });
+        } catch (profileErr) {
+          console.warn('Notice saving new user profile in app_users:', profileErr);
+        }
         setAppUser(newProfile);
 
-        // Notificar por correo al superadministrador si es un nuevo usuario pendiente
+        // Registrar notificación administrativa en Firestore y notificar por backend si está disponible
         if (!isTargetSuperadmin) {
+          addDoc(collection(db, 'admin_notifications'), sanitizeForFirestore({
+            type: 'new_user_registration',
+            userEmail: cleanEmail,
+            userUid: cred.user.uid,
+            createdAt: new Date().toISOString(),
+            read: false,
+          })).catch(() => {});
+
           fetch('/api/notify-new-user', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email: cleanEmail, uid: cred.user.uid }),
-          }).catch((err) => console.warn('Notice notifying superadmin of new user:', err));
+          }).catch(() => {});
         }
       }
     } catch (err: any) {
-      setAuthError(err.message || 'Error al registrarse');
+      setEmailVerificationState({ status: 'idle' });
+      if (err?.code === 'auth/email-already-in-use') {
+        setAuthError('Este correo ya tiene una cuenta registrada. Usa «Iniciar sesión» con tu contraseña.');
+      } else if (err?.code === 'auth/weak-password') {
+        setAuthError('La contraseña debe tener al menos 6 caracteres.');
+      } else if (err?.code === 'auth/invalid-email') {
+        setAuthError('La dirección de correo electrónico no tiene un formato válido.');
+      } else {
+        setAuthError(err.message || 'Error al registrarse');
+      }
     }
   };
 
   const handleLogout = async () => {
     setSupervisedUid(null);
+    setEmailVerificationState({ status: 'idle' });
     await signOut(auth);
   };
 
@@ -2257,19 +2371,60 @@ export default function App() {
           role: 'user',
           status: 'pending',
           createdAt: new Date().toISOString(),
-          emailVerified: user.emailVerified || false,
+          emailVerified: Boolean(auth.currentUser?.emailVerified || user.emailVerified),
         }}
+        verificationState={emailVerificationState}
         onRefresh={async () => {
           setCheckingAppUser(true);
           try {
-            await user.reload();
-            const snap = await getDoc(doc(db, 'app_users', user.uid));
-            if (snap.exists()) {
-              const data = snap.data() as AppUser;
-              setAppUser({ ...data, emailVerified: user.emailVerified });
+            const current = auth.currentUser || user;
+            if (current && typeof current.reload === 'function') {
+              await current.reload();
             }
+            const liveVerified = Boolean((auth.currentUser || user)?.emailVerified);
+
+            if (liveVerified) {
+              await setDoc(doc(db, 'app_users', user.uid), { emailVerified: true }, { merge: true }).catch(() => {});
+              setEmailVerificationState({
+                status: 'verified',
+                message: '✓ ¡Correo electrónico validado correctamente!',
+              });
+            }
+
+            let latestProfile: AppUser | null = null;
+            try {
+              const snap = await getDoc(doc(db, 'app_users', user.uid));
+              if (snap.exists()) {
+                latestProfile = snap.data() as AppUser;
+              }
+            } catch {}
+
+            if (latestProfile) {
+              setAppUser({
+                ...latestProfile,
+                emailVerified: Boolean(latestProfile.emailVerified || liveVerified),
+              });
+            } else {
+              setAppUser((prev) => ({
+                uid: user.uid,
+                email: user.email || '',
+                role: prev?.role || 'user',
+                status: prev?.status || 'pending',
+                createdAt: prev?.createdAt || new Date().toISOString(),
+                emailVerified: Boolean(prev?.emailVerified || liveVerified),
+              }));
+            }
+
+            return {
+              emailVerified: liveVerified,
+              status: latestProfile?.status || appUser?.status || 'pending',
+            };
           } catch (e) {
             console.warn('Error refreshing pending user:', e);
+            return {
+              emailVerified: Boolean(auth.currentUser?.emailVerified),
+              status: appUser?.status || 'pending',
+            };
           } finally {
             setCheckingAppUser(false);
           }
