@@ -3,12 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Clock, ShieldAlert, LogOut, RefreshCw, Mail, CheckCircle2, 
-  Send, ShieldCheck, AlertTriangle
+  Send, ShieldCheck, AlertTriangle, KeyRound
 } from 'lucide-react';
-import { sendEmailVerification } from 'firebase/auth';
 import { auth } from '../firebase';
 import { AppUser } from '../types';
 
@@ -22,6 +21,8 @@ interface PendingApprovalViewProps {
   user: any;
   appUser: AppUser | null;
   verificationState?: EmailVerificationState;
+  onVerifyCode: (code: string) => Promise<{ ok: boolean; message: string }>;
+  onResendCode: () => Promise<{ ok: boolean; message: string }>;
   onRefresh: () => Promise<{ emailVerified: boolean; status: string } | void> | void;
   onLogout: () => void;
 }
@@ -30,6 +31,8 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
   user,
   appUser,
   verificationState,
+  onVerifyCode,
+  onResendCode,
   onRefresh,
   onLogout,
 }) => {
@@ -41,9 +44,11 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
     localEmailVerified || auth.currentUser?.emailVerified || user?.emailVerified || appUser?.emailVerified
   );
 
+  const [codeInput, setCodeInput] = useState('');
+  const [isVerifyingCode, setIsVerifyingCode] = useState(false);
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [resendNotice, setResendNotice] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; type: 'success' | 'info' | 'error' } | null>(null);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
 
   // Sincronizar con props externas
@@ -53,23 +58,25 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
     }
   }, [user?.emailVerified, appUser?.emailVerified]);
 
-  // Reflejar el estado inicial de envío desde handleRegister / applyActionCode
+  // Reflejar el estado inicial de envío desde handleRegister
   useEffect(() => {
     if (!verificationState || verificationState.status === 'idle') return;
     if (verificationState.status === 'verified') {
       setLocalEmailVerified(true);
-      setResendNotice({
+      setNotice({
         text: verificationState.message || '✓ ¡Tu correo electrónico ha sido validado correctamente!',
         type: 'success',
       });
+    } else if (verificationState.status === 'sending' && verificationState.message) {
+      setNotice({ text: verificationState.message, type: 'info' });
     } else if (verificationState.status === 'sent' && verificationState.message) {
-      setResendNotice({ text: verificationState.message, type: 'success' });
+      setNotice({ text: verificationState.message, type: 'success' });
     } else if (verificationState.status === 'error' && verificationState.message) {
-      setResendNotice({ text: verificationState.message, type: 'error' });
+      setNotice({ text: verificationState.message, type: 'error' });
     }
   }, [verificationState]);
 
-  // Temporizador de espera entre reenvíos para evitar auth/too-many-requests
+  // Temporizador entre reenvíos
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = setInterval(() => {
@@ -78,105 +85,67 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
-  const handleResendEmail = async () => {
-    const liveUser = auth.currentUser || user;
-    if (!liveUser || resendCooldown > 0) return;
-    setIsSendingEmail(true);
-    setResendNotice(null);
+  const handleSubmitCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const digits = codeInput.replace(/\D/g, '').slice(0, 6);
+    if (digits.length !== 6) {
+      setNotice({ text: 'Por favor introduce los 6 dígitos del código recibido en tu correo.', type: 'error' });
+      return;
+    }
+
+    setIsVerifyingCode(true);
+    setNotice(null);
     try {
-      // Llamada estándar sin handleCodeInApp:true para usar siempre la página oficial verificada de Firebase Auth
-      await sendEmailVerification(liveUser);
-      setResendCooldown(60);
-      setResendNotice({
-        text: `✓ Correo de verificación enviado a ${liveUser.email}. Revisa tu bandeja de entrada y la carpeta de Spam/Correo no deseado (remitente: noreply@my-srm-82dfc.firebaseapp.com).`,
-        type: 'success',
-      });
-    } catch (err: any) {
-      console.error('Error resending verification email:', err);
-      if (err?.code === 'auth/too-many-requests') {
-        setResendCooldown(60);
-        setResendNotice({
-          text: '⚠️ Firebase limita los reenvíos seguidos por seguridad (auth/too-many-requests). Espera unos minutos antes de solicitar otro enlace y revisa si ya te llegó el anterior en Spam.',
-          type: 'error',
-        });
+      const res = await onVerifyCode(digits);
+      if (res.ok) {
+        setLocalEmailVerified(true);
+        setCodeInput('');
+        setNotice({ text: res.message, type: 'success' });
       } else {
-        setResendNotice({
-          text: `⚠️ No se pudo enviar el correo (${err?.code || err?.message || 'error desconocido'}).`,
-          type: 'error',
-        });
+        setNotice({ text: res.message, type: 'error' });
       }
+    } catch (err: any) {
+      setNotice({ text: `⚠️ Error al validar el código: ${err?.message || 'Error desconocido'}`, type: 'error' });
+    } finally {
+      setIsVerifyingCode(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (resendCooldown > 0 || isSendingEmail) return;
+    setIsSendingEmail(true);
+    setNotice(null);
+    try {
+      const res = await onResendCode();
+      if (res.ok) {
+        setResendCooldown(30);
+        setNotice({ text: res.message, type: 'success' });
+      } else {
+        setNotice({ text: `⚠️ ${res.message}`, type: 'error' });
+      }
+    } catch (err: any) {
+      setNotice({
+        text: `⚠️ No se pudo enviar el código (${err?.message || 'error de red'}).`,
+        type: 'error',
+      });
     } finally {
       setIsSendingEmail(false);
     }
   };
 
-  const checkVerificationSilently = useCallback(async () => {
-    if (isRejected) return;
-    const liveUser = auth.currentUser || user;
-    if (!liveUser || typeof liveUser.reload !== 'function') return;
-    try {
-      await liveUser.reload();
-      if ((auth.currentUser || liveUser)?.emailVerified) {
-        setLocalEmailVerified(true);
-        await onRefresh();
-      }
-    } catch {
-      // Ignorar errores transitorios en sondeo silencioso
-    }
-  }, [isRejected, user, onRefresh]);
-
-  // Comprobar automáticamente al volver a la pestaña del navegador y cada 8s mientras está pendiente de verificar
-  useEffect(() => {
-    if (isRejected || isEmailVerified) return;
-
-    const handleFocus = () => {
-      checkVerificationSilently();
-    };
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        checkVerificationSilently();
-      }
-    };
-
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleVisibility);
-    const interval = setInterval(checkVerificationSilently, 8000);
-
-    return () => {
-      window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      clearInterval(interval);
-    };
-  }, [isRejected, isEmailVerified, checkVerificationSilently]);
-
   const handleCheckAll = async () => {
     setIsCheckingStatus(true);
     try {
-      const liveUser = auth.currentUser || user;
-      if (liveUser && typeof liveUser.reload === 'function') {
-        await liveUser.reload();
-      }
-      const result = await onRefresh();
-      const verified = Boolean(
-        (result && result.emailVerified) || (auth.currentUser || liveUser)?.emailVerified
-      );
-      if (verified) {
+      const res = await onRefresh();
+      if (res && res.status === 'approved') {
+        setNotice({ text: '✓ ¡Cuenta aprobada! Accediendo...', type: 'success' });
+      } else if (res && res.emailVerified) {
         setLocalEmailVerified(true);
-        setResendNotice({
-          text: '✓ ¡Correo electrónico verificado correctamente! Tu cuenta queda a la espera de la aprobación del superadministrador.',
-          type: 'success',
-        });
-      } else {
-        setResendNotice({
-          text: 'ℹ️ Firebase todavía no detecta tu correo como verificado. Asegúrate de pulsar el enlace dentro del email (revisa Spam / Correo no deseado) o solicita un reenvío.',
+        setNotice({
+          text: '✓ Correo verificado. Tu cuenta sigue pendiente de aprobación por el superadministrador.',
           type: 'info',
         });
       }
-    } catch (err: any) {
-      setResendNotice({
-        text: `⚠️ Error al comprobar el estado (${err?.code || err?.message || 'error de red'}).`,
-        type: 'error',
-      });
     } finally {
       setTimeout(() => setIsCheckingStatus(false), 300);
     }
@@ -210,7 +179,7 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
               </>
             ) : (
               <>
-                ¡Hola <strong className="text-slate-900">{user?.email}</strong>! Tu cuenta ha sido registrada en el sistema. Para proteger la plataforma, se requiere la validación de tu correo y la aprobación del administrador.
+                ¡Hola <strong className="text-slate-900">{user?.email}</strong>! Tu cuenta ha sido registrada. Completa la validación de tu correo mientras el administrador revisa tu acceso.
               </>
             )}
           </p>
@@ -218,7 +187,7 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
 
         {!isRejected && (
           <div className="space-y-3 text-left">
-            {/* Paso 1: Verificación del correo electrónico */}
+            {/* Paso 1: Verificación del correo electrónico por código de 6 dígitos */}
             <div className={`p-4 rounded-2xl border transition-all ${
               isEmailVerified 
                 ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950' 
@@ -236,7 +205,7 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
                     <p className="text-[11px] mt-0.5 opacity-80">
                       {isEmailVerified 
                         ? 'Tu dirección de correo ha sido validada correctamente.' 
-                        : 'Busca el correo de noreply@my-srm-82dfc.firebaseapp.com en tu bandeja de entrada o carpeta de Spam y pulsa el enlace de verificación.'}
+                        : 'Introduce el código de 6 dígitos que te hemos enviado a tu bandeja de entrada.'}
                     </p>
                   </div>
                 </div>
@@ -250,43 +219,60 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
               </div>
 
               {!isEmailVerified && (
-                <div className="mt-3 pt-3 border-t border-amber-200/60 flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={handleResendEmail}
-                    disabled={isSendingEmail || resendCooldown > 0}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
-                  >
-                    <Send className="w-3 h-3" />
-                    <span>
-                      {isSendingEmail
-                        ? 'Enviando enlace...'
-                        : resendCooldown > 0
-                        ? `Reenviar en ${resendCooldown}s`
-                        : 'Reenviar correo de validación'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCheckAll}
-                    disabled={isCheckingStatus}
-                    className="text-[11px] font-bold text-amber-900 underline hover:text-amber-950 cursor-pointer"
-                  >
-                    {isCheckingStatus ? 'Comprobando...' : 'Ya he pulsado el enlace'}
-                  </button>
+                <div className="mt-3 pt-3 border-t border-amber-200/60 space-y-2.5">
+                  <form onSubmit={handleSubmitCode} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <div className="relative flex-1">
+                      <KeyRound className="w-4 h-4 text-amber-600 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={codeInput}
+                        onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="000000"
+                        className="w-full pl-9 pr-3 py-2 text-center text-sm font-black tracking-[0.35em] bg-white border border-amber-300 rounded-xl focus:outline-none focus:border-indigo-500 text-slate-900"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isVerifyingCode || codeInput.length !== 6}
+                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer shrink-0"
+                    >
+                      {isVerifyingCode ? 'Validando...' : 'Verificar código'}
+                    </button>
+                  </form>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-[11px] text-amber-900/75">¿No lo has recibido?</span>
+                    <button
+                      type="button"
+                      onClick={handleResend}
+                      disabled={isSendingEmail || resendCooldown > 0}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+                    >
+                      <Send className="w-3 h-3" />
+                      <span>
+                        {isSendingEmail
+                          ? 'Enviando código...'
+                          : resendCooldown > 0
+                          ? `Reenviar en ${resendCooldown}s`
+                          : 'Enviar nuevo código'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
 
-              {resendNotice && (
+              {notice && (
                 <p className={`mt-2.5 text-[11px] font-semibold p-2.5 rounded-lg border flex items-start gap-1.5 ${
-                  resendNotice.type === 'success'
+                  notice.type === 'success'
                     ? 'text-emerald-800 bg-emerald-50/90 border-emerald-200'
-                    : resendNotice.type === 'error'
+                    : notice.type === 'error'
                     ? 'text-rose-800 bg-rose-50/90 border-rose-200'
                     : 'text-amber-900 bg-white/80 border-amber-200'
                 }`}>
-                  {resendNotice.type === 'error' && <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
-                  <span>{resendNotice.text}</span>
+                  {notice.type === 'error' && <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
+                  <span>{notice.text}</span>
                 </p>
               )}
             </div>
@@ -303,7 +289,7 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
                       Paso 2: Aprobación del Superadministrador
                     </p>
                     <p className="text-[11px] text-slate-500 mt-0.5">
-                      Tu solicitud queda registrada para revisión de <strong className="text-slate-800">antoniomartin@gmail.com</strong> en el panel de supervisión.
+                      Se ha notificado a <strong className="text-slate-800">antoniomartin@gmail.com</strong> para autorizar tu cuenta en el panel de supervisión.
                     </p>
                   </div>
                 </div>
@@ -312,7 +298,7 @@ export const PendingApprovalView: React.FC<PendingApprovalViewProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 bg-white p-2.5 rounded-xl border border-slate-200/80 leading-relaxed">
-                Por motivos de confidencialidad y control de proveedores, todas las cuentas requieren visto bueno del superadministrador antes de visualizar la base de datos.
+                Por motivos de confidencialidad y control de proveedores, todas las cuentas requieren visto bueno del superadministrador antes de acceder a la base de datos.
               </p>
             </div>
           </div>

@@ -20,6 +20,8 @@ export interface AppUser {
   approvedBy?: string;
   emailVerified?: boolean;
   verificationSentAt?: string;
+  verificationCode?: string;
+  verificationCodeExpiresAt?: string;
 }
 
 export interface EvaluacionDesempeno {

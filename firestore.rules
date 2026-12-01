@@ -6,8 +6,15 @@ service cloud.firestore {
     function isSuperadmin() {
       return request.auth != null && (
         request.auth.token.email == 'antoniomartin@gmail.com' ||
-        get(/databases/$(database)/documents/app_users/$(request.auth.uid)).data.role == 'superadmin'
+        (exists(/databases/$(database)/documents/app_users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/app_users/$(request.auth.uid)).data.role == 'superadmin')
       );
+    }
+
+    // Configuración global de la app (servicio de correo Google Apps Script)
+    match /app_config/{docId} {
+      allow read: if request.auth != null;
+      allow write: if isSuperadmin();
     }
 
     // Reglas para la colección global de perfiles de usuario

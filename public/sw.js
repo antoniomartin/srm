@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amm-srm-cache-v1';
+const CACHE_NAME = 'amm-srm-cache-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -43,14 +43,31 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // Avoid intercepting Chrome Extensions, Firebase Auth endpoints or API calls that require network
+  // Avoid intercepting Chrome Extensions, Firebase Auth endpoints, Google Apps Script or API calls
   if (
     url.origin !== self.location.origin ||
     url.pathname.includes('/api/') ||
     url.pathname.includes('/__/') ||
     url.hostname.includes('firebase') ||
-    url.hostname.includes('googleapis')
+    url.hostname.includes('googleapis') ||
+    url.hostname.includes('script.google.com')
   ) {
+    return;
+  }
+
+  // Network-First for HTML navigation requests so new GitHub Pages builds load immediately
+  if (event.request.mode === 'navigate' || url.pathname.endsWith('index.html')) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request).then((r) => r || caches.match('./index.html')))
+    );
     return;
   }
 

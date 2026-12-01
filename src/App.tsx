@@ -46,6 +46,12 @@ import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { exportToExcel, parseExcelFile, downloadExcelTemplate, parsePasosFromExcel } from './utils/excel';
 import { generateCompanyReportPDF } from './utils/pdf';
 import { exportBulkVCards } from './utils/phoneAgenda';
+import {
+  generateVerificationCode,
+  sendVerificationCodeEmail,
+  sendNewUserAdminAlert,
+  sendUserApprovedEmail,
+} from './services/emailService';
 
 // Superadministrador Principal Designado
 export const DESIGNATED_SUPERADMIN_EMAIL = 'antoniomartin@gmail.com';
@@ -674,33 +680,14 @@ export default function App() {
     }
 
     try {
-      setEmailVerificationState({ status: 'sending', message: 'Enviando enlace de validación de correo...' });
+      setEmailVerificationState({ status: 'sending', message: 'Enviando código de verificación a tu correo...' });
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, authPassword);
       if (cred.user) {
-        // Enviar correo de verificación estándar de Firebase Auth (sin handleCodeInApp:true ni continueUrl no autorizada)
-        let verificationSent = false;
-        try {
-          await sendEmailVerification(cred.user);
-          verificationSent = true;
-          setEmailVerificationState({
-            status: 'sent',
-            message: `✓ Enlace de verificación enviado por Firebase a ${cleanEmail}. Revisa Bandeja de Entrada y Spam (remitente: noreply@my-srm-82dfc.firebaseapp.com).`,
-          });
-        } catch (verifErr: any) {
-          console.error('Error sending verification email:', verifErr);
-          const errCode = verifErr?.code || '';
-          const friendlyMsg =
-            errCode === 'auth/too-many-requests'
-              ? '⚠️ Firebase ha bloqueado temporalmente el envío por demasiados intentos seguidos. Espera unos minutos y pulsa «Reenviar correo de validación».'
-              : `⚠️ Error al enviar el correo de verificación (${errCode || verifErr?.message || 'desconocido'}). Puedes reintentarlo con el botón inferior.`;
-          setEmailVerificationState({
-            status: 'error',
-            code: errCode,
-            message: friendlyMsg,
-          });
-        }
-
         const isTargetSuperadmin = isDesignatedSuperadmin(cred.user.email || cleanEmail);
+
+        // Generar código de verificación de 6 dígitos (caduca en 30 min)
+        const verificationCode = generateVerificationCode();
+        const verificationCodeExpiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
         // Comprobar si el superadmin había pre-autorizado este correo
         let preAuthorized: Partial<AppUser> | null = null;
@@ -717,8 +704,9 @@ export default function App() {
           role: isTargetSuperadmin ? 'superadmin' : (preAuthorized?.role || 'user'),
           status: isTargetSuperadmin ? 'approved' : (preAuthorized?.status || 'pending'),
           createdAt: new Date().toISOString(),
-          emailVerified: cred.user.emailVerified || false,
-          ...(verificationSent ? { verificationSentAt: new Date().toISOString() } : {}),
+          emailVerified: isTargetSuperadmin ? true : Boolean(cred.user.emailVerified),
+          verificationSentAt: new Date().toISOString(),
+          ...(isTargetSuperadmin ? {} : { verificationCode, verificationCodeExpiresAt }),
         };
 
         try {
@@ -728,8 +716,28 @@ export default function App() {
         }
         setAppUser(newProfile);
 
-        // Registrar notificación administrativa en Firestore y notificar por backend si está disponible
+        // Enviar correo real con código de 6 dígitos vía Google Apps Script (Gmail)
         if (!isTargetSuperadmin) {
+          const sendRes = await sendVerificationCodeEmail(cleanEmail, verificationCode);
+          if (sendRes.ok) {
+            setEmailVerificationState({
+              status: 'sent',
+              message: `✓ Hemos enviado un código de verificación de 6 dígitos a ${cleanEmail}. Introdúcelo abajo para validar tu correo.`,
+            });
+          } else if (sendRes.notConfigured) {
+            setEmailVerificationState({
+              status: 'error',
+              code: 'email_not_configured',
+              message: '⚠️ El servicio de envío de correo aún no está conectado en el Panel de Supervisión (Google Apps Script). Contacta con antoniomartin@gmail.com.',
+            });
+          } else {
+            setEmailVerificationState({
+              status: 'error',
+              message: `⚠️ No se pudo enviar el código de verificación: ${sendRes.error || 'Error al contactar con el servicio de correo'}.`,
+            });
+          }
+
+          // Registrar notificación administrativa en Firestore y enviar aviso por correo al superadmin
           addDoc(collection(db, 'admin_notifications'), sanitizeForFirestore({
             type: 'new_user_registration',
             userEmail: cleanEmail,
@@ -738,11 +746,7 @@ export default function App() {
             read: false,
           })).catch(() => {});
 
-          fetch('/api/notify-new-user', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: cleanEmail, uid: cred.user.uid }),
-          }).catch(() => {});
+          sendNewUserAdminAlert(cleanEmail, cred.user.uid).catch(() => {});
         }
       }
     } catch (err: any) {
@@ -791,13 +795,11 @@ export default function App() {
         console.warn('Notice writing user status to Firestore app_users (offline or restricted permissions):', firestoreErr);
       }
 
-      // Notificar por correo al usuario cuando es aprobado
+      // Notificar por correo al usuario cuando es aprobado (vía Google Apps Script / Gmail)
       if (newStatus === 'approved' && targetUser?.email) {
-        fetch('/api/notify-user-approved', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userEmail: targetUser.email }),
-        }).catch((e) => console.warn('Notice sending approval notification:', e));
+        sendUserApprovedEmail(targetUser.email).catch((e) =>
+          console.warn('Notice sending approval notification:', e)
+        );
       }
       setExportNotice({
         message: newStatus === 'approved' ? '✅ Usuario aprobado con éxito.' : '🚫 Acceso de usuario suspendido/rechazado.',
@@ -2374,6 +2376,120 @@ export default function App() {
           emailVerified: Boolean(auth.currentUser?.emailVerified || user.emailVerified),
         }}
         verificationState={emailVerificationState}
+        onVerifyCode={async (enteredCode: string) => {
+          const cleanCode = enteredCode.replace(/\D/g, '').trim();
+          if (cleanCode.length !== 6) {
+            return { ok: false, message: 'Introduce el código completo de 6 dígitos.' };
+          }
+
+          let expectedCode = appUser?.verificationCode;
+          let expiresAt = appUser?.verificationCodeExpiresAt;
+
+          try {
+            const snap = await getDoc(doc(db, 'app_users', user.uid));
+            if (snap.exists()) {
+              const data = snap.data() as AppUser;
+              if (data.verificationCode) expectedCode = data.verificationCode;
+              if (data.verificationCodeExpiresAt) expiresAt = data.verificationCodeExpiresAt;
+            }
+          } catch {}
+
+          if (!expectedCode) {
+            return {
+              ok: false,
+              message: 'No hay ningún código activo. Pulsa «Enviar nuevo código» para recibir uno en tu correo.',
+            };
+          }
+
+          if (expiresAt && new Date(expiresAt).getTime() < Date.now()) {
+            return {
+              ok: false,
+              message: 'El código ha caducado (30 min). Pulsa «Enviar nuevo código» para solicitar uno nuevo.',
+            };
+          }
+
+          if (cleanCode !== String(expectedCode).trim()) {
+            return {
+              ok: false,
+              message: 'Código incorrecto. Compruébalo en tu correo o solicita uno nuevo.',
+            };
+          }
+
+          await setDoc(
+            doc(db, 'app_users', user.uid),
+            {
+              emailVerified: true,
+              verificationCode: null,
+              verificationCodeExpiresAt: null,
+            },
+            { merge: true }
+          ).catch(() => {});
+
+          setAppUser((prev) =>
+            prev
+              ? { ...prev, emailVerified: true, verificationCode: undefined, verificationCodeExpiresAt: undefined }
+              : {
+                  uid: user.uid,
+                  email: user.email || '',
+                  role: 'user',
+                  status: 'pending',
+                  createdAt: new Date().toISOString(),
+                  emailVerified: true,
+                }
+          );
+
+          setEmailVerificationState({
+            status: 'verified',
+            message: '✓ ¡Correo electrónico validado correctamente!',
+          });
+
+          return { ok: true, message: '✓ ¡Correo electrónico validado correctamente!' };
+        }}
+        onResendCode={async () => {
+          const targetEmail = (user.email || appUser?.email || '').trim().toLowerCase();
+          if (!targetEmail) {
+            return { ok: false, message: 'No se encontró la dirección de correo de tu cuenta.' };
+          }
+          const freshCode = generateVerificationCode();
+          const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+
+          await setDoc(
+            doc(db, 'app_users', user.uid),
+            {
+              verificationCode: freshCode,
+              verificationCodeExpiresAt: expiresAt,
+              verificationSentAt: new Date().toISOString(),
+            },
+            { merge: true }
+          ).catch(() => {});
+
+          setAppUser((prev) =>
+            prev
+              ? { ...prev, verificationCode: freshCode, verificationCodeExpiresAt: expiresAt }
+              : {
+                  uid: user.uid,
+                  email: targetEmail,
+                  role: 'user',
+                  status: 'pending',
+                  createdAt: new Date().toISOString(),
+                  emailVerified: false,
+                  verificationCode: freshCode,
+                  verificationCodeExpiresAt: expiresAt,
+                }
+          );
+
+          const res = await sendVerificationCodeEmail(targetEmail, freshCode);
+          if (res.ok) {
+            return {
+              ok: true,
+              message: `✓ Código de 6 dígitos enviado a ${targetEmail}. Revisa tu bandeja de entrada e introdúcelo arriba.`,
+            };
+          }
+          return {
+            ok: false,
+            message: res.error || 'No se pudo enviar el código de verificación.',
+          };
+        }}
         onRefresh={async () => {
           setCheckingAppUser(true);
           try {
