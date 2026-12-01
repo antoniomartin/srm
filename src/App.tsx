@@ -3001,7 +3001,7 @@ export default function App() {
                     if (currentTab === 'contactos') handleOpenCreateContacto();
                     if (currentTab === 'interacciones') handleOpenCreateInteraccion();
                   }}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md shadow-indigo-100 flex items-center gap-1.5 transition-all cursor-pointer flex-shrink-0"
+                  className="hidden md:flex bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md shadow-indigo-100 items-center gap-1.5 transition-all cursor-pointer flex-shrink-0"
                 >
                   <Plus className="w-4 h-4 shrink-0" /> 
                   <span>Nuevo<span className="hidden sm:inline"> {currentTab === 'empresas' ? 'Proveedor' : currentTab === 'contactos' ? 'Contacto' : 'Registro'}</span></span>
@@ -3019,29 +3019,6 @@ export default function App() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-start sm:justify-end">
-                {currentTab === 'empresas' && (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleExportExcel}
-                      title="Exportar proveedores a Excel"
-                      className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span className="hidden md:inline">Exportar</span>
-                    </button>
-                    <label
-                      title="Importar proveedores desde Excel"
-                      className={`px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                        isImporting ? 'opacity-50 pointer-events-none' : ''
-                      }`}
-                    >
-                      {isImporting ? <RefreshCw className="w-3.5 h-3.5 text-indigo-500 animate-spin" /> : <Upload className="w-3.5 h-3.5 text-indigo-500" />}
-                      <span className="hidden md:inline">{isImporting ? 'Importando...' : 'Importar'}</span>
-                      <input type="file" accept=".xlsx, .xls, .csv" onChange={handleImportExcel} disabled={isImporting} className="hidden" />
-                    </label>
-                  </div>
-                )}
                 {currentTab === 'contactos' && (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
