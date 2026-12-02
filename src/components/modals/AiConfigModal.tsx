@@ -25,17 +25,29 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
 
   const fetchStatus = async () => {
     setStatusLoading(true);
+    const hasLocalKey = Boolean((localStorage.getItem('gemini_api_key') || '').trim());
     try {
       const res = await fetch('/api/ai/status');
-      if (res.ok) {
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
         const data = await res.json();
-        setServerStatus(data);
+        setServerStatus({
+          configured: Boolean(data.configured || hasLocalKey),
+          source: data.source || (hasLocalKey ? 'browser' : 'none'),
+          model: data.model || 'gemini-2.5-flash',
+        });
+        return;
       }
-    } catch (e) {
-      console.error('Error fetching AI status:', e);
+    } catch {
+      // Static deploy (e.g. GitHub Pages) without Express backend
     } finally {
       setStatusLoading(false);
     }
+    setServerStatus({
+      configured: hasLocalKey,
+      source: hasLocalKey ? 'browser' : 'none',
+      model: 'gemini-2.5-flash',
+    });
   };
 
   if (!isOpen) return null;
@@ -51,13 +63,15 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
         localStorage.removeItem('gemini_api_key');
       }
 
-      const res = await fetch('/api/ai/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: cleanKey }),
-      });
-
-      if (!res.ok) throw new Error('Error al guardar la configuración en el servidor');
+      try {
+        await fetch('/api/ai/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey: cleanKey }),
+        });
+      } catch {
+        // Optional server sync; browser localStorage already persisted the key
+      }
       
       setMessage({
         type: 'success',
@@ -198,14 +212,44 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
             </div>
           </div>
 
+          {/* Step-by-step instructions */}
+          <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 text-xs text-slate-700 space-y-2 leading-relaxed">
+            <h5 className="font-bold flex items-center gap-1.5 text-slate-900">
+              <Key className="w-3.5 h-3.5 text-indigo-600" /> ¿Cómo conseguir tu clave gratuita en 1 minuto?
+            </h5>
+            <ol className="list-decimal pl-4 space-y-1 text-[11px] text-slate-600">
+              <li>
+                Abre{' '}
+                <a
+                  href="https://aistudio.google.com/app/apikey"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-indigo-600 hover:underline inline-flex items-center gap-0.5"
+                >
+                  Google AI Studio <ExternalLink className="w-2.5 h-2.5" />
+                </a>{' '}
+                e inicia sesión con tu cuenta de Google.
+              </li>
+              <li>
+                Pulsa en <strong>«Create API key»</strong> (<em>Crear clave de API</em>) y elige un proyecto o crea uno nuevo.
+              </li>
+              <li>
+                Copia la clave generada (empieza por <code className="px-1 py-0.5 bg-slate-200/70 rounded text-[10px] font-mono">AIzaSy...</code>), pégala arriba y pulsa <strong>«Guardar y Aplicar»</strong>.
+              </li>
+            </ol>
+            <p className="text-[10px] text-slate-500 pt-0.5">
+              Es gratuita dentro de la cuota personal de Google y se guarda solo en tu navegador.
+            </p>
+          </div>
+
           {/* Helper Tips */}
           <div className="bg-indigo-50/60 border border-indigo-100/80 rounded-xl p-3.5 text-xs text-indigo-950 space-y-1 leading-relaxed">
             <h5 className="font-bold flex items-center gap-1.5 text-indigo-900">
               <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Ventajas del Sistema Híbrido:
             </h5>
             <ul className="list-disc pl-4 space-y-0.5 text-slate-600 text-[11px]">
-              <li><strong>Con API Key:</strong> Informes ejecutivos generados por <em>Gemini 2.5 Flash</em> y categorización UNSPSC dinámica.</li>
-              <li><strong>Sin API Key:</strong> Motor SRM analítico que genera diagnósticos, puntuaciones de salud y plantillas de correo al instante.</li>
+              <li><strong>Con API Key:</strong> Autocompletado inteligente de fichas (textos y fotos de tarjetas), informes con <em>Gemini 2.5 Flash</em> y búsqueda UNSPSC.</li>
+              <li><strong>Sin API Key:</strong> Motor SRM local que extrae datos básicos (email, teléfono, web, CP, CIF) y genera diagnósticos al instante.</li>
             </ul>
           </div>
         </div>

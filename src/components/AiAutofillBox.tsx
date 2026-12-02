@@ -5,6 +5,7 @@
 
 import React, { useState, useRef } from 'react';
 import { Sparkles, ChevronDown, ChevronUp, Image as ImageIcon, X, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { extractEntityWithAI } from '../services/aiExtractService';
 
 export interface ExtractedEmpresaData {
   nombre?: string;
@@ -96,28 +97,13 @@ export const AiAutofillBox: React.FC<AiAutofillBoxProps> = ({
     setStatus(null);
 
     try {
-      const storedKey = localStorage.getItem('gemini_api_key') || '';
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (storedKey) {
-        headers['x-gemini-api-key'] = storedKey;
-      }
-
-      const res = await fetch('/api/ai/extract-entity', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          entityType,
-          rawText,
-          imageBase64,
-          existingTags,
-        }),
+      const json = await extractEntityWithAI({
+        entityType,
+        rawText,
+        imageBase64,
+        existingTags,
       });
 
-      if (!res.ok) {
-        throw new Error('No se pudo procesar la extracción');
-      }
-
-      const json = await res.json();
       const filledCount = onExtracted(json.data || {}, {
         source: json.source || 'local_engine',
         model: json.model,

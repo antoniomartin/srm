@@ -42,6 +42,7 @@ import { ImportAgendaModal } from './components/modals/ImportAgendaModal';
 import { Pagination } from './components/Pagination';
 import { PendingApprovalView } from './components/PendingApprovalView';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
+import { AiConfigModal } from './components/modals/AiConfigModal';
 
 // Utilities
 import { exportToExcel, parseExcelFile, downloadExcelTemplate, parsePasosFromExcel } from './utils/excel';
@@ -456,6 +457,8 @@ export default function App() {
   const [exportNotice, setExportNotice] = useState<{ message: string; isError?: boolean } | null>(null);
   const [isCleaningDuplicates, setIsCleaningDuplicates] = useState(false);
   const [showWipeModal, setShowWipeModal] = useState(false);
+  const [showAiConfigModal, setShowAiConfigModal] = useState(false);
+  const [hasGeminiKey, setHasGeminiKey] = useState(() => Boolean((localStorage.getItem('gemini_api_key') || '').trim()));
   const [showImportAgendaModal, setShowImportAgendaModal] = useState(false);
 
   // 0. Procesar enlaces de verificación de correo si llegan parámetros oobCode en la URL
@@ -3954,6 +3957,45 @@ export default function App() {
 
             {currentTab === 'configuracion' && (
               <div className="space-y-6">
+                {/* Gemini AI Configuration Card */}
+                <div className="bg-white border border-indigo-200/80 rounded-xl p-6 shadow-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3.5">
+                      <div className="p-3 bg-indigo-50 border border-indigo-200 text-indigo-600 rounded-2xl shrink-0 mt-0.5">
+                        <Sparkles className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
+                            IA Gratuita
+                          </span>
+                          <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                            hasGeminiKey
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}>
+                            {hasGeminiKey ? '✓ Clave personal configurada' : 'Motor local (sin clave)'}
+                          </span>
+                        </div>
+                        <h4 className="font-bold text-slate-800 text-base mt-1.5">
+                          Inteligencia Artificial (Google Gemini)
+                        </h4>
+                        <p className="text-slate-600 text-xs mt-1 max-w-2xl leading-relaxed">
+                          Cada usuario puede introducir su propia clave gratuita de <strong>Google AI Studio</strong> para usar su propia cuota en el autocompletado de fichas (textos, firmas de email y fotos de tarjetas), categorización UNSPSC e informes. La clave se guarda solo en tu navegador.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAiConfigModal(true)}
+                      className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center gap-2 shrink-0 cursor-pointer self-start sm:self-center"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>{hasGeminiKey ? 'Gestionar clave Gemini' : 'Configurar clave Gemini'}</span>
+                    </button>
+                  </div>
+                </div>
+
                 {/* Import/Export Card */}
                 <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
                   <h4 className="font-bold text-slate-800 text-sm">Respaldo y Archivos</h4>
@@ -4760,6 +4802,12 @@ export default function App() {
       )}
 
       {/* Wipe Database Modal with Triple Validation */}
+      <AiConfigModal
+        isOpen={showAiConfigModal}
+        onClose={() => setShowAiConfigModal(false)}
+        onConfigSaved={() => setHasGeminiKey(Boolean((localStorage.getItem('gemini_api_key') || '').trim()))}
+      />
+
       <WipeDatabaseModal
         isOpen={showWipeModal}
         onClose={() => setShowWipeModal(false)}
