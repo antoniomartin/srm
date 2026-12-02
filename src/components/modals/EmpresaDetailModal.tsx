@@ -1149,101 +1149,97 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
       >
         {/* Header */}
-        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-start justify-between shrink-0">
-          <div>
-            <div className="flex flex-wrap gap-1 mb-1">
-              {isCreating ? (
-                <span className="text-[10px] font-bold text-indigo-200 bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-400/20 uppercase tracking-wider">
-                  ✨ Alta de Proveedor
-                </span>
-              ) : (
-                [localTipo, ...localEsTambien]
-                  .filter((val, index, self) => val && self.indexOf(val) === index)
-                  .map((role) => (
-                    <span
-                      key={role}
-                      className="text-[10px] font-bold text-indigo-200 bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-400/20 uppercase tracking-wider"
-                    >
-                      {role === 'fabricante'
-                        ? '🏭 fabricante'
-                        : role === 'distribuidor'
-                        ? '🚚 distribuidor'
-                        : role === 'servicios'
-                        ? '🛠️ servicios'
-                        : '📦 ' + role}
-                    </span>
-                  ))
-              )}
-            </div>
-            <h2 className="text-xl font-bold text-slate-50">
+        <div className="px-5 py-3 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <h2 className="text-xl font-bold text-slate-50 truncate">
               {isCreating ? (localNombre.trim() || 'Nuevo Proveedor') : (localNombre || selectedEmpresa?.nombre)}
             </h2>
-            {isCreating ? (
-              <div className="flex items-center gap-2 mt-1">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
-                  ✨ Ficha Proveedor
-                </span>
-                <span className="text-xs text-indigo-200 font-medium">
-                  Rellena los campos para dar de alta al proveedor
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 mt-1">
-                <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide border ${
-                    selectedEmpresa?.estado === 'homologado' || selectedEmpresa?.estado === 'validado'
-                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-                      : selectedEmpresa?.estado === 'en_proceso'
-                      ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30'
-                      : selectedEmpresa?.estado === 'en_cuarentena'
-                      ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
-                      : selectedEmpresa?.estado === 'no_apto'
-                      ? 'bg-rose-500/20 text-rose-400 border-rose-500/30'
-                      : selectedEmpresa?.estado === 'inactivo'
-                      ? 'bg-slate-500/20 text-slate-400 border-slate-500/30'
-                      : 'bg-blue-500/20 text-blue-400 border-blue-500/30'
-                  }`}
-                >
-                  {selectedEmpresa?.estado === 'homologado' || selectedEmpresa?.estado === 'validado'
-                    ? 'Homologado'
-                    : selectedEmpresa?.estado === 'en_proceso'
-                    ? 'En proceso'
-                    : selectedEmpresa?.estado === 'en_cuarentena'
-                    ? 'En quarantine'
-                    : selectedEmpresa?.estado === 'no_apto'
-                    ? 'No apto'
-                    : selectedEmpresa?.estado === 'inactivo'
-                    ? 'Inactivo'
-                    : 'Prospecto'}
-                </span>
 
-                {selectedEmpresa?.evaluacion &&
-                  selectedEmpresa.evaluacion.plazos > 0 &&
-                  selectedEmpresa.evaluacion.calidad > 0 &&
-                  selectedEmpresa.evaluacion.flexibilidad > 0 &&
-                  (() => {
-                    const avg =
-                      (selectedEmpresa.evaluacion.plazos +
-                        selectedEmpresa.evaluacion.calidad +
-                        selectedEmpresa.evaluacion.flexibilidad) /
-                      3;
-                    return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isCreating ? (
+                <>
+                  <span className="text-[10px] font-bold text-indigo-200 bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-400/20 uppercase tracking-wider">
+                    ✨ Alta de Proveedor
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">
+                    ✨ Ficha Proveedor
+                  </span>
+                </>
+              ) : (
+                <>
+                  {[localTipo, ...localEsTambien]
+                    .filter((val, index, self) => val && self.indexOf(val) === index)
+                    .map((role) => (
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border ${
-                          avg >= 4.0
-                            ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
-                            : avg >= 2.5
-                            ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
-                            : 'bg-rose-500/20 text-rose-400 border-rose-500/30'
-                        }`}
-                        title={`Última evaluación de desempeño: ${avg.toFixed(1)}/5.0`}
+                        key={role}
+                        className="text-[10px] font-bold text-indigo-200 bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-400/20 uppercase tracking-wider"
                       >
-                        <span>⭐ KPI: {avg.toFixed(1)}/5</span>
+                        {role === 'fabricante'
+                          ? '🏭 fabricante'
+                          : role === 'distribuidor'
+                          ? '🚚 distribuidor'
+                          : role === 'servicios'
+                          ? '🛠️ servicios'
+                          : '📦 ' + role}
                       </span>
-                    );
-                  })()}
-              </div>
-            )}
+                    ))}
+
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wide border ${
+                      selectedEmpresa?.estado === 'homologado' || selectedEmpresa?.estado === 'validado'
+                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                        : selectedEmpresa?.estado === 'en_proceso'
+                        ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/30'
+                        : selectedEmpresa?.estado === 'en_cuarentena'
+                        ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                        : selectedEmpresa?.estado === 'no_apto'
+                        ? 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                        : selectedEmpresa?.estado === 'inactivo'
+                        ? 'bg-slate-500/20 text-slate-400 border-slate-500/30'
+                        : 'bg-blue-500/20 text-blue-400 border-blue-500/30'
+                    }`}
+                  >
+                    {selectedEmpresa?.estado === 'homologado' || selectedEmpresa?.estado === 'validado'
+                      ? 'Homologado'
+                      : selectedEmpresa?.estado === 'en_proceso'
+                      ? 'En proceso'
+                      : selectedEmpresa?.estado === 'en_cuarentena'
+                      ? 'En quarantine'
+                      : selectedEmpresa?.estado === 'no_apto'
+                      ? 'No apto'
+                      : selectedEmpresa?.estado === 'inactivo'
+                      ? 'Inactivo'
+                      : 'Prospecto'}
+                  </span>
+
+                  {selectedEmpresa?.evaluacion &&
+                    selectedEmpresa.evaluacion.plazos > 0 &&
+                    selectedEmpresa.evaluacion.calidad > 0 &&
+                    selectedEmpresa.evaluacion.flexibilidad > 0 &&
+                    (() => {
+                      const avg =
+                        (selectedEmpresa.evaluacion.plazos +
+                          selectedEmpresa.evaluacion.calidad +
+                          selectedEmpresa.evaluacion.flexibilidad) /
+                        3;
+                      return (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border ${
+                            avg >= 4.0
+                              ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                              : avg >= 2.5
+                              ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                              : 'bg-rose-500/20 text-rose-400 border-rose-500/30'
+                          }`}
+                          title={`Última evaluación de desempeño: ${avg.toFixed(1)}/5.0`}
+                        >
+                          <span>⭐ KPI: {avg.toFixed(1)}/5</span>
+                        </span>
+                      );
+                    })()}
+                </>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {hasHistory && (
