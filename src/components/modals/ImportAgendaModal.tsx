@@ -325,6 +325,7 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
           telefono: item.telefono || '',
           email: item.email || '',
           linkedin: item.linkedin || '',
+          ...(item.cumpleanos ? { cumpleanos: item.cumpleanos } : {}),
           foto: '',
           notas: item.notas || (item.empresaNombre ? `Empresa en agenda: ${item.empresaNombre}` : 'Importado desde la agenda telefónica.'),
           notasHistorial: [],

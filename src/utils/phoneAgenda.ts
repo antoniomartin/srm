@@ -14,6 +14,7 @@ export interface ParsedPhoneContact {
   telefono?: string;
   email?: string;
   linkedin?: string;
+  cumpleanos?: string;
   notas?: string;
   selected?: boolean;
   isDuplicate?: boolean;
@@ -108,6 +109,7 @@ export function parseVCard(vcfText: string): ParsedPhoneContact[] {
           telefono: currentContact.telefono?.trim() || '',
           email: currentContact.email?.trim() || '',
           linkedin: currentContact.linkedin?.trim() || '',
+          cumpleanos: currentContact.cumpleanos?.trim() || '',
           notas: currentContact.notas?.trim() || '',
           selected: true,
         });
@@ -172,6 +174,15 @@ export function parseVCard(vcfText: string): ParsedPhoneContact[] {
       const url = cleanVCardValue(valPart);
       if (url.includes('linkedin.com') || !currentContact.linkedin) {
         currentContact.linkedin = url;
+      }
+    }
+    // Cumpleaños (BDAY:YYYY-MM-DD o YYYYMMDD)
+    else if (keyPart === 'BDAY' || keyPart.startsWith('BDAY;')) {
+      const rawBday = cleanVCardValue(valPart).replace(/T.*$/, '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(rawBday)) {
+        currentContact.cumpleanos = rawBday;
+      } else if (/^\d{8}$/.test(rawBday)) {
+        currentContact.cumpleanos = `${rawBday.slice(0, 4)}-${rawBday.slice(4, 6)}-${rawBday.slice(6, 8)}`;
       }
     }
     // Notas

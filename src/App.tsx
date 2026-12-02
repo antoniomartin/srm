@@ -2112,6 +2112,7 @@ export default function App() {
             telefono: contRow.telefono || existingContact.telefono || '',
             email: contRow.email || existingContact.email || '',
             linkedin: contRow.linkedin || existingContact.linkedin || '',
+            ...(contRow.cumpleanos ? { cumpleanos: contRow.cumpleanos } : {}),
             notas: contRow.notas ? (existingContact.notas ? `${existingContact.notas}\n${contRow.notas}` : contRow.notas) : (existingContact.notas || ''),
             ...(contRow.notasHistorial?.length ? { notasHistorial: [...(existingContact.notasHistorial || []), ...contRow.notasHistorial] } : {}),
             empresaId: targetEmpresaId || existingContact.empresaId,
@@ -2139,6 +2140,7 @@ export default function App() {
             telefono: contRow.telefono || '',
             email: contRow.email || '',
             linkedin: contRow.linkedin || '',
+            ...(contRow.cumpleanos ? { cumpleanos: contRow.cumpleanos } : {}),
             estado: contRow.estado || 'activo',
             motivoInactivo: contRow.motivoInactivo || '',
             intereses: contRow.intereses || [],
@@ -4270,6 +4272,10 @@ export default function App() {
                 empresas={empresas}
                 onEventClick={(id) => {
                   handleOpenInteraccion(id);
+                  setShowCalendarModal(false);
+                }}
+                onContactClick={(id) => {
+                  handleOpenContacto(id);
                   setShowCalendarModal(false);
                 }}
               />

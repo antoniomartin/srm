@@ -18,16 +18,18 @@ import {
   CalendarCheck,
   Building2,
   User,
+  Cake,
 } from 'lucide-react';
 import { Interaccion, Contacto, Empresa } from '../types';
 
 export type CalendarViewMode = 'mes' | 'semana' | 'dia';
 
-export type CalendarEventType = 'fin' | 'paso' | 'interaccion';
+export type CalendarEventType = 'fin' | 'paso' | 'interaccion' | 'cumpleanos';
 
 export interface CalendarEvent {
   id: string;
   interaccionId: string;
+  contactoId?: string;
   tipo: CalendarEventType;
   titulo: string;
   subtitulo?: string;
@@ -45,6 +47,7 @@ interface CustomCalendarProps {
   contactos: Contacto[];
   empresas: Empresa[];
   onEventClick: (interaccionId: string) => void;
+  onContactClick?: (contactoId: string) => void;
 }
 
 const MONTH_NAMES = [
@@ -67,6 +70,7 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
   contactos,
   empresas,
   onEventClick,
+  onContactClick,
 }) => {
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [viewMode, setViewMode] = useState<CalendarViewMode>('mes');
@@ -165,6 +169,28 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
           contactoNombre,
         });
       }
+    });
+
+    // 4. Cumpleaños anuales de contactos (comparar mes y día MM-DD)
+    const monthDay = dateStr.slice(5, 10);
+    contactos.forEach((c) => {
+      if (!c.cumpleanos || !/^\d{4}-\d{2}-\d{2}$/.test(c.cumpleanos)) return;
+      if (c.cumpleanos.slice(5, 10) !== monthDay) return;
+      const emp = c.empresaId ? empresas.find((e) => e.id === c.empresaId) : undefined;
+      list.push({
+        id: `bday-${c.id}-${dateStr}`,
+        interaccionId: '',
+        contactoId: c.id,
+        tipo: 'cumpleanos',
+        titulo: `Cumpleaños: ${c.nombre}`,
+        subtitulo: c.cargo || undefined,
+        fecha: dateStr,
+        completado: false,
+        vencido: false,
+        asuntoOriginal: `Cumpleaños de ${c.nombre}`,
+        empresaNombre: emp?.nombre,
+        contactoNombre: c.nombre,
+      });
     });
 
     return list;
@@ -270,6 +296,9 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
         bgClasses = 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100 font-semibold';
         icon = <ListTodo className="w-3 h-3 text-sky-600 shrink-0" />;
       }
+    } else if (ev.tipo === 'cumpleanos') {
+      bgClasses = 'bg-pink-50 text-pink-800 border-pink-200 hover:bg-pink-100 font-semibold';
+      icon = <Cake className="w-3 h-3 text-pink-600 shrink-0" />;
     } else {
       // interaccion cita
       bgClasses = ev.completado
@@ -278,11 +307,19 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
       icon = <Clock className="w-3 h-3 text-indigo-500 shrink-0" />;
     }
 
+    const handlePillClick = () => {
+      if (ev.tipo === 'cumpleanos') {
+        if (ev.contactoId && onContactClick) onContactClick(ev.contactoId);
+        return;
+      }
+      if (ev.interaccionId) onEventClick(ev.interaccionId);
+    };
+
     if (isCompact) {
       return (
         <div
           key={ev.id}
-          onClick={() => onEventClick(ev.interaccionId)}
+          onClick={handlePillClick}
           className={`text-[9px] sm:text-[10px] py-0.5 px-1 rounded-md border flex items-center gap-1 cursor-pointer transition-all truncate leading-tight shadow-2xs font-medium ${bgClasses}`}
           title={`${ev.titulo}${ev.empresaNombre ? ` (${ev.empresaNombre})` : ''}`}
         >
@@ -296,7 +333,7 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
     return (
       <div
         key={ev.id}
-        onClick={() => onEventClick(ev.interaccionId)}
+        onClick={handlePillClick}
         className={`p-2.5 rounded-xl border flex flex-col gap-1 cursor-pointer transition-all shadow-2xs hover:shadow-sm ${bgClasses}`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -310,10 +347,18 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
                 ? 'bg-purple-200/60 text-purple-900'
                 : ev.tipo === 'paso'
                 ? 'bg-sky-200/60 text-sky-900'
+                : ev.tipo === 'cumpleanos'
+                ? 'bg-pink-200/60 text-pink-900'
                 : 'bg-indigo-200/60 text-indigo-900'
             }`}
           >
-            {ev.tipo === 'fin' ? 'Fecha Fin' : ev.tipo === 'paso' ? 'Paso Intermedio' : 'Cita'}
+            {ev.tipo === 'fin'
+              ? 'Fecha Fin'
+              : ev.tipo === 'paso'
+              ? 'Paso Intermedio'
+              : ev.tipo === 'cumpleanos'
+              ? 'Cumpleaños'
+              : 'Cita'}
           </span>
         </div>
 
@@ -493,6 +538,7 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
     const fines = events.filter((e) => e.tipo === 'fin');
     const pasos = events.filter((e) => e.tipo === 'paso');
     const citas = events.filter((e) => e.tipo === 'interaccion');
+    const cumpleanos = events.filter((e) => e.tipo === 'cumpleanos');
 
     return (
       <div className="p-4 sm:p-5 space-y-5 flex-1 min-h-0 overflow-y-auto h-full">
@@ -510,7 +556,12 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
               {currentDate.getDate()} de {MONTH_NAMES[currentDate.getMonth()]} de {currentDate.getFullYear()}
             </h4>
           </div>
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-600">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600">
+            {cumpleanos.length > 0 && (
+              <span className="px-2.5 py-1 bg-pink-50 text-pink-700 rounded-lg border border-pink-200 shadow-2xs">
+                🎂 {cumpleanos.length} cumpleaños
+              </span>
+            )}
             <span className="px-2.5 py-1 bg-white rounded-lg border border-slate-200 shadow-2xs">
               🏁 {fines.length} finalizaciones
             </span>
@@ -533,6 +584,17 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
           </div>
         ) : (
           <div className="space-y-5">
+            {/* Cumpleaños */}
+            {cumpleanos.length > 0 && (
+              <div>
+                <h5 className="font-bold text-xs uppercase text-pink-900 tracking-wider flex items-center gap-1.5 mb-2.5">
+                  <Cake className="w-4 h-4 text-pink-600" /> Cumpleaños ({cumpleanos.length})
+                </h5>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {cumpleanos.map((ev) => renderEventPill(ev, false))}
+                </div>
+              </div>
+            )}
             {/* Fechas de fin / límite */}
             {fines.length > 0 && (
               <div>
@@ -663,6 +725,9 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
           </span>
           <span className="flex items-center gap-1 font-bold text-indigo-900">
             <span className="w-2 h-2 rounded-full bg-indigo-500 border border-indigo-600 shadow-2xs"></span> 🤝 Cita / Reunión
+          </span>
+          <span className="flex items-center gap-1 font-bold text-pink-800">
+            <span className="w-2 h-2 rounded-full bg-pink-500 border border-pink-600 shadow-2xs"></span> 🎂 Cumpleaños
           </span>
           <span className="flex items-center gap-1 font-bold text-emerald-800">
             <span className="w-2 h-2 rounded-full bg-emerald-500 border border-emerald-600 shadow-2xs"></span> ✓ Completado

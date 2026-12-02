@@ -78,6 +78,7 @@ export interface ParsedContactoRow {
   telefono: string;
   email: string;
   linkedin: string;
+  cumpleanos?: string;
   foto?: string;
   estado: 'activo' | 'inactivo';
   motivoInactivo?: string;
@@ -655,7 +656,7 @@ export const exportToExcel = (
     // 2. Contactos Sheet
     const contactosHeaders = [
       'ID', 'Nombre', 'EmpresaPrincipal', 'ID_Empresa', 'EmpresasAsociadas', 'ID_EmpresasAsociadas',
-      'Cargo', 'ReportaA', 'ID_ReportaA', 'Telefono', 'Email', 'LinkedIn', 'Estado', 'MotivoInactivo', 
+      'Cargo', 'ReportaA', 'ID_ReportaA', 'Telefono', 'Email', 'LinkedIn', 'Cumpleanos', 'Estado', 'MotivoInactivo', 
       'Intereses', 'EmpresasAnteriores', 'DondeSeConocio', 'Tags', 'Notas', 'NotasHistorial', 'FechaCreacion'
     ];
 
@@ -679,6 +680,7 @@ export const exportToExcel = (
         Telefono: safeString(c.telefono),
         Email: safeString(c.email),
         LinkedIn: safeString(c.linkedin),
+        Cumpleanos: safeString(c.cumpleanos),
         Estado: safeString(c.estado, 'activo'),
         MotivoInactivo: safeString(c.motivoInactivo),
         Intereses: safeArrayToString(c.intereses),
@@ -697,7 +699,7 @@ export const exportToExcel = (
 
     wsContactos['!cols'] = [
       { wch: 24 }, { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 25 }, { wch: 24 },
-      { wch: 22 }, { wch: 20 }, { wch: 24 }, { wch: 16 }, { wch: 25 }, { wch: 25 },
+      { wch: 22 }, { wch: 20 }, { wch: 24 }, { wch: 16 }, { wch: 25 }, { wch: 25 }, { wch: 14 },
       { wch: 12 }, { wch: 20 }, { wch: 22 }, { wch: 25 }, { wch: 22 }, { wch: 22 },
       { wch: 28 }, { wch: 28 }, { wch: 15 }
     ];
@@ -939,6 +941,7 @@ export const downloadExcelTemplate = () => {
       Telefono: '+34 611 223 344',
       Email: 'carlos.martinez@acmecomponentes.es',
       LinkedIn: 'https://linkedin.com/in/carlosmartinez',
+      Cumpleanos: '1984-05-14',
       Estado: 'activo',
       Tags: 'decisor, comercial, tornillería',
       Intereses: 'fidelización, contratos marco',
@@ -957,6 +960,7 @@ export const downloadExcelTemplate = () => {
       Telefono: '+34 622 334 455',
       Email: 'laura.gomez@distribucionesiberica.com',
       LinkedIn: '',
+      Cumpleanos: '',
       Estado: 'activo',
       Tags: 'logística, atención al cliente',
       Intereses: 'rutas internacionales',
@@ -1272,6 +1276,8 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const telefono = safeString(getRowField(normRow, ['telefono', 'tel', 'phone', 'movil', 'celular', 'tlf', 'telefono1']));
           const email = safeString(getRowField(normRow, ['email', 'correo', 'correoelectronico', 'mail', 'email1']));
           const linkedin = safeString(getRowField(normRow, ['linkedin', 'redsocial', 'perfillinkedin']));
+          const rawCumpleanos = getRowField(normRow, ['cumpleanos', 'cumple', 'fechanacimiento', 'nacimiento', 'birthday', 'bday']);
+          const cumpleanos = rawCumpleanos ? parseExcelDate(rawCumpleanos) : '';
           
           const rawEstado = normalizeKey(String(getRowField(normRow, ['estado', 'status']) || ''));
           const estado: 'activo' | 'inactivo' = rawEstado.includes('inactiv') || rawEstado.includes('baja') ? 'inactivo' : 'activo';
@@ -1308,6 +1314,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             telefono,
             email,
             linkedin,
+            ...(cumpleanos ? { cumpleanos } : {}),
             estado,
             motivoInactivo,
             intereses,

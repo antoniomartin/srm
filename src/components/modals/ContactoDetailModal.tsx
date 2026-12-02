@@ -7,7 +7,7 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { 
   X, Trash2, Phone, Mail, ExternalLink, AlertCircle, Plus, Tag,
   Briefcase, UserCheck, UserX, User, Building2, Camera, ArrowLeft,
-  Share2
+  Share2, Cake
 } from 'lucide-react';
 import md5 from 'blueimp-md5';
 import { Contacto, Empresa, Interaccion, NotaItem } from '../../types';
@@ -71,6 +71,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   const [localTelefono, setLocalTelefono] = useState(selectedContacto?.telefono || '');
   const [localEmail, setLocalEmail] = useState(selectedContacto?.email || '');
   const [localLinkedin, setLocalLinkedin] = useState(selectedContacto?.linkedin || '');
+  const [localCumpleanos, setLocalCumpleanos] = useState(selectedContacto?.cumpleanos || '');
   const [localFoto, setLocalFoto] = useState(selectedContacto?.foto || '');
   const [localNotas, setLocalNotas] = useState(selectedContacto?.notas || '');
   const [localNotasHistorial, setLocalNotasHistorial] = useState<NotaItem[]>(
@@ -134,6 +135,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     setLocalTelefono(selectedContacto?.telefono || '');
     setLocalEmail(selectedContacto?.email || '');
     setLocalLinkedin(selectedContacto?.linkedin || '');
+    setLocalCumpleanos(selectedContacto?.cumpleanos || '');
     setLocalFoto(selectedContacto?.foto || '');
     setLocalNotas(selectedContacto?.notas || '');
     setLocalNotasHistorial(selectedContacto?.notasHistorial || []);
@@ -209,6 +211,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     if (field === 'telefono') setLocalTelefono(value);
     if (field === 'email') setLocalEmail(value);
     if (field === 'linkedin') setLocalLinkedin(value);
+    if (field === 'cumpleanos') setLocalCumpleanos(value);
     if (field === 'foto') setLocalFoto(value);
     if (field === 'notas') setLocalNotas(value);
     if (field === 'estado') setLocalEstado(value);
@@ -350,6 +353,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         telefono: localTelefono.trim(),
         email: localEmail.trim(),
         linkedin: localLinkedin.trim(),
+        cumpleanos: localCumpleanos.trim() || undefined,
         foto: localFoto.trim(),
         notas: finalNotas,
         notasHistorial: finalNotasHistorial,
@@ -395,6 +399,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
           localTelefono.trim() ||
           localEmail.trim() ||
           localLinkedin.trim() ||
+          localCumpleanos.trim() ||
           localFoto.trim() ||
           localNotas.trim() ||
           localNotasHistorial.length > 0 ||
@@ -418,6 +423,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         localTelefono !== (selectedContacto.telefono || '') ||
         localEmail !== (selectedContacto.email || '') ||
         localLinkedin !== (selectedContacto.linkedin || '') ||
+        localCumpleanos !== (selectedContacto.cumpleanos || '') ||
         localMotivoInactivo !== (selectedContacto.motivoInactivo || '');
 
       const inlineFormChanged = Boolean(
@@ -441,6 +447,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         telefono: localTelefono,
         email: localEmail,
         linkedin: localLinkedin,
+        cumpleanos: localCumpleanos.trim() || undefined,
         motivoInactivo: localMotivoInactivo,
         ...(committedNotas
           ? { notas: committedNotas.serialized, notasHistorial: committedNotas.historial }
@@ -959,6 +966,53 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                   )
                   .map((c) => ({ value: c.id!, label: c.nombre, sublabel: c.cargo || 'Sin cargo' }))}
               />
+            </div>
+
+            {/* Cumpleaños */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase flex items-center gap-1.5 mb-0.5">
+                <Cake className="w-3.5 h-3.5 text-pink-500" />
+                <span>Cumpleaños</span>
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={localCumpleanos}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setLocalCumpleanos(val);
+                    if (!isCreating) handleInlineSave('cumpleanos', val || undefined);
+                  }}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium text-slate-700"
+                />
+                {localCumpleanos && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocalCumpleanos('');
+                      if (!isCreating) handleInlineSave('cumpleanos', undefined);
+                    }}
+                    title="Borrar fecha de cumpleaños"
+                    className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg border border-slate-200 transition-colors cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              {localCumpleanos && /^\d{4}-\d{2}-\d{2}$/.test(localCumpleanos) && (() => {
+                const [, mStr, dStr] = localCumpleanos.split('-');
+                const monthNames = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+                const mIdx = Number(mStr) - 1;
+                const dayNum = Number(dStr);
+                const now = new Date();
+                const isToday = now.getMonth() === mIdx && now.getDate() === dayNum;
+                if (mIdx < 0 || mIdx > 11 || isNaN(dayNum)) return null;
+                return (
+                  <p className={`text-[11px] mt-1 font-semibold ${isToday ? 'text-pink-600' : 'text-slate-400'}`}>
+                    {isToday ? `🎉 ¡Hoy es su cumpleaños! (${dayNum} de ${monthNames[mIdx]})` : `🎂 ${dayNum} de ${monthNames[mIdx]}`}
+                  </p>
+                );
+              })()}
             </div>
 
             <div className="md:col-span-2 border-t border-slate-100 pt-2.5 mt-1">

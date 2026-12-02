@@ -75,6 +75,10 @@ export function generateVCard(contacto: Partial<Contacto>, empresaNombre?: strin
     vCardLines.push(`URL:${url}`);
   }
 
+  if (contacto.cumpleanos) {
+    vCardLines.push(`BDAY:${contacto.cumpleanos}`);
+  }
+
   if (contacto.notas) {
     const cleanNotes = contacto.notas.replace(/\n/g, '\\n');
     vCardLines.push(`NOTE:${cleanNotes}`);

@@ -130,6 +130,7 @@ export interface Contacto {
   telefono: string;
   email: string;
   linkedin: string;
+  cumpleanos?: string; // Formato YYYY-MM-DD
   foto?: string;
   empresasAnteriores?: string[];
   empresaConocido?: string[];

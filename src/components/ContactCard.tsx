@@ -154,6 +154,23 @@ export const ContactCard: React.FC<ContactCardProps> = ({
               <span className="font-semibold text-slate-700 truncate max-w-[170px]">{superiorNombre}</span>
             </p>
           )}
+          {contacto.cumpleanos && /^\d{4}-\d{2}-\d{2}$/.test(contacto.cumpleanos) && (() => {
+            const [, mStr, dStr] = contacto.cumpleanos.split('-');
+            const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+            const mIdx = Number(mStr) - 1;
+            const dNum = Number(dStr);
+            if (mIdx < 0 || mIdx > 11 || isNaN(dNum)) return null;
+            const now = new Date();
+            const isToday = now.getMonth() === mIdx && now.getDate() === dNum;
+            return (
+              <p className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-400 font-medium">🎂 Cumpleaños:</span>
+                <span className={`font-semibold ${isToday ? 'text-pink-600 font-bold' : 'text-slate-700'}`}>
+                  {isToday ? `¡Hoy! (${dNum} ${meses[mIdx]})` : `${dNum} ${meses[mIdx]}`}
+                </span>
+              </p>
+            );
+          })()}
         </div>
         {contacto.tags && contacto.tags.length > 0 && (
           <div className="flex flex-wrap gap-1 mb-2">
