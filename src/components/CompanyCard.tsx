@@ -148,6 +148,17 @@ export const CompanyCard: React.FC<CompanyCardProps> = ({
             <span className="text-slate-400 font-medium">NIT / NIF:</span>
             <span className="font-mono font-bold text-slate-700">{empresa.nit || 'Sin definir'}</span>
           </div>
+          {empresa.duns && (
+            <div className="flex items-center justify-between">
+              <span className="text-slate-400 font-medium">D-U-N-S:</span>
+              <span className="font-mono font-bold text-slate-700 inline-flex items-center gap-1">
+                {empresa.duns}
+                {empresa.dunsVerificado && (
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" aria-label="D-U-N-S verificado" />
+                )}
+              </span>
+            </div>
+          )}
           {locationText && (
             <div className="flex items-center justify-between">
               <span className="text-slate-400 font-medium flex items-center gap-1">

@@ -17,6 +17,7 @@ import { UNSPSC_SEGMENTS, searchUnspscCatalog } from '../../data/unspscData';
 import { OrganigramaTree } from './OrganigramaTree';
 import { NotasManager, NotasDraftHandle } from '../NotasManager';
 import { checkVatVies } from '../../services/viesService';
+import { formatDuns, normalizeDunsDigits, validateDunsFormat, getDnbLookupUrls } from '../../services/dunsService';
 import type { ActiveFichaGuard } from '../FichasModales';
 
 const PAISES = [
@@ -310,6 +311,12 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   const [localEstado, setLocalEstado] = useState<EmpresaEstado>(selectedEmpresa?.estado || 'prospecto');
   const [estadoSeleccionado, setEstadoSeleccionado] = useState<string>(selectedEmpresa?.estado || 'prospecto');
   const [localNit, setLocalNit] = useState(selectedEmpresa?.nit || '');
+  const [localDuns, setLocalDuns] = useState(formatDuns(selectedEmpresa?.duns || ''));
+  const [localDunsVerificado, setLocalDunsVerificado] = useState<boolean>(Boolean(selectedEmpresa?.dunsVerificado));
+  const [localDunsFechaVerificacion, setLocalDunsFechaVerificacion] = useState<string | undefined>(
+    selectedEmpresa?.dunsFechaVerificacion
+  );
+  const [dunsCopyNotice, setDunsCopyNotice] = useState<string | null>(null);
   const [localGrupo, setLocalGrupo] = useState(selectedEmpresa?.grupo || '');
   const [localDireccion, setLocalDireccion] = useState(selectedEmpresa?.direccion || '');
   const [localCp, setLocalCp] = useState(selectedEmpresa?.cp || '');
@@ -477,6 +484,10 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     setEvalSaveSuccess(false);
     setShowAddInterFormEmp(false);
     setShowAddDocForm(false);
+    setLocalDuns(formatDuns(selectedEmpresa?.duns || ''));
+    setLocalDunsVerificado(Boolean(selectedEmpresa?.dunsVerificado));
+    setLocalDunsFechaVerificacion(selectedEmpresa?.dunsFechaVerificacion);
+    setDunsCopyNotice(null);
   }, [selectedEmpresa, isCreating]);
 
   useEffect(() => {
@@ -524,8 +535,9 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     if (!isCreating) return null;
     const rawName = (localNombre || '').trim().toLowerCase();
     const rawNit = (localNit || '').replace(/[\s\-\.]/g, '').toLowerCase();
+    const rawDuns = normalizeDunsDigits(localDuns);
 
-    if (!rawName && !rawNit) return null;
+    if (!rawName && !rawNit && rawDuns.length < 9) return null;
 
     const normalizeCompanyName = (str: string) => {
       return str
@@ -546,14 +558,19 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         const existNit = e.nit.replace(/[\s\-\.]/g, '').toLowerCase();
         if (existNit && existNit === rawNit) return true;
       }
-      // 2. Corporate name match (min 3 chars to avoid false positives)
+      // 2. D-U-N-S exact 9-digit match
+      if (rawDuns.length === 9 && e.duns) {
+        const existDuns = normalizeDunsDigits(e.duns);
+        if (existDuns === rawDuns) return true;
+      }
+      // 3. Corporate name match (min 3 chars to avoid false positives)
       if (normName.length >= 3) {
         const existNorm = normalizeCompanyName(e.nombre || '');
         if (existNorm && existNorm === normName) return true;
       }
       return false;
     }) || null;
-  }, [isCreating, localNombre, localNit, empresas, selectedEmpresa?.id]);
+  }, [isCreating, localNombre, localNit, localDuns, empresas, selectedEmpresa?.id]);
 
   const allExistingTags = useMemo(() => {
     const tagsSet = new Set<string>();
@@ -595,6 +612,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
       setEstadoSeleccionado(value);
     }
     if (field === 'nit') setLocalNit(value);
+    if (field === 'duns') setLocalDuns(value);
     if (field === 'grupo') setLocalGrupo(value);
     if (field === 'direccion') setLocalDireccion(value);
     if (field === 'cp') setLocalCp(value);
@@ -841,6 +859,9 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         viesFechaConsulta: viesResult?.valid !== undefined ? new Date().toISOString() : undefined,
         viesNombreOficial: viesResult?.name || undefined,
         viesDireccionOficial: viesResult?.address || undefined,
+        duns: formatDuns(localDuns) || undefined,
+        dunsVerificado: localDunsVerificado && validateDunsFormat(localDuns).valid ? true : undefined,
+        dunsFechaVerificacion: localDunsVerificado && validateDunsFormat(localDuns).valid ? (localDunsFechaVerificacion || new Date().toISOString()) : undefined,
         ...(isEvalFilled
           ? {
               evaluacion: {
@@ -886,6 +907,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         return Boolean(
           localNombre.trim() ||
           localNit.trim() ||
+          localDuns.trim() ||
           localGrupo.trim() ||
           localDireccion.trim() ||
           localCp.trim() ||
@@ -926,6 +948,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
       const textFieldsChanged =
         localNombre !== (selectedEmpresa.nombre || '') ||
         localNit !== (selectedEmpresa.nit || '') ||
+        formatDuns(localDuns) !== formatDuns(selectedEmpresa.duns || '') ||
         localGrupo !== (selectedEmpresa.grupo || '') ||
         localDireccion !== (selectedEmpresa.direccion || '') ||
         localCp !== (selectedEmpresa.cp || '') ||
@@ -977,6 +1000,9 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         ...selectedEmpresa,
         nombre: localNombre,
         nit: localNit,
+        duns: formatDuns(localDuns) || undefined,
+        dunsVerificado: localDunsVerificado && validateDunsFormat(localDuns).valid ? true : false,
+        dunsFechaVerificacion: localDunsVerificado && validateDunsFormat(localDuns).valid ? localDunsFechaVerificacion : undefined,
         grupo: localGrupo,
         direccion: localDireccion,
         cp: localCp,
@@ -1257,7 +1283,8 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                   </h4>
                   <p className="text-xs text-amber-700 mt-0.5">
                     Ya existe una empresa registrada como <strong>"{duplicateEmpresa.nombre}"</strong>
-                    {duplicateEmpresa.nit ? ` con CIF/NIT "${duplicateEmpresa.nit}"` : ''}.
+                    {duplicateEmpresa.nit ? ` con CIF/NIT "${duplicateEmpresa.nit}"` : ''}
+                    {duplicateEmpresa.duns ? ` · D-U-N-S "${duplicateEmpresa.duns}"` : ''}.
                   </p>
                 </div>
               </div>
@@ -1451,6 +1478,144 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Número D-U-N-S (Dun & Bradstreet) */}
+            {(() => {
+              const dunsCheck = validateDunsFormat(localDuns);
+              const { dnbLookupUrl, informaUrl, copyTerm } = getDnbLookupUrls(localNombre || selectedEmpresa?.nombre, localDuns);
+              const handleOpenDnbLookup = async (targetUrl: string, portalName: string) => {
+                if (copyTerm && navigator.clipboard?.writeText) {
+                  try {
+                    await navigator.clipboard.writeText(copyTerm);
+                    setDunsCopyNotice(`📋 "${copyTerm}" copiado al portapapeles para pegarlo en ${portalName}`);
+                    setTimeout(() => setDunsCopyNotice(null), 4000);
+                  } catch {}
+                }
+                window.open(targetUrl, '_blank', 'noopener,noreferrer');
+              };
+
+              const handleToggleDunsVerified = async () => {
+                if (!dunsCheck.valid) return;
+                const nextVerified = !localDunsVerificado;
+                const nextDate = nextVerified ? new Date().toISOString() : undefined;
+                setLocalDunsVerificado(nextVerified);
+                setLocalDunsFechaVerificacion(nextDate);
+                if (!isCreating && selectedEmpresa?.id) {
+                  await onUpdateEmpresa({
+                    ...selectedEmpresa,
+                    duns: dunsCheck.formatted,
+                    dunsVerificado: nextVerified,
+                    dunsFechaVerificacion: nextDate,
+                  });
+                }
+              };
+
+              return (
+                <div className="md:col-span-2 bg-slate-50/70 border border-slate-200/80 rounded-xl p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5">
+                      <span>Número D-U-N-S (Dun &amp; Bradstreet)</span>
+                      {localDunsVerificado && dunsCheck.valid && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 normal-case">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Verificado{localDunsFechaVerificacion ? ` · ${new Date(localDunsFechaVerificacion).toLocaleDateString('es-ES')}` : ''}
+                        </span>
+                      )}
+                    </label>
+                    <span className="text-[10px] text-slate-400 font-medium">Formato estándar: 9 dígitos (XX-XXX-XXXX)</span>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={11}
+                      value={localDuns}
+                      onChange={(e) => {
+                        const formatted = formatDuns(e.target.value);
+                        const prevDigits = normalizeDunsDigits(localDuns);
+                        const nextDigits = normalizeDunsDigits(formatted);
+                        setLocalDuns(formatted);
+                        setCreateError(null);
+                        if (prevDigits !== nextDigits && localDunsVerificado) {
+                          setLocalDunsVerificado(false);
+                          setLocalDunsFechaVerificacion(undefined);
+                        }
+                        if (!isCreating && selectedEmpresa?.id) {
+                          onUpdateEmpresa({
+                            ...selectedEmpresa,
+                            duns: formatted || undefined,
+                            ...(prevDigits !== nextDigits ? { dunsVerificado: false, dunsFechaVerificacion: undefined } : {}),
+                          });
+                        }
+                      }}
+                      onBlur={() => {
+                        const formatted = formatDuns(localDuns);
+                        if (formatted !== localDuns) setLocalDuns(formatted);
+                        if (!isCreating && selectedEmpresa?.id && formatted !== formatDuns(selectedEmpresa.duns || '')) {
+                          onUpdateEmpresa({
+                            ...selectedEmpresa,
+                            duns: formatted || undefined,
+                          });
+                        }
+                      }}
+                      placeholder="Ej. 46-123-4567"
+                      className="flex-1 bg-white border border-slate-200 rounded-lg py-2 px-3 text-sm font-mono font-semibold tracking-wider focus:border-indigo-500 outline-none transition-all"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDnbLookup(dnbLookupUrl, 'Dun & Bradstreet')}
+                        title="Copiar dato y abrir el buscador oficial D-U-N-S Lookup de Dun & Bradstreet"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 cursor-pointer transition-all"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Comprobar en D&amp;B</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDnbLookup(informaUrl, 'Informa D&B')}
+                        title="Buscar en Informa D&B (representante oficial en España)"
+                        className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-bold rounded-lg bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 hover:text-indigo-700 cursor-pointer transition-all"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>Informa</span>
+                      </button>
+
+                      {dunsCheck.valid && (
+                        <button
+                          type="button"
+                          onClick={handleToggleDunsVerified}
+                          title={localDunsVerificado ? 'Quitar marca de verificación' : 'Marcar este D-U-N-S como comprobado en D&B / Informa'}
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg border cursor-pointer transition-all ${
+                            localDunsVerificado
+                              ? 'bg-emerald-600 text-white border-emerald-700 hover:bg-emerald-700'
+                              : 'bg-white text-emerald-700 border-emerald-300 hover:bg-emerald-50'
+                          }`}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{localDunsVerificado ? 'Verificado' : 'Marcar verificado'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {!dunsCheck.empty && (
+                    <div className={`text-[11px] font-semibold flex items-center gap-1.5 ${dunsCheck.valid ? 'text-emerald-600' : 'text-amber-600'}`}>
+                      <span>{dunsCheck.valid ? `✓ ${dunsCheck.message}` : `⚠️ ${dunsCheck.message}`}</span>
+                    </div>
+                  )}
+
+                  {dunsCopyNotice && (
+                    <p className="text-[11px] font-semibold text-indigo-700 bg-indigo-50/80 border border-indigo-200 px-2.5 py-1.5 rounded-lg">
+                      {dunsCopyNotice}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Panel de Cotejo y Validación VIES */}
             {viesResult && (

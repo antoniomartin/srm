@@ -100,6 +100,11 @@ export interface Empresa {
   viesFechaConsulta?: string;
   viesNombreOficial?: string;
   viesDireccionOficial?: string;
+
+  // --- Número D-U-N-S (Dun & Bradstreet) ---
+  duns?: string; // Formato XX-XXX-XXXX (9 dígitos)
+  dunsVerificado?: boolean;
+  dunsFechaVerificacion?: string;
 }
 
 export interface UnspscCode {

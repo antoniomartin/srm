@@ -1443,9 +1443,11 @@ export default function App() {
     let list = [...empresas];
     const queryStr = quickFilter.toLowerCase().trim();
     if (queryStr) {
+      const queryDigits = queryStr.replace(/\D/g, '');
       list = list.filter(e => 
         e.nombre.toLowerCase().includes(queryStr) || 
         (e.nit && e.nit.toLowerCase().includes(queryStr)) ||
+        (e.duns && (e.duns.toLowerCase().includes(queryStr) || (queryDigits.length >= 3 && e.duns.replace(/\D/g, '').includes(queryDigits)))) ||
         (e.unspscCodes || []).some(u => 
           u.code.toLowerCase().includes(queryStr) || 
           u.name.toLowerCase().includes(queryStr) ||
@@ -1625,10 +1627,12 @@ export default function App() {
   const searchResults = useMemo(() => {
     if (!globalSearch.trim()) return null;
     const term = globalSearch.toLowerCase().trim();
+    const termDigits = term.replace(/\D/g, '');
 
     const matchedEmpresas = empresas.filter(e => 
       e.nombre.toLowerCase().includes(term) || 
       (e.nit && e.nit.toLowerCase().includes(term)) ||
+      (e.duns && (e.duns.toLowerCase().includes(term) || (termDigits.length >= 3 && e.duns.replace(/\D/g, '').includes(termDigits)))) ||
       e.tags?.some(t => t.toLowerCase().includes(term)) ||
       (e.unspscCodes || []).some(u => 
         u.code.toLowerCase().includes(term) || 
@@ -1941,12 +1945,16 @@ export default function App() {
         const cleanId = (empRow.id || '').trim();
         const cleanNombre = empRow.nombre.trim();
         const cleanNit = (empRow.nit || '').trim();
+        const cleanDunsDigits = (empRow.duns || '').replace(/\D/g, '');
 
-        // Check for duplicate: prioritize matching by unique ID, then fallback to NIT or Name
+        // Check for duplicate: prioritize matching by unique ID, then fallback to NIT, D-U-N-S or Name
         let existing = cleanId ? empresas.find(e => e.id === cleanId) : undefined;
         if (!existing) {
           existing = empresas.find(e => {
             if (cleanNit && cleanNit.length >= 3 && e.nit && e.nit.trim().toLowerCase() === cleanNit.toLowerCase()) {
+              return true;
+            }
+            if (cleanDunsDigits.length === 9 && e.duns && e.duns.replace(/\D/g, '') === cleanDunsDigits) {
               return true;
             }
             return e.nombre.trim().toLowerCase() === cleanNombre.toLowerCase();
@@ -1985,6 +1993,8 @@ export default function App() {
             ...(empRow.evaluacion || existing.evaluacion ? { evaluacion: empRow.evaluacion || existing.evaluacion } : {}),
             ...(empRow.otrasDirecciones?.length ? { otrasDirecciones: empRow.otrasDirecciones } : {}),
             ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial, viesDireccionOficial: empRow.viesDireccionOficial } : {}),
+            ...(empRow.duns ? { duns: empRow.duns } : {}),
+            ...(empRow.dunsVerificado !== undefined ? { dunsVerificado: empRow.dunsVerificado, ...(empRow.dunsFechaVerificacion ? { dunsFechaVerificacion: empRow.dunsFechaVerificacion } : {}) } : {}),
             ...(empRow._lat !== undefined && empRow._lon !== undefined
               ? { _lat: empRow._lat, _lon: empRow._lon, _manual: true, _geoAddr: empRow.direccion || empRow.ciudad || existing._geoAddr }
               : existing._lat !== undefined && existing._lon !== undefined
@@ -2032,6 +2042,8 @@ export default function App() {
             ...(empRow.evaluacion ? { evaluacion: empRow.evaluacion } : {}),
             ...(empRow.otrasDirecciones?.length ? { otrasDirecciones: empRow.otrasDirecciones } : {}),
             ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial, viesDireccionOficial: empRow.viesDireccionOficial } : {}),
+            ...(empRow.duns ? { duns: empRow.duns } : {}),
+            ...(empRow.dunsVerificado !== undefined ? { dunsVerificado: empRow.dunsVerificado, ...(empRow.dunsFechaVerificacion ? { dunsFechaVerificacion: empRow.dunsFechaVerificacion } : {}) } : {}),
             fecha_creacion: empRow.fecha_creacion || new Date().toISOString(),
           };
 
