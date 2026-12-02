@@ -74,10 +74,7 @@ export const generateCompanyReportPDF = (
   addSectionHeader('INFORMACIÓN GENERAL');
   addField('NIT / CIF', emp.nit);
   if (emp.duns) {
-    const dunsText = emp.dunsVerificado
-      ? `${emp.duns} (Verificado${emp.dunsFechaVerificacion ? ` el ${new Date(emp.dunsFechaVerificacion).toLocaleDateString('es-ES')}` : ''})`
-      : emp.duns;
-    addField('D-U-N-S', dunsText);
+    addField('D-U-N-S', emp.duns);
   }
   addField('Dirección', [emp.direccion, emp.cp, emp.ciudad, emp.provincia, emp.pais].filter(Boolean).join(', '));
   addField('Teléfono', emp.telefono);

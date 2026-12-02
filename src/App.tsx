@@ -1994,7 +1994,6 @@ export default function App() {
             ...(empRow.otrasDirecciones?.length ? { otrasDirecciones: empRow.otrasDirecciones } : {}),
             ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial, viesDireccionOficial: empRow.viesDireccionOficial } : {}),
             ...(empRow.duns ? { duns: empRow.duns } : {}),
-            ...(empRow.dunsVerificado !== undefined ? { dunsVerificado: empRow.dunsVerificado, ...(empRow.dunsFechaVerificacion ? { dunsFechaVerificacion: empRow.dunsFechaVerificacion } : {}) } : {}),
             ...(empRow._lat !== undefined && empRow._lon !== undefined
               ? { _lat: empRow._lat, _lon: empRow._lon, _manual: true, _geoAddr: empRow.direccion || empRow.ciudad || existing._geoAddr }
               : existing._lat !== undefined && existing._lon !== undefined
@@ -2043,7 +2042,6 @@ export default function App() {
             ...(empRow.otrasDirecciones?.length ? { otrasDirecciones: empRow.otrasDirecciones } : {}),
             ...(empRow.viesValido !== undefined ? { viesValido: empRow.viesValido, viesFechaConsulta: empRow.viesFechaConsulta, viesNombreOficial: empRow.viesNombreOficial, viesDireccionOficial: empRow.viesDireccionOficial } : {}),
             ...(empRow.duns ? { duns: empRow.duns } : {}),
-            ...(empRow.dunsVerificado !== undefined ? { dunsVerificado: empRow.dunsVerificado, ...(empRow.dunsFechaVerificacion ? { dunsFechaVerificacion: empRow.dunsFechaVerificacion } : {}) } : {}),
             fecha_creacion: empRow.fecha_creacion || new Date().toISOString(),
           };
 

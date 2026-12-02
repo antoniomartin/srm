@@ -23,8 +23,6 @@ import {
   findUnspscCode 
 } from '../types';
 
-import { formatDuns } from '../services/dunsService';
-
 export interface ParsedEmpresaRow {
   id?: string;
   nombre: string;
@@ -32,8 +30,6 @@ export interface ParsedEmpresaRow {
   estado: EmpresaEstado;
   nit: string;
   duns?: string;
-  dunsVerificado?: boolean;
-  dunsFechaVerificacion?: string;
   direccion: string;
   cp: string;
   ciudad: string;
@@ -590,7 +586,7 @@ export const exportToExcel = (
 
     // 1. Empresas Sheet
     const empresasHeaders = [
-      'ID', 'Nombre', 'Tipo', 'Estado', 'NIT_CIF', 'DUNS', 'DUNS_Verificado', 'DUNS_FechaVerificacion', 'Direccion', 'CP', 'Ciudad', 'Provincia', 'Pais', 
+      'ID', 'Nombre', 'Tipo', 'Estado', 'NIT_CIF', 'DUNS', 'Direccion', 'CP', 'Ciudad', 'Provincia', 'Pais', 
       'Latitud', 'Longitud', 'Telefono', 'Email', 'Web', 'Grupo', 'Facturacion', 'Empleados', 'AnoFundacion', 
       'FormaJuridica', 'CNAE', 'CapitalSocial', 'PlazoPago', 'MetodoPago', 'IBAN', 'Tags', 'RolesAdicionales', 
       'Notas', 'NotasHistorial', 'UNSPSC', 'Evaluacion_Plazos', 'Evaluacion_Calidad', 'Evaluacion_Flexibilidad', 
@@ -604,8 +600,6 @@ export const exportToExcel = (
       Estado: safeString(e.estado, 'prospecto'),
       NIT_CIF: safeString(e.nit),
       DUNS: safeString(e.duns),
-      DUNS_Verificado: e.dunsVerificado === true ? 'si' : (e.dunsVerificado === false ? 'no' : ''),
-      DUNS_FechaVerificacion: safeString(e.dunsFechaVerificacion),
       Direccion: safeString(e.direccion),
       CP: safeString(e.cp),
       Ciudad: safeString(e.ciudad),
@@ -648,7 +642,7 @@ export const exportToExcel = (
       : XLSX.utils.aoa_to_sheet([empresasHeaders]);
     
     wsEmpresas['!cols'] = [
-      { wch: 24 }, { wch: 28 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 30 },
+      { wch: 24 }, { wch: 28 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 14 }, { wch: 30 },
       { wch: 10 }, { wch: 18 }, { wch: 18 }, { wch: 15 }, { wch: 14 }, { wch: 14 },
       { wch: 16 }, { wch: 25 }, { wch: 22 }, { wch: 18 }, { wch: 16 }, { wch: 14 },
       { wch: 14 }, { wch: 16 }, { wch: 24 }, { wch: 16 }, { wch: 20 }, { wch: 20 },
@@ -879,7 +873,6 @@ export const downloadExcelTemplate = () => {
       Estado: 'homologado',
       NIT_CIF: 'B12345678',
       DUNS: '46-123-4567',
-      DUNS_Verificado: 'si',
       Direccion: 'Polígono Industrial Las Mercedes, Calle A 14',
       CP: '28022',
       Ciudad: 'Madrid',
@@ -905,7 +898,6 @@ export const downloadExcelTemplate = () => {
       Estado: 'en_proceso',
       NIT_CIF: 'A87654321',
       DUNS: '',
-      DUNS_Verificado: '',
       Direccion: 'Avenida del Transporte 5',
       CP: '08040',
       Ciudad: 'Barcelona',
@@ -1198,14 +1190,8 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const rawNotasHist = safeString(getRowField(normRow, ['notashistorial', 'historialnotas', 'bitacoranotas']));
           const notasHistorial = parseNotasHistorial(rawNotasHist);
 
-          // D-U-N-S status
-          const rawDuns = safeString(getRowField(normRow, ['duns', 'numeroduns', 'dunsnumber', 'codigoduns']));
-          const duns = rawDuns ? formatDuns(rawDuns) : '';
-          const rawDunsVerif = safeString(getRowField(normRow, ['dunsverificado', 'dunsvalido', 'verificadoduns']));
-          const dunsVerificado = rawDunsVerif
-            ? (rawDunsVerif.toLowerCase() === 'si' || rawDunsVerif.toLowerCase() === 'sí' || rawDunsVerif.toLowerCase() === 'true' || rawDunsVerif.toLowerCase() === '1')
-            : undefined;
-          const dunsFechaVerificacion = safeString(getRowField(normRow, ['dunsfechaverificacion', 'dunsfecha']));
+          // D-U-N-S
+          const duns = safeString(getRowField(normRow, ['duns', 'numeroduns', 'dunsnumber', 'codigoduns']));
 
           // VIES status
           const rawVies = safeString(getRowField(normRow, ['viesvalido', 'vies', 'validadovies', 'viesvalida']));
@@ -1223,8 +1209,6 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             estado,
             nit,
             ...(duns ? { duns } : {}),
-            ...(dunsVerificado !== undefined ? { dunsVerificado } : {}),
-            ...(dunsFechaVerificacion ? { dunsFechaVerificacion } : {}),
             direccion,
             cp,
             ciudad,
