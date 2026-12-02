@@ -17,6 +17,7 @@ import { UNSPSC_SEGMENTS, searchUnspscCatalog } from '../../data/unspscData';
 import { OrganigramaTree } from './OrganigramaTree';
 import { NotasManager, NotasDraftHandle } from '../NotasManager';
 import { checkVatVies } from '../../services/viesService';
+import { AiAutofillBox, ExtractedEmpresaData } from '../AiAutofillBox';
 import type { ActiveFichaGuard } from '../FichasModales';
 
 const PAISES = [
@@ -1090,6 +1091,81 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
 
   const docsEmpresa = !isCreating && selectedEmpresa?.id ? documentos.filter((d) => d.empresaId === selectedEmpresa.id) : [];
 
+  const allExistingEmpresaTags = useMemo(() => {
+    const set = new Set<string>();
+    empresas.forEach((e) => (e.tags || []).forEach((t) => t && set.add(t)));
+    return Array.from(set);
+  }, [empresas]);
+
+  const handleAiExtractedEmpresa = (data: ExtractedEmpresaData): number => {
+    let filledCount = 0;
+    const updates: Partial<Empresa> = {};
+
+    const applyIfEmpty = (
+      current: string,
+      incoming: string | undefined,
+      setter: (v: string) => void,
+      key: keyof Empresa
+    ) => {
+      const val = (incoming || '').trim();
+      if (!current.trim() && val) {
+        setter(val);
+        (updates as any)[key] = val;
+        filledCount++;
+      }
+    };
+
+    applyIfEmpty(localNombre, data.nombre, setLocalNombre, 'nombre');
+    applyIfEmpty(localNit, data.nit, setLocalNit, 'nit');
+    applyIfEmpty(localFormaJuridica, data.formaJuridica, setLocalFormaJuridica, 'formaJuridica');
+    applyIfEmpty(localDireccion, data.direccion, setLocalDireccion, 'direccion');
+    applyIfEmpty(localCp, data.cp, setLocalCp, 'cp');
+    applyIfEmpty(localCiudad, data.ciudad, setLocalCiudad, 'ciudad');
+    applyIfEmpty(localProvincia, data.provincia, setLocalProvincia, 'provincia');
+    applyIfEmpty(localTelefono, data.telefono, setLocalTelefono, 'telefono');
+    applyIfEmpty(localEmail, data.email, setLocalEmail, 'email');
+    applyIfEmpty(localWeb, data.web, setLocalWeb, 'web');
+    applyIfEmpty(localCnae, data.cnae, setLocalCnae, 'cnae');
+    applyIfEmpty(localIban, data.iban, setLocalIban, 'iban');
+    applyIfEmpty(localPlazoPago, data.plazoPago, setLocalPlazoPago, 'plazoPago');
+
+    if (data.pais && data.pais.trim() && (!localPais.trim() || (localPais === 'España' && data.pais.trim() !== 'España'))) {
+      const p = data.pais.trim();
+      setLocalPais(p);
+      updates.pais = p;
+      filledCount++;
+    }
+
+    const validTipos: EmpresaTipo[] = ['fabricante', 'distribuidor', 'servicios', 'otros'];
+    if (isCreating && data.tipo && validTipos.includes(data.tipo as EmpresaTipo)) {
+      const t = data.tipo as EmpresaTipo;
+      if (t !== localTipo) {
+        setLocalTipo(t);
+        updates.tipo = t;
+        filledCount++;
+      }
+    }
+
+    if (Array.isArray(data.suggestedTags) && data.suggestedTags.length > 0) {
+      const existingLower = new Set(localTags.map((t) => t.toLowerCase()));
+      const newTags = data.suggestedTags
+        .map((t) => String(t).trim())
+        .filter((t) => t && !existingLower.has(t.toLowerCase()));
+      if (newTags.length > 0) {
+        const merged = [...localTags, ...newTags];
+        setLocalTags(merged);
+        updates.tags = merged;
+        filledCount++;
+      }
+    }
+
+    if (!isCreating && selectedEmpresa && Object.keys(updates).length > 0) {
+      onUpdateEmpresa({ ...selectedEmpresa, ...updates });
+    }
+
+    return filledCount;
+  };
+
   return (
     <div
       className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex overflow-hidden transition-opacity duration-300"
@@ -1289,6 +1365,13 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               </button>
             </div>
           )}
+
+          {/* AI Autofill Box */}
+          <AiAutofillBox
+            entityType="empresa"
+            existingTags={allExistingEmpresaTags}
+            onExtracted={handleAiExtractedEmpresa}
+          />
 
           {/* Creation Error Banner */}
           {createError && (

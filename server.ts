@@ -678,6 +678,193 @@ Por favor, genera el análisis y recomendaciones detalladas.
   }
 });
 
+// Local regex fallback for entity extraction when Gemini is unavailable
+function extractEntityLocalFallback(entityType: "empresa" | "contacto", rawText: string) {
+  const text = (rawText || "").trim();
+  const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  const urlMatch = text.match(/(?:https?:\/\/|www\.)[^\s,;<>()]+/i);
+  const linkedinMatch = text.match(/https?:\/\/(?:[a-z]+\.)?linkedin\.com\/[^\s,;<>()]+/i);
+  const phoneMatch = text.match(/(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?){2,4}\d{2,4}/);
+  const cpMatch = text.match(/\b(\d{5})\b/);
+  const nitMatch = text.match(/\b([A-HJNP-SUVW]\d{7}[0-9A-J]|\d{8}[A-Z]|[A-Z]{2}\d{8,11})\b/i);
+
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 1);
+
+  const firstLine = lines[0] || "";
+  const cleanWeb = urlMatch
+    ? (urlMatch[0].startsWith("http") ? urlMatch[0] : `https://${urlMatch[0]}`)
+    : "";
+
+  if (entityType === "contacto") {
+    return {
+      nombre: firstLine.length <= 60 && !firstLine.includes("@") ? firstLine : "",
+      cargo: lines[1] && lines[1].length <= 60 && !lines[1].includes("@") ? lines[1] : "",
+      telefono: phoneMatch ? phoneMatch[0].trim() : "",
+      email: emailMatch ? emailMatch[0].trim() : "",
+      linkedin: linkedinMatch ? linkedinMatch[0].trim() : "",
+      empresaNombre: "",
+      notas: "",
+      suggestedTags: [] as string[],
+    };
+  }
+
+  return {
+    nombre: firstLine.length <= 80 && !firstLine.includes("@") ? firstLine : "",
+    nit: nitMatch ? nitMatch[0].toUpperCase() : "",
+    tipo: "",
+    formaJuridica: "",
+    direccion: "",
+    cp: cpMatch ? cpMatch[1] : "",
+    ciudad: "",
+    provincia: "",
+    pais: cpMatch ? "España" : "",
+    telefono: phoneMatch ? phoneMatch[0].trim() : "",
+    email: emailMatch ? emailMatch[0].trim() : "",
+    web: cleanWeb && !cleanWeb.includes("linkedin.com") ? cleanWeb : "",
+    cnae: "",
+    iban: "",
+    plazoPago: "",
+    suggestedTags: [] as string[],
+  };
+}
+
+app.post("/api/ai/extract-entity", async (req, res) => {
+  const { entityType = "empresa", rawText = "", imageBase64 = "", existingTags = [], apiKey: bodyApiKey } = req.body || {};
+  const headerKey = req.headers["x-gemini-api-key"] as string | undefined;
+  const normalizedType: "empresa" | "contacto" = entityType === "contacto" ? "contacto" : "empresa";
+
+  if (!String(rawText).trim() && !String(imageBase64).trim()) {
+    return res.status(400).json({ error: "Proporciona texto o una imagen para extraer datos." });
+  }
+
+  try {
+    const ai = getGeminiClient(bodyApiKey || headerKey);
+
+    if (ai) {
+      const tagsContext = Array.isArray(existingTags) && existingTags.length > 0
+        ? `Etiquetas ya existentes en el SRM (prioriza reutilizar estas si aplican): ${existingTags.slice(0, 60).join(", ")}.`
+        : "No hay etiquetas previas.";
+
+      const schemaPrompt = normalizedType === "empresa"
+        ? `Devuelve estrictamente un objeto JSON con esta estructura exacta (usa "" si un dato no aparece, nunca inventes datos):
+{
+  "nombre": "Nombre comercial o razón social de la empresa",
+  "nit": "NIF, CIF, VAT o identificación fiscal",
+  "tipo": "Uno de: fabricante, distribuidor, servicios, otros, o '' si no está claro",
+  "formaJuridica": "Ej: Sociedad Limitada (S.L.), S.A., Autónomo, o ''",
+  "direccion": "Calle, número, polígono o nave",
+  "cp": "Código postal",
+  "ciudad": "Localidad / ciudad",
+  "provincia": "Provincia / estado",
+  "pais": "País (ej: España)",
+  "telefono": "Teléfono principal",
+  "email": "Correo electrónico principal",
+  "web": "URL de la web (con https://)",
+  "cnae": "Código/descripción CNAE si aparece",
+  "iban": "IBAN si aparece",
+  "plazoPago": "Condiciones/plazo de pago si aparece",
+  "suggestedTags": ["hasta 4 etiquetas cortas relevantes"]
+}`
+        : `Devuelve estrictamente un objeto JSON con esta estructura exacta (usa "" si un dato no aparece, nunca inventes datos):
+{
+  "nombre": "Nombre y apellidos del contacto",
+  "cargo": "Puesto o cargo profesional",
+  "telefono": "Teléfono directo o móvil",
+  "email": "Correo electrónico",
+  "linkedin": "URL de perfil de LinkedIn si aparece",
+  "empresaNombre": "Nombre de la empresa donde trabaja si aparece",
+  "notas": "Breve resumen útil de datos adicionales relevantes que no encajen en otros campos (o '')",
+  "suggestedTags": ["hasta 4 etiquetas cortas relevantes"]
+}`;
+
+      const systemInstruction = `Eres un extractor de datos de precisión para un sistema SRM (Supplier Relationship Management).
+Tu tarea es extraer información estructurada de textos libres (firmas de email, avisos legales, perfiles, presupuestos) o imágenes (tarjetas de visita, capturas).
+REGLAS ESTRICTAS:
+1. NUNCA inventes ni supongas datos que no estén presentes en la entrada. Si no aparece un campo, devuelve "".
+2. ${tagsContext}
+3. ${schemaPrompt}
+4. Responde únicamente con el JSON puro, sin bloques Markdown ni texto adicional.`;
+
+      const parts: any[] = [];
+      if (String(rawText).trim()) {
+        parts.push({ text: `Texto a analizar:\n${String(rawText).trim()}` });
+      } else {
+        parts.push({ text: "Extrae los datos de la entidad desde la imagen adjunta." });
+      }
+
+      let useMultimodalModel = false;
+      if (String(imageBase64).trim()) {
+        const match = String(imageBase64).match(/^data:([^;]+);base64,(.+)$/);
+        if (match) {
+          parts.push({
+            inlineData: {
+              mimeType: match[1],
+              data: match[2],
+            },
+          });
+          useMultimodalModel = true;
+        }
+      }
+
+      const modelName = useMultimodalModel ? "gemini-2.5-flash" : "gemini-2.5-flash-lite";
+
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: [{ role: "user", parts }],
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            temperature: 0.1,
+          },
+        });
+
+        const text = response.text || "{}";
+        let parsed: any = null;
+        try {
+          parsed = JSON.parse(text.trim());
+        } catch {
+          const jsonMatch = text.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            parsed = JSON.parse(jsonMatch[0]);
+          }
+        }
+
+        if (parsed && typeof parsed === "object") {
+          return res.json({
+            data: parsed,
+            source: "gemini",
+            model: modelName,
+          });
+        }
+      } catch (geminiError: any) {
+        console.warn("Gemini extract-entity failed, using local regex fallback:", geminiError?.message || geminiError);
+      }
+    }
+
+    const fallbackData = extractEntityLocalFallback(normalizedType, String(rawText));
+    return res.json({
+      data: fallbackData,
+      source: "local_engine",
+      isFallback: true,
+      notice: !ai
+        ? "Datos básicos extraídos con el motor local. Configura tu clave API de Gemini para extracción completa (incluyendo imágenes y direcciones)."
+        : "Gemini temporalmente no disponible; se extrajeron datos básicos con el motor local.",
+    });
+  } catch (error) {
+    console.error("Extract entity error:", error);
+    const fallbackData = extractEntityLocalFallback(normalizedType, String(rawText));
+    return res.json({
+      data: fallbackData,
+      source: "local_engine",
+      isFallback: true,
+    });
+  }
+});
+
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok" });
 });

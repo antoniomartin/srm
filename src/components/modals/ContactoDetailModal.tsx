@@ -15,6 +15,7 @@ import { SearchSelect } from '../SearchSelect';
 import { NotasManager, NotasDraftHandle } from '../NotasManager';
 import { TagInput } from '../TagInput';
 import { ShareContactModal } from './ShareContactModal';
+import { AiAutofillBox, ExtractedContactoData } from '../AiAutofillBox';
 import type { ActiveFichaGuard } from '../FichasModales';
 
 export interface ContactoDetailModalProps {
@@ -122,6 +123,72 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     const empId = localEmpresaId || selectedContacto?.empresaId;
     return empresas.find(e => e.id === empId)?.nombre;
   }, [empresas, localEmpresaId, selectedContacto?.empresaId]);
+
+  const allExistingContactoTags = useMemo(() => {
+    const set = new Set<string>();
+    contactos.forEach((c) => (c.tags || []).forEach((t) => t && set.add(t)));
+    return Array.from(set);
+  }, [contactos]);
+
+  const handleAiExtractedContacto = (data: ExtractedContactoData): number => {
+    let filledCount = 0;
+    const updates: Partial<Contacto> = {};
+
+    const applyIfEmpty = (
+      current: string,
+      incoming: string | undefined,
+      setter: (v: string) => void,
+      key: keyof Contacto
+    ) => {
+      const val = (incoming || '').trim();
+      if (!current.trim() && val) {
+        setter(val);
+        (updates as any)[key] = val;
+        filledCount++;
+      }
+    };
+
+    applyIfEmpty(localNombre, data.nombre, setLocalNombre, 'nombre');
+    applyIfEmpty(localCargo, data.cargo, setLocalCargo, 'cargo');
+    applyIfEmpty(localTelefono, data.telefono, setLocalTelefono, 'telefono');
+    applyIfEmpty(localEmail, data.email, setLocalEmail, 'email');
+    applyIfEmpty(localLinkedin, data.linkedin, setLocalLinkedin, 'linkedin');
+    applyIfEmpty(localNotas, data.notas, setLocalNotas, 'notas');
+
+    if (!localEmpresaId && data.empresaNombre && data.empresaNombre.trim()) {
+      const needle = data.empresaNombre.trim().toLowerCase();
+      const matched = empresas.find(
+        (e) =>
+          e.nombre.toLowerCase() === needle ||
+          e.nombre.toLowerCase().includes(needle) ||
+          needle.includes(e.nombre.toLowerCase())
+      );
+      if (matched?.id) {
+        setLocalEmpresaId(matched.id);
+        updates.empresaId = matched.id;
+        filledCount++;
+      }
+    }
+
+    if (Array.isArray(data.suggestedTags) && data.suggestedTags.length > 0) {
+      const existingLower = new Set(localTags.map((t) => t.toLowerCase()));
+      const newTags = data.suggestedTags
+        .map((t) => String(t).trim())
+        .filter((t) => t && !existingLower.has(t.toLowerCase()));
+      if (newTags.length > 0) {
+        const merged = [...localTags, ...newTags];
+        setLocalTags(merged);
+        updates.tags = merged;
+        filledCount++;
+      }
+    }
+
+    if (!isCreating && selectedContacto && Object.keys(updates).length > 0) {
+      onUpdateContacto({ ...selectedContacto, ...updates });
+    }
+
+    return filledCount;
+  };
 
   // Sync local state when contact changes or when entering creation mode
   useEffect(() => {
@@ -673,6 +740,13 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
               <span>{createError}</span>
             </div>
           )}
+
+          {/* AI Autofill Box */}
+          <AiAutofillBox
+            entityType="contacto"
+            existingTags={allExistingContactoTags}
+            onExtracted={handleAiExtractedContacto}
+          />
 
           {/* Nombre y Empresa Principal (Bloque Superior Destacado) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-indigo-50/40 border border-indigo-100 rounded-xl">
