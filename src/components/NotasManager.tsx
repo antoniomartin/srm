@@ -7,6 +7,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Plus, Trash2, Ban, RotateCcw, Clock, Edit2, Check, X, FileText, AlertCircle } from 'lucide-react';
 import { NotaItem } from '../types';
 
+export interface NotasDraftHandle {
+  hasDraft: () => boolean;
+  commitDraft: () => { historial: NotaItem[]; serialized: string } | null;
+}
+
 export interface NotasManagerProps {
   notasRaw?: string;
   notasHistorial?: NotaItem[];
@@ -14,6 +19,7 @@ export interface NotasManagerProps {
   title?: string;
   placeholder?: string;
   isCreating?: boolean;
+  draftRef?: React.MutableRefObject<NotasDraftHandle | null>;
 }
 
 export function serializeNotasHistorial(items: NotaItem[]): string {
@@ -75,6 +81,7 @@ export const NotasManager: React.FC<NotasManagerProps> = ({
   onChange,
   title = 'Notas y Acuerdos Registrados',
   placeholder = 'Escribe una nueva nota o apunte...',
+  draftRef,
 }) => {
   const [items, setItems] = useState<NotaItem[]>(() =>
     parseNotasToHistorial(notasRaw, notasHistorial)
@@ -89,6 +96,48 @@ export const NotasManager: React.FC<NotasManagerProps> = ({
     const parsed = parseNotasToHistorial(notasRaw, notasHistorial);
     setItems(parsed);
   }, [notasRaw, notasHistorial]);
+
+  // Exponer estado de borrador sin guardar al modal padre
+  useEffect(() => {
+    if (!draftRef) return;
+    draftRef.current = {
+      hasDraft: () => Boolean(newText.trim() || (editingId !== null && editingText.trim())),
+      commitDraft: () => {
+        let updated = [...items];
+        let changed = false;
+
+        if (editingId !== null && editingText.trim()) {
+          updated = updated.map((item) =>
+            item.id === editingId ? { ...item, texto: editingText.trim() } : item
+          );
+          setEditingId(null);
+          setEditingText('');
+          changed = true;
+        }
+
+        if (newText.trim()) {
+          const newNota: NotaItem = {
+            id: `nota-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            texto: newText.trim(),
+            fecha: new Date().toISOString(),
+            anulada: false,
+          };
+          updated = [newNota, ...updated];
+          setNewText('');
+          changed = true;
+        }
+
+        if (!changed) return null;
+        const serialized = serializeNotasHistorial(updated);
+        setItems(updated);
+        onChange(updated, serialized);
+        return { historial: updated, serialized };
+      },
+    };
+    return () => {
+      if (draftRef) draftRef.current = null;
+    };
+  }, [draftRef, items, newText, editingId, editingText, onChange]);
 
   const updateItems = (newItems: NotaItem[]) => {
     setItems(newItems);

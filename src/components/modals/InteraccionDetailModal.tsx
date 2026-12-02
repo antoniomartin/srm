@@ -4,13 +4,15 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, Trash2, Pencil, Plus, ArrowLeft } from 'lucide-react';
+import { X, Trash2, Pencil, Plus, ArrowLeft, AlertCircle } from 'lucide-react';
 import { Interaccion, Contacto, Empresa, PasoInteraccion } from '../../types';
 import { parsePasosFromExcel } from '../../utils/excel';
 import { SearchSelect } from '../SearchSelect';
 import { TagInput } from '../TagInput';
+import type { ActiveFichaGuard } from '../FichasModales';
 
 export interface InteraccionDetailModalProps {
+  guardRef?: React.MutableRefObject<ActiveFichaGuard | null>;
   selectedInteraccion: Interaccion | null;
   onClose: () => void;
   empresas: Empresa[];
@@ -44,6 +46,7 @@ const obtenerFechaLimiteDefecto = (pasos?: PasoInteraccion[]) => {
 };
 
 export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
+  guardRef,
   selectedInteraccion,
   onClose,
   empresas,
@@ -82,8 +85,10 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
   const [draftPasos, setDraftPasos] = useState<PasoInteraccion[]>([]);
   const [draftTags, setDraftTags] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   useEffect(() => {
+    setCreateError(null);
     if (isCreating) {
       // Reset draft fields when opening creation mode
       setDraftAsunto('');
@@ -95,14 +100,21 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
       setDraftContactoIds([]);
       setDraftPasos([]);
       setDraftTags([]);
+      setNewStepText('');
       setLocalDescripcion('');
       setLocalResolucion('');
     } else if (selectedInteraccion) {
       setLocalDescripcion(selectedInteraccion.descripcion || '');
       setLocalResolucion(selectedInteraccion.resolucion || '');
+      setNewStepText('');
+      setEditingPasoIndex(null);
+      setEditingPasoText('');
     } else {
       setLocalDescripcion('');
       setLocalResolucion('');
+      setNewStepText('');
+      setEditingPasoIndex(null);
+      setEditingPasoText('');
     }
   }, [isCreating, selectedInteraccion?.id]);
 
@@ -122,6 +134,144 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
     return rawPasos;
   }, [selectedInteraccion?.pasos, selectedInteraccion?.fecha]);
 
+  const handleCreate = async (): Promise<boolean> => {
+    if (!draftAsunto.trim()) {
+      setCreateError('El asunto de la interacción es obligatorio para guardar.');
+      return false;
+    }
+    if (!onCreateInteraccion) return false;
+    setCreateError(null);
+    setIsSaving(true);
+    try {
+      const finalPasos = [...draftPasos];
+      if (newStepText.trim()) {
+        finalPasos.push({
+          texto: newStepText.trim(),
+          fecha: newStepDate || draftFecha,
+          completado: false,
+        });
+      }
+      const empresaIds = Array.from(
+        new Set(
+          contactos
+            .filter((c) => c.id && draftContactoIds.includes(c.id))
+            .map((c) => c.empresaId)
+            .filter(Boolean) as string[]
+        )
+      );
+      if (guardRef) guardRef.current = null;
+      await onCreateInteraccion({
+        asunto: draftAsunto.trim(),
+        tipo: draftTipo as any,
+        fecha: draftFecha,
+        fechaLimite: draftFechaLimite || null,
+        lugar: draftLugar.trim() || undefined,
+        descripcion: localDescripcion,
+        estado: draftEstado as any,
+        resolucion: localResolucion,
+        contactoId: draftContactoIds[0] || '',
+        contactoIds: draftContactoIds,
+        empresaIds,
+        pasos: finalPasos,
+        tags: draftTags,
+        fecha_creacion: new Date().toISOString(),
+      });
+      return true;
+    } catch (err: any) {
+      setCreateError(err?.message || 'Error al guardar la interacción.');
+      return false;
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Registrar protección contra pérdida de datos sin guardar
+  useEffect(() => {
+    if (!guardRef) return;
+    if (!isCreating && !selectedInteraccion) {
+      guardRef.current = null;
+      return;
+    }
+
+    const hasUnsavedChanges = (): boolean => {
+      if (isCreating) {
+        return Boolean(
+          draftAsunto.trim() ||
+          draftLugar.trim() ||
+          draftFechaLimite ||
+          draftContactoIds.length > 0 ||
+          draftPasos.length > 0 ||
+          draftTags.length > 0 ||
+          localDescripcion.trim() ||
+          localResolucion.trim() ||
+          newStepText.trim() ||
+          draftTipo !== 'reunion' ||
+          draftEstado !== 'pendiente'
+        );
+      }
+
+      if (!selectedInteraccion) return false;
+      const isDescChanged = localDescripcion !== (selectedInteraccion.descripcion || '');
+      const isResChanged = localResolucion !== (selectedInteraccion.resolucion || '');
+      const hasPendingStep = Boolean(newStepText.trim());
+      const isEditingStep = editingPasoIndex !== null;
+      return isDescChanged || isResChanged || hasPendingStep || isEditingStep;
+    };
+
+    const saveChanges = async (): Promise<boolean> => {
+      if (isCreating) {
+        return handleCreate();
+      }
+      if (!selectedInteraccion) return true;
+
+      let updatedPasos = [...displayedPasos];
+      let pasosChanged = false;
+
+      if (editingPasoIndex !== null && editingPasoText.trim() && updatedPasos[editingPasoIndex]) {
+        updatedPasos[editingPasoIndex] = {
+          ...updatedPasos[editingPasoIndex],
+          texto: editingPasoText.trim(),
+          fecha: editingPasoDate || updatedPasos[editingPasoIndex].fecha,
+        };
+        setEditingPasoIndex(null);
+        setEditingPasoText('');
+        pasosChanged = true;
+      }
+
+      if (newStepText.trim()) {
+        updatedPasos.push({
+          texto: newStepText.trim(),
+          fecha: newStepDate || selectedInteraccion.fecha,
+          completado: false,
+        });
+        setNewStepText('');
+        pasosChanged = true;
+      }
+
+      const newFechaLimite = pasosChanged
+        ? selectedInteraccion.fechaLimite || obtenerFechaLimiteDefecto(updatedPasos) || null
+        : selectedInteraccion.fechaLimite;
+
+      await onUpdateInteraccion({
+        ...selectedInteraccion,
+        descripcion: localDescripcion,
+        resolucion: localResolucion,
+        ...(pasosChanged ? { pasos: updatedPasos, fechaLimite: newFechaLimite } : {}),
+      });
+      return true;
+    };
+
+    guardRef.current = {
+      hasUnsavedChanges,
+      saveChanges,
+      entityLabel: isCreating ? 'la nueva interacción' : `la interacción "${selectedInteraccion?.asunto || ''}"`,
+    };
+
+    return () => {
+      if (guardRef) guardRef.current = null;
+    };
+  });
+
   if (!isCreating && !selectedInteraccion) return null;
 
   // ── CREATION MODE ─────────────────────────────────────────────────────────
@@ -129,40 +279,6 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
     const draftParticipantesList = contactos.filter(
       (c) => c.id && draftContactoIds.includes(c.id)
     );
-
-    const handleCreate = async () => {
-      if (!draftAsunto.trim()) return;
-      if (!onCreateInteraccion) return;
-      setIsSaving(true);
-      try {
-        const empresaIds = Array.from(
-          new Set(
-            contactos
-              .filter((c) => c.id && draftContactoIds.includes(c.id))
-              .map((c) => c.empresaId)
-              .filter(Boolean) as string[]
-          )
-        );
-        await onCreateInteraccion({
-          asunto: draftAsunto.trim(),
-          tipo: draftTipo as any,
-          fecha: draftFecha,
-          fechaLimite: draftFechaLimite || null,
-          lugar: draftLugar.trim() || undefined,
-          descripcion: localDescripcion,
-          estado: draftEstado as any,
-          resolucion: localResolucion,
-          contactoId: draftContactoIds[0] || '',
-          contactoIds: draftContactoIds,
-          empresaIds,
-          pasos: draftPasos,
-          tags: draftTags,
-          fecha_creacion: new Date().toISOString(),
-        });
-      } finally {
-        setIsSaving(false);
-      }
-    };
 
     return (
       <div
@@ -241,6 +357,12 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
 
           {/* Body creación */}
           <div className="px-5 py-3.5 space-y-3 flex-1 min-h-0 overflow-y-auto">
+            {createError && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{createError}</span>
+              </div>
+            )}
             <div className="space-y-3">
               {/* Lugar y Fecha Límite en rejilla 2 columnas */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -457,7 +579,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
               Cancelar
             </button>
             <button
-              onClick={handleCreate}
+              onClick={() => handleCreate()}
               disabled={!draftAsunto.trim() || isSaving}
               className="px-5 py-1.5 bg-amber-600 text-white font-bold rounded-lg hover:bg-amber-700 transition-colors shadow-xs text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -477,19 +599,6 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
       descripcion: localDescripcion,
       resolucion: localResolucion,
     });
-  };
-
-  const handleCloseConGuardado = () => {
-    const isDescChanged = localDescripcion !== selectedInteraccion.descripcion;
-    const isResChanged = localResolucion !== (selectedInteraccion.resolucion || '');
-    if (isDescChanged || isResChanged) {
-      onUpdateInteraccion({
-        ...selectedInteraccion,
-        descripcion: localDescripcion,
-        resolucion: localResolucion,
-      });
-    }
-    onClose();
   };
 
   const actualizarPasosYFechaLimite = (nuevosPasos: PasoInteraccion[]) => {
@@ -520,7 +629,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
   return (
     <div
       className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex overflow-hidden transition-opacity duration-300"
-      onClick={handleCloseConGuardado}
+      onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -569,7 +678,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
             {hasHistory && (
               <button
                 type="button"
-                onClick={handleCloseConGuardado}
+                onClick={onClose}
                 title="Volver a la ficha anterior"
                 className="px-2.5 py-1 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700/80 bg-amber-700/50 transition-all cursor-pointer flex items-center gap-1 text-xs font-bold border border-amber-500/40"
               >
@@ -578,7 +687,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
               </button>
             )}
             <button
-              onClick={handleCloseConGuardado}
+              onClick={onClose}
               title={hasHistory ? "Volver a la ficha anterior" : "Cerrar"}
               className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
             >
@@ -599,6 +708,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                   "¿Eliminar Interacción?",
                   `¿Estás seguro de que deseas eliminar permanentemente esta interacción con asunto "${selectedInteraccion.asunto}"? Esta acción no se puede deshacer.`,
                   () => {
+                    if (guardRef) guardRef.current = null;
                     onDeleteInteraccion(selectedInteraccion.id!);
                     onClose();
                   }
@@ -1023,7 +1133,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
             {selectedInteraccion.estado === 'completada' ? 'Reabrir como Pendiente' : '✓ Marcar como Completada'}
           </button>
           <button
-            onClick={handleCloseConGuardado}
+            onClick={onClose}
             className="px-4 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold rounded-lg hover:bg-slate-50 transition-colors shadow-xs text-xs cursor-pointer"
           >
             Cerrar

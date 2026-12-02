@@ -10,7 +10,16 @@ import { ContactoDetailModal } from './modals/ContactoDetailModal';
 import { InteraccionDetailModal } from './modals/InteraccionDetailModal';
 import { ConfirmDialog, ConfirmDialogState } from './modals/ConfirmDialog';
 
+export interface ActiveFichaGuard {
+  hasUnsavedChanges: () => boolean;
+  saveChanges: () => Promise<boolean>;
+  entityLabel: string;
+}
+
 export interface FichasModalesProps {
+  // Active ficha unsaved-changes guard ref
+  activeFichaGuardRef?: React.MutableRefObject<ActiveFichaGuard | null>;
+
   // Detail Overlay States
   selectedEmpresa: Empresa | null;
   selectedContacto: Contacto | null;
@@ -70,6 +79,7 @@ export interface FichasModalesProps {
 }
 
 export const FichasModales: React.FC<FichasModalesProps> = ({
+  activeFichaGuardRef,
   selectedEmpresa,
   selectedContacto,
   selectedInteraccion,
@@ -169,6 +179,7 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
   return (
     <>
       <EmpresaDetailModal
+        guardRef={activeFichaGuardRef}
         selectedEmpresa={selectedEmpresa}
         isCreating={isCreatingEmpresa}
         onCreateEmpresa={onCreateEmpresa}
@@ -200,6 +211,7 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
       />
 
       <ContactoDetailModal
+        guardRef={activeFichaGuardRef}
         selectedContacto={selectedContacto}
         onClose={onCloseContacto}
         empresas={empresas}
@@ -217,6 +229,7 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
       />
 
       <InteraccionDetailModal
+        guardRef={activeFichaGuardRef}
         selectedInteraccion={selectedInteraccion}
         onClose={onCloseInteraccion}
         empresas={empresas}

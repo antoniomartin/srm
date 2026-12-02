@@ -29,7 +29,8 @@ import { ContactCard } from './components/ContactCard';
 import { InteractionCard } from './components/InteractionCard';
 import { CustomCalendar } from './components/CustomCalendar';
 import { LeafletMap } from './components/LeafletMap';
-import { FichasModales } from './components/FichasModales';
+import { FichasModales, ActiveFichaGuard } from './components/FichasModales';
+import { ConfirmDialog, ConfirmDialogState } from './components/modals/ConfirmDialog';
 import { SearchSelect } from './components/SearchSelect';
 import { SearchableEmpresaFilter } from './components/SearchableEmpresaFilter';
 import { PinLocationMapModal } from './components/PinLocationMapModal';
@@ -151,6 +152,51 @@ export default function App() {
   // Modal History Stack for Back Navigation
   const [modalHistory, setModalHistory] = useState<Array<{ type: 'empresa' | 'contacto' | 'interaccion'; id: string }>>([]);
 
+  // Protección global ante cambios sin guardar al salir/cerrar una ficha
+  const activeFichaGuardRef = useRef<ActiveFichaGuard | null>(null);
+  const isSavingBeforeExitRef = useRef(false);
+  const [unsavedDialogState, setUnsavedDialogState] = useState<ConfirmDialogState>({
+    isOpen: false,
+    title: '',
+    message: '',
+    onConfirm: () => {},
+  });
+
+  const requestGuardedAction = (action: () => void, options?: { skipGuard?: boolean }) => {
+    const guard = activeFichaGuardRef.current;
+    if (options?.skipGuard || !guard || !guard.hasUnsavedChanges()) {
+      action();
+      return;
+    }
+
+    setUnsavedDialogState({
+      isOpen: true,
+      title: '¿Guardar cambios antes de salir?',
+      message: `Has introducido datos en ${guard.entityLabel} que todavía no se han guardado. ¿Quieres guardarlos antes de cerrar la ficha?`,
+      confirmLabel: 'Guardar y salir',
+      secondaryLabel: 'Salir sin guardar',
+      cancelLabel: 'Seguir editando',
+      isDestructive: false,
+      isSecondaryDestructive: true,
+      onConfirm: async () => {
+        isSavingBeforeExitRef.current = true;
+        try {
+          const saved = await guard.saveChanges();
+          if (saved) {
+            activeFichaGuardRef.current = null;
+            action();
+          }
+        } finally {
+          isSavingBeforeExitRef.current = false;
+        }
+      },
+      onSecondaryAction: () => {
+        activeFichaGuardRef.current = null;
+        action();
+      },
+    });
+  };
+
   const popModalHistory = () => {
     setModalHistory(prev => {
       if (prev.length === 0) return [];
@@ -173,96 +219,108 @@ export default function App() {
     });
   };
 
-  const handleOpenEmpresa = (id: string | null, options?: { clearHistory?: boolean }) => {
+  const handleOpenEmpresa = (id: string | null, options?: { clearHistory?: boolean; skipGuard?: boolean }) => {
     if (id) {
-      if (options?.clearHistory) {
-        setModalHistory([]);
-      } else {
-        if (selectedInterId) {
-          setModalHistory(prev => [...prev, { type: 'interaccion', id: selectedInterId }]);
-        } else if (selectedContId) {
-          setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
-        } else if (selectedEmpId && selectedEmpId !== id) {
-          setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+      requestGuardedAction(() => {
+        if (options?.clearHistory) {
+          setModalHistory([]);
+        } else {
+          if (selectedInterId) {
+            setModalHistory(prev => [...prev, { type: 'interaccion', id: selectedInterId }]);
+          } else if (selectedContId) {
+            setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
+          } else if (selectedEmpId && selectedEmpId !== id) {
+            setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+          }
         }
-      }
-      setSelectedEmpId(id);
-      setSelectedContactoId(null);
-      setSelectedInterId(null);
-      setIsCreatingEmpresa(false);
-      setIsCreatingContacto(false);
-      setIsCreatingInteraccion(false);
+        setSelectedEmpId(id);
+        setSelectedContactoId(null);
+        setSelectedInterId(null);
+        setIsCreatingEmpresa(false);
+        setIsCreatingContacto(false);
+        setIsCreatingInteraccion(false);
+      }, { skipGuard: options?.skipGuard });
     } else {
       handleCloseEmpresa();
     }
   };
 
-  const handleOpenContacto = (id: string | null, options?: { clearHistory?: boolean }) => {
+  const handleOpenContacto = (id: string | null, options?: { clearHistory?: boolean; skipGuard?: boolean }) => {
     if (id) {
-      if (options?.clearHistory) {
-        setModalHistory([]);
-      } else {
-        if (selectedInterId) {
-          setModalHistory(prev => [...prev, { type: 'interaccion', id: selectedInterId }]);
-        } else if (selectedEmpId) {
-          setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
-        } else if (selectedContId && selectedContId !== id) {
-          setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
+      requestGuardedAction(() => {
+        if (options?.clearHistory) {
+          setModalHistory([]);
+        } else {
+          if (selectedInterId) {
+            setModalHistory(prev => [...prev, { type: 'interaccion', id: selectedInterId }]);
+          } else if (selectedEmpId) {
+            setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+          } else if (selectedContId && selectedContId !== id) {
+            setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
+          }
         }
-      }
-      setSelectedContactoId(id);
-      setSelectedEmpId(null);
-      setSelectedInterId(null);
-      setIsCreatingEmpresa(false);
-      setIsCreatingContacto(false);
-      setIsCreatingInteraccion(false);
+        setSelectedContactoId(id);
+        setSelectedEmpId(null);
+        setSelectedInterId(null);
+        setIsCreatingEmpresa(false);
+        setIsCreatingContacto(false);
+        setIsCreatingInteraccion(false);
+      }, { skipGuard: options?.skipGuard });
     } else {
       handleCloseContacto();
     }
   };
 
-  const handleOpenInteraccion = (id: string | null, options?: { clearHistory?: boolean }) => {
+  const handleOpenInteraccion = (id: string | null, options?: { clearHistory?: boolean; skipGuard?: boolean }) => {
     if (id) {
-      if (options?.clearHistory) {
-        setModalHistory([]);
-      } else {
-        if (selectedContId) {
-          setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
-        } else if (selectedEmpId) {
-          setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
-        } else if (selectedInterId && selectedInterId !== id) {
-          setModalHistory(prev => [...prev, { type: 'interaccion', id: selectedInterId }]);
+      requestGuardedAction(() => {
+        if (options?.clearHistory) {
+          setModalHistory([]);
+        } else {
+          if (selectedContId) {
+            setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
+          } else if (selectedEmpId) {
+            setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+          } else if (selectedInterId && selectedInterId !== id) {
+            setModalHistory(prev => [...prev, { type: 'interaccion', id: selectedInterId }]);
+          }
         }
-      }
-      setSelectedInterId(id);
-      setSelectedEmpId(null);
-      setSelectedContactoId(null);
-      setIsCreatingEmpresa(false);
-      setIsCreatingContacto(false);
-      setIsCreatingInteraccion(false);
+        setSelectedInterId(id);
+        setSelectedEmpId(null);
+        setSelectedContactoId(null);
+        setIsCreatingEmpresa(false);
+        setIsCreatingContacto(false);
+        setIsCreatingInteraccion(false);
+      }, { skipGuard: options?.skipGuard });
     } else {
       handleCloseInteraccion();
     }
   };
 
   const handleCloseEmpresa = () => {
-    setSelectedEmpId(null);
-    setIsCreatingEmpresa(false);
-    setCreatingEmpresaInitial(null);
-    popModalHistory();
+    requestGuardedAction(() => {
+      setSelectedEmpId(null);
+      setIsCreatingEmpresa(false);
+      setCreatingEmpresaInitial(null);
+      popModalHistory();
+    });
   };
 
   const handleCloseContacto = () => {
-    setSelectedContactoId(null);
-    setIsCreatingContacto(false);
-    setCreatingContactoInitial(null);
-    popModalHistory();
+    requestGuardedAction(() => {
+      setSelectedContactoId(null);
+      setIsCreatingContacto(false);
+      setCreatingContactoInitial(null);
+      popModalHistory();
+    });
   };
 
   const handleCloseInteraccion = () => {
-    setSelectedInterId(null);
-    setIsCreatingInteraccion(false);
-    popModalHistory();
+    requestGuardedAction(() => {
+      setSelectedInterId(null);
+      setIsCreatingInteraccion(false);
+      popModalHistory();
+    });
   };
 
   // Creation Modals
@@ -345,26 +403,34 @@ export default function App() {
   };
 
   const handleNavClick = (tab: 'empresas' | 'contactos' | 'interacciones' | 'mapa' | 'etiquetas' | 'configuracion' | 'supervision') => {
-    closeAllFichasYModales();
-    setCurrentTab(tab);
-    setQuickFilter('');
+    requestGuardedAction(() => {
+      closeAllFichasYModales();
+      setCurrentTab(tab);
+      setQuickFilter('');
+    });
   };
 
   const handleOpenCalendarNav = () => {
-    closeAllFichasYModales();
-    setShowCalendarModal(true);
+    requestGuardedAction(() => {
+      closeAllFichasYModales();
+      setShowCalendarModal(true);
+    });
   };
 
   const handleOpenAlertsNav = () => {
-    closeAllFichasYModales();
-    setShowAlertsModal(true);
+    requestGuardedAction(() => {
+      closeAllFichasYModales();
+      setShowAlertsModal(true);
+    });
   };
 
   const handleCreateNav = () => {
-    closeAllFichasYModales();
-    if (currentTab === 'empresas') handleOpenCreateEmpresa();
-    else if (currentTab === 'contactos') handleOpenCreateContacto();
-    else handleOpenCreateInteraccion();
+    requestGuardedAction(() => {
+      closeAllFichasYModales();
+      if (currentTab === 'empresas') handleOpenCreateEmpresa(true);
+      else if (currentTab === 'contactos') handleOpenCreateContacto(undefined, true);
+      else handleOpenCreateInteraccion(true);
+    });
   };
 
   useEffect(() => {
@@ -649,18 +715,44 @@ export default function App() {
     persistDefaultUsers();
   }, [user, isSuperadminUser]);
 
-  // Escape key listener for search, alerts and calendar modal dismissal
+  // Escape key listener for search, alerts, calendar and active fichas (with unsaved changes protection)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowSearchModal(false);
-        setShowAlertsModal(false);
-        setShowCalendarModal(false);
-        setPinningEmpresa(null);
+        if (unsavedDialogState.isOpen) {
+          setUnsavedDialogState((prev) => ({ ...prev, isOpen: false }));
+          return;
+        }
+        if (showSearchModal || showAlertsModal || showCalendarModal || pinningEmpresa) {
+          setShowSearchModal(false);
+          setShowAlertsModal(false);
+          setShowCalendarModal(false);
+          setPinningEmpresa(null);
+          return;
+        }
+        if (selectedInterId || isCreatingInteraccion) {
+          handleCloseInteraccion();
+        } else if (selectedContId || isCreatingContacto) {
+          handleCloseContacto();
+        } else if (selectedEmpId || isCreatingEmpresa) {
+          handleCloseEmpresa();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
+  });
+
+  // Advertencia nativa del navegador al cerrar/recargar pestaña con datos sin guardar
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (activeFichaGuardRef.current?.hasUnsavedChanges()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, []);
 
   // 2. Real-time Collections Synchronization (Soporta modo supervisión)
@@ -1584,103 +1676,113 @@ export default function App() {
   }, [globalSearch, empresas, contactos, interacciones]);
 
   // Company Creation Handler with Full Modal
-  const handleOpenCreateEmpresa = () => {
-    setIsCreatingEmpresa(true);
-    setSelectedEmpId(null);
-    setCreatingEmpresaInitial({
-      id: '',
-      nombre: '',
-      tipo: 'fabricante',
-      estado: 'prospecto',
-      nit: '',
-      direccion: '',
-      cp: '',
-      ciudad: '',
-      provincia: '',
-      pais: 'España',
-      telefono: '',
-      email: '',
-      web: '',
-      grupo: '',
-      notas: '',
-      tags: [],
-      esTambien: [],
-      unspscCodes: [],
-      fecha_creacion: new Date().toISOString(),
-    });
+  const handleOpenCreateEmpresa = (skipGuard = false) => {
+    requestGuardedAction(() => {
+      setIsCreatingEmpresa(true);
+      setSelectedEmpId(null);
+      setCreatingEmpresaInitial({
+        id: '',
+        nombre: '',
+        tipo: 'fabricante',
+        estado: 'prospecto',
+        nit: '',
+        direccion: '',
+        cp: '',
+        ciudad: '',
+        provincia: '',
+        pais: 'España',
+        telefono: '',
+        email: '',
+        web: '',
+        grupo: '',
+        notas: '',
+        tags: [],
+        esTambien: [],
+        unspscCodes: [],
+        fecha_creacion: new Date().toISOString(),
+      });
+    }, { skipGuard });
   };
 
   const handleCreateEmpresa = async (empresaData: Omit<Empresa, 'id'>) => {
     const newId = await saveDocument('empresas', empresaData);
     setIsCreatingEmpresa(false);
     setCreatingEmpresaInitial(null);
-    if (newId) {
-      handleOpenEmpresa(newId);
+    if (!isSavingBeforeExitRef.current && newId) {
+      handleOpenEmpresa(newId, { skipGuard: true });
     }
     return newId;
   };
 
   // Contact Creation Handler with Full Modal
-  const handleOpenCreateContacto = (empresaId?: string) => {
-    if (selectedEmpId) {
-      setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
-    }
-    setIsCreatingContacto(true);
-    setSelectedContactoId(null);
-    setSelectedEmpId(null);
-    setCreatingContactoInitial({
-      id: '',
-      nombre: '',
-      empresaId: empresaId || selectedEmpId || '',
-      cargo: '',
-      reportaA: null,
-      telefono: '',
-      email: '',
-      linkedin: '',
-      foto: '',
-      notas: '',
-      estado: 'activo',
-      motivoInactivo: '',
-      empresaConocido: [],
-      empresasAnteriores: [],
-      intereses: [],
-      empresaIds: [],
-      fecha_creacion: new Date().toISOString(),
-    });
+  const handleOpenCreateContacto = (empresaId?: string, skipGuard = false) => {
+    requestGuardedAction(() => {
+      if (selectedEmpId) {
+        setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+      }
+      setIsCreatingContacto(true);
+      setSelectedContactoId(null);
+      setSelectedEmpId(null);
+      setCreatingContactoInitial({
+        id: '',
+        nombre: '',
+        empresaId: empresaId || selectedEmpId || '',
+        cargo: '',
+        reportaA: null,
+        telefono: '',
+        email: '',
+        linkedin: '',
+        foto: '',
+        notas: '',
+        estado: 'activo',
+        motivoInactivo: '',
+        empresaConocido: [],
+        empresasAnteriores: [],
+        intereses: [],
+        empresaIds: [],
+        fecha_creacion: new Date().toISOString(),
+      });
+    }, { skipGuard });
   };
 
   const handleCreateContacto = async (contactData: Omit<Contacto, 'id'>) => {
     const newId = await saveDocument('contactos', contactData);
     setIsCreatingContacto(false);
     setCreatingContactoInitial(null);
-    if (modalHistory.length > 0) {
-      popModalHistory();
-    } else if (newId) {
-      handleOpenContacto(newId);
+    if (!isSavingBeforeExitRef.current) {
+      if (modalHistory.length > 0) {
+        popModalHistory();
+      } else if (newId) {
+        handleOpenContacto(newId, { skipGuard: true });
+      }
     }
     return newId;
   };
 
   // Create Interaction — open full modal in creation mode
-  const handleOpenCreateInteraccion = () => {
-    if (selectedContId) {
-      setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
-    } else if (selectedEmpId) {
-      setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
-    }
-    setIsCreatingInteraccion(true);
-    setSelectedInterId(null);
-    setSelectedContactoId(null);
-    setSelectedEmpId(null);
+  const handleOpenCreateInteraccion = (skipGuard = false) => {
+    requestGuardedAction(() => {
+      if (selectedContId) {
+        setModalHistory(prev => [...prev, { type: 'contacto', id: selectedContId }]);
+      } else if (selectedEmpId) {
+        setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
+      }
+      setIsCreatingInteraccion(true);
+      setSelectedInterId(null);
+      setSelectedContactoId(null);
+      setSelectedEmpId(null);
+    }, { skipGuard });
   };
 
   const handleCreateInteraccion = async (interData: Omit<Interaccion, 'id'>) => {
     const newId = await saveDocument('interacciones', interData);
     setIsCreatingInteraccion(false);
-    if (modalHistory.length > 0) {
-      popModalHistory();
-    } else if (newId) {
-      handleOpenInteraccion(newId as string);
+    if (!isSavingBeforeExitRef.current) {
+      if (modalHistory.length > 0) {
+        popModalHistory();
+      } else if (newId) {
+        handleOpenInteraccion(newId as string, { skipGuard: true });
+      }
     }
     return newId as string | undefined;
   };
@@ -4043,6 +4145,7 @@ export default function App() {
 
       {/* Detail Overlay Modules */}
       <FichasModales 
+        activeFichaGuardRef={activeFichaGuardRef}
         selectedEmpresa={
           isCreatingEmpresa
             ? (creatingEmpresaInitial as Empresa || {
@@ -4082,10 +4185,10 @@ export default function App() {
         onOpenEmpresa={(id) => handleOpenEmpresa(id)}
         isCreatingEmpresa={isCreatingEmpresa}
         onCreateEmpresa={handleCreateEmpresa}
-        onOpenCreateEmpresa={handleOpenCreateEmpresa}
+        onOpenCreateEmpresa={() => handleOpenCreateEmpresa()}
         isCreatingContacto={isCreatingContacto}
         onCreateContacto={handleCreateContacto}
-        onOpenCreateContacto={handleOpenCreateContacto}
+        onOpenCreateContacto={(empId) => handleOpenCreateContacto(empId)}
         isCreatingInteraccion={isCreatingInteraccion}
         onCreateInteraccion={handleCreateInteraccion}
         allInteractionTags={availableInteraccionTags.map(t => t.name)}
@@ -4667,6 +4770,12 @@ export default function App() {
           onAddEmpresaRapida={handleQuickAddEmpresa}
         />
       )}
+
+      {/* Diálogo global de confirmación de cambios sin guardar */}
+      <ConfirmDialog
+        state={unsavedDialogState}
+        onClose={() => setUnsavedDialogState((prev) => ({ ...prev, isOpen: false }))}
+      />
 
       {/* Toast Notice for Export */}
       {exportNotice && (

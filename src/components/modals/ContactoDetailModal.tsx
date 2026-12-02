@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { 
   X, Trash2, Phone, Mail, ExternalLink, AlertCircle, Plus, Tag,
   Briefcase, UserCheck, UserX, User, Building2, Camera, ArrowLeft,
@@ -12,11 +12,13 @@ import {
 import md5 from 'blueimp-md5';
 import { Contacto, Empresa, Interaccion, NotaItem } from '../../types';
 import { SearchSelect } from '../SearchSelect';
-import { NotasManager } from '../NotasManager';
+import { NotasManager, NotasDraftHandle } from '../NotasManager';
 import { TagInput } from '../TagInput';
 import { ShareContactModal } from './ShareContactModal';
+import type { ActiveFichaGuard } from '../FichasModales';
 
 export interface ContactoDetailModalProps {
+  guardRef?: React.MutableRefObject<ActiveFichaGuard | null>;
   selectedContacto: Contacto | null;
   isCreating?: boolean;
   onClose: () => void;
@@ -42,6 +44,7 @@ export interface ContactoDetailModalProps {
 }
 
 export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
+  guardRef,
   selectedContacto,
   isCreating = false,
   onClose,
@@ -112,6 +115,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   const [newInteresesInput, setNewInteresesInput] = useState('');
   const [showInteresesSuggestions, setShowInteresesSuggestions] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const notasDraftRef = useRef<NotasDraftHandle | null>(null);
 
   const empresaNombre = useMemo(() => {
     const empId = localEmpresaId || selectedContacto?.empresaId;
@@ -317,23 +321,27 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     await handleInlineSave(field, updatedTags);
   };
 
-  const handleSaveNewContacto = async () => {
+  const handleSaveNewContacto = async (notasOverride?: { historial: NotaItem[]; serialized: string } | null): Promise<boolean> => {
     if (!localNombre.trim()) {
       setCreateError('El nombre completo del contacto es obligatorio.');
-      return;
+      return false;
     }
     if (!localEmpresaId) {
       setCreateError('Debes seleccionar la empresa a la que pertenece el contacto.');
-      return;
+      return false;
     }
     if (duplicateContacto) {
       setCreateError(`Ya existe un contacto con estos datos: "${duplicateContacto.nombre}".`);
-      return;
+      return false;
     }
 
     setCreateError(null);
     setIsSavingNew(true);
     try {
+      const committedNotas = notasOverride || notasDraftRef.current?.commitDraft() || null;
+      const finalNotas = committedNotas ? committedNotas.serialized : localNotas.trim();
+      const finalNotasHistorial = committedNotas ? committedNotas.historial : localNotasHistorial;
+
       const newContactData: Omit<Contacto, 'id'> = {
         nombre: localNombre.trim(),
         empresaId: localEmpresaId,
@@ -343,8 +351,8 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         email: localEmail.trim(),
         linkedin: localLinkedin.trim(),
         foto: localFoto.trim(),
-        notas: localNotas.trim(),
-        notasHistorial: localNotasHistorial,
+        notas: finalNotas,
+        notasHistorial: finalNotasHistorial,
         estado: localEstado,
         motivoInactivo: localEstado === 'inactivo' ? localMotivoInactivo.trim() : '',
         empresaConocido: localEmpresaConocido,
@@ -355,15 +363,104 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         fecha_creacion: new Date().toISOString(),
       };
 
+      if (guardRef) guardRef.current = null;
       if (onCreateContacto) {
         await onCreateContacto(newContactData);
       }
+      return true;
     } catch (err: any) {
       setCreateError(err.message || 'Error al guardar el contacto.');
+      return false;
     } finally {
       setIsSavingNew(false);
     }
   };
+
+  // Registrar protección contra pérdida de datos sin guardar
+  useEffect(() => {
+    if (!guardRef) return;
+    if (!selectedContacto && !isCreating) {
+      guardRef.current = null;
+      return;
+    }
+
+    const hasUnsavedChanges = (): boolean => {
+      if (notasDraftRef.current?.hasDraft()) return true;
+
+      if (isCreating) {
+        const initEmpId = selectedContacto?.empresaId || '';
+        return Boolean(
+          localNombre.trim() ||
+          localCargo.trim() ||
+          localTelefono.trim() ||
+          localEmail.trim() ||
+          localLinkedin.trim() ||
+          localFoto.trim() ||
+          localNotas.trim() ||
+          localNotasHistorial.length > 0 ||
+          localMotivoInactivo.trim() ||
+          localEmpresaConocido.length > 0 ||
+          localEmpresasAnteriores.length > 0 ||
+          localIntereses.length > 0 ||
+          localTags.length > 0 ||
+          localEmpresaIds.length > 0 ||
+          localReportaA ||
+          localEstado !== 'activo' ||
+          localEmpresaId !== initEmpId
+        );
+      }
+
+      if (!selectedContacto) return false;
+
+      const textFieldsChanged =
+        localNombre !== (selectedContacto.nombre || '') ||
+        localCargo !== (selectedContacto.cargo || '') ||
+        localTelefono !== (selectedContacto.telefono || '') ||
+        localEmail !== (selectedContacto.email || '') ||
+        localLinkedin !== (selectedContacto.linkedin || '') ||
+        localMotivoInactivo !== (selectedContacto.motivoInactivo || '');
+
+      const inlineFormChanged = Boolean(
+        showAddInterFormCont && (newInterFormCont.asunto.trim() || newInterFormCont.descripcion.trim())
+      );
+
+      return textFieldsChanged || inlineFormChanged;
+    };
+
+    const saveChanges = async (): Promise<boolean> => {
+      if (isCreating) {
+        return handleSaveNewContacto();
+      }
+      if (!selectedContacto?.id) return true;
+
+      const committedNotas = notasDraftRef.current?.commitDraft();
+      const updated: Contacto = {
+        ...selectedContacto,
+        nombre: localNombre,
+        cargo: localCargo,
+        telefono: localTelefono,
+        email: localEmail,
+        linkedin: localLinkedin,
+        motivoInactivo: localMotivoInactivo,
+        ...(committedNotas
+          ? { notas: committedNotas.serialized, notasHistorial: committedNotas.historial }
+          : {}),
+      };
+
+      await onUpdateContacto(updated);
+      return true;
+    };
+
+    guardRef.current = {
+      hasUnsavedChanges,
+      saveChanges,
+      entityLabel: isCreating ? 'el nuevo contacto' : `el contacto "${localNombre || selectedContacto?.nombre || ''}"`,
+    };
+
+    return () => {
+      if (guardRef) guardRef.current = null;
+    };
+  });
 
   if (!selectedContacto && !isCreating) return null;
 
@@ -519,6 +616,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                       "¿Eliminar Contacto?",
                       `¿Estás seguro de que deseas eliminar permanentemente al contacto "${localNombre || selectedContacto.nombre}"? Esta acción no se puede deshacer.`,
                       () => {
+                        if (guardRef) guardRef.current = null;
                         onDeleteContacto(selectedContacto.id!);
                         onClose();
                       }
@@ -871,6 +969,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                 title="Notas y Acuerdos del Contacto"
                 placeholder="Escribe comentarios, acuerdos o notas sobre este contacto..."
                 isCreating={isCreating}
+                draftRef={notasDraftRef}
               />
             </div>
 
@@ -1511,7 +1610,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={handleSaveNewContacto}
+                  onClick={() => handleSaveNewContacto()}
                   disabled={isSavingNew || !localNombre.trim() || !localEmpresaId || !!duplicateContacto}
                   title={duplicateContacto ? 'Ya existe un contacto con estos datos' : undefined}
                   className={`px-5 py-2 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-sm ${

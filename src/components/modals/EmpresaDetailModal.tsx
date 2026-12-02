@@ -15,8 +15,9 @@ import {
 } from '../../types';
 import { UNSPSC_SEGMENTS, searchUnspscCatalog } from '../../data/unspscData';
 import { OrganigramaTree } from './OrganigramaTree';
-import { NotasManager } from '../NotasManager';
+import { NotasManager, NotasDraftHandle } from '../NotasManager';
 import { checkVatVies } from '../../services/viesService';
+import type { ActiveFichaGuard } from '../FichasModales';
 
 const PAISES = [
   "España", "Portugal", "Francia", "Alemania", "Italia", "Reino Unido", 
@@ -191,6 +192,7 @@ const RelacionAutocomplete: React.FC<RelacionAutocompleteProps> = ({
 };
 
 export interface EmpresaDetailModalProps {
+  guardRef?: React.MutableRefObject<ActiveFichaGuard | null>;
   selectedEmpresa: Empresa | null;
   isCreating?: boolean;
   onCreateEmpresa?: (emp: Omit<Empresa, 'id'>) => Promise<string | undefined>;
@@ -271,6 +273,7 @@ const isNameSimilar = (name1: string, name2: string): boolean => {
 };
 
 export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
+  guardRef,
   selectedEmpresa,
   isCreating = false,
   onCreateEmpresa,
@@ -397,6 +400,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   const [dynamicUnspscOptions, setDynamicUnspscOptions] = useState<UnspscCode[]>([]);
   const [isSearchingUnspsc, setIsSearchingUnspsc] = useState(false);
   const unspscDropdownRef = useRef<HTMLDivElement>(null);
+  const notasDraftRef = useRef<NotasDraftHandle | null>(null);
 
   // Creation feedback
   const [createError, setCreateError] = useState<string | null>(null);
@@ -786,19 +790,23 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     }
   };
 
-  const handleSaveNewEmpresa = async () => {
+  const handleSaveNewEmpresa = async (notasOverride?: { historial: NotaItem[]; serialized: string } | null): Promise<boolean> => {
     if (!localNombre.trim()) {
       setCreateError('El nombre o razón social del proveedor es obligatorio.');
-      return;
+      return false;
     }
     if (duplicateEmpresa) {
       setCreateError(`Ya existe un proveedor registrado con estos datos: "${duplicateEmpresa.nombre}".`);
-      return;
+      return false;
     }
 
     setCreateError(null);
     setIsSavingNew(true);
     try {
+      const committedNotas = notasOverride || notasDraftRef.current?.commitDraft() || null;
+      const finalNotas = committedNotas ? committedNotas.serialized : localNotas.trim();
+      const finalNotasHistorial = committedNotas ? committedNotas.historial : localNotasHistorial;
+
       const isEvalFilled = evalPlazos > 0 || evalCalidad > 0 || evalFlexibilidad > 0 || evalComentarios.trim();
       const newEmpresaData: Omit<Empresa, 'id'> = {
         nombre: localNombre.trim(),
@@ -815,8 +823,8 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         telefono: localTelefono.trim(),
         email: localEmail.trim(),
         web: localWeb.trim(),
-        notas: localNotas.trim(),
-        notasHistorial: localNotasHistorial,
+        notas: finalNotas,
+        notasHistorial: finalNotasHistorial,
         tags: localTags,
         unspscCodes: localUnspscCodes,
         facturacion: localFacturacion.trim() || undefined,
@@ -847,15 +855,189 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
         fecha_creacion: new Date().toISOString(),
       };
 
+      if (guardRef) guardRef.current = null;
       if (onCreateEmpresa) {
         await onCreateEmpresa(newEmpresaData);
       }
+      return true;
     } catch (err: any) {
       setCreateError(err.message || 'Error al guardar el proveedor.');
+      return false;
     } finally {
       setIsSavingNew(false);
     }
   };
+
+  // Registrar protección contra pérdida de datos sin guardar
+  useEffect(() => {
+    if (!guardRef) return;
+    if (!selectedEmpresa && !isCreating) {
+      guardRef.current = null;
+      return;
+    }
+
+    const hasUnsavedChanges = (): boolean => {
+      if (notasDraftRef.current?.hasDraft()) return true;
+
+      if (isCreating) {
+        const initTipo = selectedEmpresa?.tipo || 'fabricante';
+        const initEstado = selectedEmpresa?.estado || 'prospecto';
+        const initPais = selectedEmpresa?.pais || 'España';
+        return Boolean(
+          localNombre.trim() ||
+          localNit.trim() ||
+          localGrupo.trim() ||
+          localDireccion.trim() ||
+          localCp.trim() ||
+          localCiudad.trim() ||
+          localProvincia.trim() ||
+          localTelefono.trim() ||
+          localEmail.trim() ||
+          localWeb.trim() ||
+          localNotas.trim() ||
+          localNotasHistorial.length > 0 ||
+          localTags.length > 0 ||
+          localUnspscCodes.length > 0 ||
+          localEsTambien.length > 0 ||
+          localFacturacion.trim() ||
+          localEmpleados.trim() ||
+          localAnoFundacion.trim() ||
+          localFormaJuridica.trim() ||
+          localCnae.trim() ||
+          localCapitalSocial.trim() ||
+          localPlazoPago.trim() ||
+          localMetodoPago.trim() ||
+          localIban.trim() ||
+          localOtrasDirecciones.length > 0 ||
+          evalPlazos > 0 ||
+          evalCalidad > 0 ||
+          evalFlexibilidad > 0 ||
+          evalComentarios.trim() ||
+          localTipo !== initTipo ||
+          (estadoSeleccionado || localEstado) !== initEstado ||
+          (localPais.trim() || 'España') !== initPais ||
+          newSedeNombre.trim() ||
+          newSedeDireccion.trim()
+        );
+      }
+
+      if (!selectedEmpresa) return false;
+
+      const textFieldsChanged =
+        localNombre !== (selectedEmpresa.nombre || '') ||
+        localNit !== (selectedEmpresa.nit || '') ||
+        localGrupo !== (selectedEmpresa.grupo || '') ||
+        localDireccion !== (selectedEmpresa.direccion || '') ||
+        localCp !== (selectedEmpresa.cp || '') ||
+        localCiudad !== (selectedEmpresa.ciudad || '') ||
+        localProvincia !== (selectedEmpresa.provincia || '') ||
+        localPais !== (selectedEmpresa.pais || 'España') ||
+        localTelefono !== (selectedEmpresa.telefono || '') ||
+        localEmail !== (selectedEmpresa.email || '') ||
+        localWeb !== (selectedEmpresa.web || '') ||
+        localFacturacion !== (selectedEmpresa.facturacion || '') ||
+        localEmpleados !== (selectedEmpresa.empleados || '') ||
+        localAnoFundacion !== (selectedEmpresa.anoFundacion || '') ||
+        localFormaJuridica !== (selectedEmpresa.formaJuridica || '') ||
+        localCnae !== (selectedEmpresa.cnae || '') ||
+        localCapitalSocial !== (selectedEmpresa.capitalSocial || '') ||
+        localPlazoPago !== (selectedEmpresa.plazoPago || '') ||
+        localMetodoPago !== (selectedEmpresa.metodoPago || '') ||
+        localIban !== (selectedEmpresa.iban || '');
+
+      const evalChanged =
+        evalPlazos !== (selectedEmpresa.evaluacion?.plazos || 0) ||
+        evalCalidad !== (selectedEmpresa.evaluacion?.calidad || 0) ||
+        evalFlexibilidad !== (selectedEmpresa.evaluacion?.flexibilidad || 0) ||
+        evalComentarios !== (selectedEmpresa.evaluacion?.comentarios || '');
+
+      const inlineFormChanged = Boolean(
+        (showAddDocForm && (docNombre.trim() || docUrl.trim())) ||
+        (showAddInterFormEmp && (newInterFormEmp.asunto.trim() || newInterFormEmp.descripcion.trim())) ||
+        (showAddDireccionModal && (newSedeNombre.trim() || newSedeDireccion.trim()))
+      );
+
+      return textFieldsChanged || evalChanged || inlineFormChanged;
+    };
+
+    const saveChanges = async (): Promise<boolean> => {
+      if (isCreating) {
+        return handleSaveNewEmpresa();
+      }
+      if (!selectedEmpresa?.id) return true;
+
+      const committedNotas = notasDraftRef.current?.commitDraft();
+      const evalChanged =
+        evalPlazos !== (selectedEmpresa.evaluacion?.plazos || 0) ||
+        evalCalidad !== (selectedEmpresa.evaluacion?.calidad || 0) ||
+        evalFlexibilidad !== (selectedEmpresa.evaluacion?.flexibilidad || 0) ||
+        evalComentarios !== (selectedEmpresa.evaluacion?.comentarios || '');
+
+      const updated: Empresa = {
+        ...selectedEmpresa,
+        nombre: localNombre,
+        nit: localNit,
+        grupo: localGrupo,
+        direccion: localDireccion,
+        cp: localCp,
+        ciudad: localCiudad,
+        provincia: localProvincia,
+        pais: localPais,
+        telefono: localTelefono,
+        email: localEmail,
+        web: localWeb,
+        facturacion: localFacturacion,
+        empleados: localEmpleados,
+        anoFundacion: localAnoFundacion,
+        formaJuridica: localFormaJuridica,
+        cnae: localCnae,
+        capitalSocial: localCapitalSocial,
+        plazoPago: localPlazoPago,
+        metodoPago: localMetodoPago,
+        iban: localIban,
+        ...(committedNotas
+          ? { notas: committedNotas.serialized, notasHistorial: committedNotas.historial }
+          : {}),
+        ...(evalChanged
+          ? {
+              evaluacion: {
+                plazos: evalPlazos,
+                calidad: evalCalidad,
+                flexibilidad: evalFlexibilidad,
+                comentarios: evalComentarios.trim(),
+                ultimaActualizacion: new Date().toISOString(),
+              },
+            }
+          : {}),
+      };
+
+      await onUpdateEmpresa(updated);
+
+      if (showAddDocForm && docNombre.trim()) {
+        await onAddDocumento(selectedEmpresa.id, docNombre.trim(), docUrl.trim(), docCaducidad || null);
+        setDocNombre('');
+        setDocUrl('');
+        setDocCaducidad('');
+        setShowAddDocForm(false);
+      }
+
+      if (showAddDireccionModal && newSedeNombre.trim() && newSedeDireccion.trim()) {
+        await handleAddSede();
+      }
+
+      return true;
+    };
+
+    guardRef.current = {
+      hasUnsavedChanges,
+      saveChanges,
+      entityLabel: isCreating ? 'el nuevo proveedor' : `el proveedor "${localNombre || selectedEmpresa?.nombre || ''}"`,
+    };
+
+    return () => {
+      if (guardRef) guardRef.current = null;
+    };
+  });
 
   const renderStars = (currentVal: number, setVal: (v: number) => void) => (
     <div className="flex items-center gap-1.5">
@@ -1051,6 +1233,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                     "¿Eliminar Proveedor?",
                     `¿Estás seguro de que deseas eliminar permanentemente a "${selectedEmpresa.nombre}"? Esta acción borrará el proveedor y no se podrá deshacer.`,
                     () => {
+                      if (guardRef) guardRef.current = null;
                       onDeleteEmpresa(selectedEmpresa.id!);
                       onClose();
                     }
@@ -2803,6 +2986,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               title="Notas y Acuerdos del Proveedor"
               placeholder="Escribe una nueva nota, acuerdo comercial o apunte..."
               isCreating={isCreating}
+              draftRef={notasDraftRef}
             />
           </div>
 
@@ -3179,7 +3363,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={handleSaveNewEmpresa}
+                  onClick={() => handleSaveNewEmpresa()}
                   disabled={isSavingNew || !localNombre.trim() || !!duplicateEmpresa}
                   title={duplicateEmpresa ? 'Ya existe una empresa registrada con estos datos' : undefined}
                   className={`px-5 py-2 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-all shadow-sm ${
