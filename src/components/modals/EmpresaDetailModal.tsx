@@ -1350,30 +1350,49 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
             </div>
           )}
 
-          {/* Nombre de la Empresa / Razón Social (Bloque Superior Destacado) */}
-          <div className="p-3 bg-indigo-50/40 border border-indigo-100 rounded-xl">
-            <label className="block text-xs font-bold text-indigo-950 uppercase flex items-center justify-between mb-1">
-              <span className="flex items-center gap-1.5">
-                <Building2 className="w-3.5 h-3.5 text-indigo-600" />
-                Nombre de la Empresa / Razón Social *
-              </span>
-              <span className="text-[10px] text-slate-400 font-medium">
-                {isCreating ? 'Obligatorio' : 'Guardado auto'}
-              </span>
-            </label>
-            <input
-              type="text"
-              required
-              value={localNombre}
-              onChange={(e) => {
-                setLocalNombre(e.target.value);
-                setCreateError(null);
-                if (!isCreating) handleInlineSave('nombre', e.target.value);
-              }}
-              onBlur={() => !isCreating && handleBlurSave('nombre', localNombre)}
-              placeholder="Ej. Suministros Industriales Ibérica S.L."
-              className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-3 text-sm font-bold text-slate-800 focus:border-indigo-500 outline-none transition-all shadow-2xs"
-            />
+          {/* Nombre de la Empresa / Razón Social + Grupo Empresarial (Bloque Superior Destacado) */}
+          <div className="p-3 bg-indigo-50/40 border border-indigo-100 rounded-xl grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold text-indigo-950 uppercase flex items-center justify-between mb-1">
+                <span className="flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+                  Nombre de la Empresa / Razón Social *
+                </span>
+                <span className="text-[10px] text-slate-400 font-medium">
+                  {isCreating ? 'Obligatorio' : 'Guardado auto'}
+                </span>
+              </label>
+              <input
+                type="text"
+                required
+                value={localNombre}
+                onChange={(e) => {
+                  setLocalNombre(e.target.value);
+                  setCreateError(null);
+                  if (!isCreating) handleInlineSave('nombre', e.target.value);
+                }}
+                onBlur={() => !isCreating && handleBlurSave('nombre', localNombre)}
+                placeholder="Ej. Suministros Industriales Ibérica S.L."
+                className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-3 text-sm font-bold text-slate-800 focus:border-indigo-500 outline-none transition-all shadow-2xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-indigo-950 uppercase flex items-center justify-between mb-1">
+                <span>Grupo Empresarial / Consorcio</span>
+              </label>
+              <input
+                type="text"
+                value={localGrupo}
+                onChange={(e) => {
+                  setLocalGrupo(e.target.value);
+                  if (!isCreating) handleInlineSave('grupo', e.target.value);
+                }}
+                onBlur={() => !isCreating && handleBlurSave('grupo', localGrupo)}
+                placeholder="Ej. Grupo Mondragón, Holding..."
+                className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-3 text-sm text-slate-800 focus:border-indigo-500 outline-none transition-all shadow-2xs"
+              />
+            </div>
           </div>
 
           {/* Direct contact shortcuts */}
@@ -1463,22 +1482,6 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
 
           {/* Identification and Address Details */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase">
-                Grupo Empresarial / Consorcio
-              </label>
-              <input
-                type="text"
-                value={localGrupo}
-                onChange={(e) => {
-                  setLocalGrupo(e.target.value);
-                  if (!isCreating) handleInlineSave('grupo', e.target.value);
-                }}
-                onBlur={() => !isCreating && handleBlurSave('grupo', localGrupo)}
-                placeholder="Ej. Grupo Mondragón, Holding..."
-                className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all"
-              />
-            </div>
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase">
                 NIT / CIF (Identificación Fiscal)
