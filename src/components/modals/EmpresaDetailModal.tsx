@@ -1482,6 +1482,105 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
 
           {/* Identification and Address Details */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">Dirección</label>
+                <input
+                  type="text"
+                  value={localDireccion}
+                  onChange={(e) => {
+                    setLocalDireccion(e.target.value);
+                    if (!isCreating) handleInlineSave('direccion', e.target.value);
+                  }}
+                  onBlur={() => !isCreating && handleBlurSave('direccion', localDireccion)}
+                  placeholder="Ej. Polígono Industrial Las Avenidas, Nave 4"
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase">Código Postal</label>
+                  <input
+                    type="text"
+                    value={localCp}
+                    onChange={(e) => {
+                      setLocalCp(e.target.value);
+                      if (!isCreating) handleInlineSave('cp', e.target.value);
+                    }}
+                    onBlur={() => !isCreating && handleBlurSave('cp', localCp)}
+                    placeholder="28001"
+                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-500 uppercase">Ciudad</label>
+                  <input
+                    type="text"
+                    value={localCiudad}
+                    onChange={(e) => {
+                      setLocalCiudad(e.target.value);
+                      if (!isCreating) handleInlineSave('ciudad', e.target.value);
+                    }}
+                    onBlur={() => !isCreating && handleBlurSave('ciudad', localCiudad)}
+                    placeholder="Madrid"
+                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase">Provincia</label>
+                <input
+                  type="text"
+                  value={localProvincia}
+                  onChange={(e) => {
+                    setLocalProvincia(e.target.value);
+                    if (!isCreating) handleInlineSave('provincia', e.target.value);
+                  }}
+                  onBlur={() => !isCreating && handleBlurSave('provincia', localProvincia)}
+                  placeholder="Madrid"
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                />
+              </div>
+              <div className="relative">
+                <label className="block text-xs font-bold text-slate-500 uppercase">País</label>
+                <input
+                  type="text"
+                  value={localPais}
+                  onFocus={() => setShowCountrySuggestions(true)}
+                  onBlur={() => {
+                    setTimeout(() => setShowCountrySuggestions(false), 200);
+                    if (!isCreating) handleBlurSave('pais', localPais);
+                  }}
+                  onChange={(e) => {
+                    setLocalPais(e.target.value);
+                    if (!isCreating) handleInlineSave('pais', e.target.value);
+                  }}
+                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
+                  placeholder="Escribe para buscar país..."
+                />
+                {showCountrySuggestions && (
+                  <div className="absolute left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1 divide-y divide-slate-50">
+                    {PAISES.filter((p) => p.toLowerCase().includes((localPais || '').toLowerCase())).map(
+                      (p, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onMouseDown={() => {
+                            setLocalPais(p);
+                            if (!isCreating) handleInlineSave('pais', p);
+                            setShowCountrySuggestions(false);
+                          }}
+                          className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors cursor-pointer"
+                        >
+                          {p}
+                        </button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase">
                 NIT / CIF (Identificación Fiscal)
@@ -1722,104 +1821,6 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                 </div>
               </div>
             )}
-            <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase">Dirección</label>
-                <input
-                  type="text"
-                  value={localDireccion}
-                  onChange={(e) => {
-                    setLocalDireccion(e.target.value);
-                    if (!isCreating) handleInlineSave('direccion', e.target.value);
-                  }}
-                  onBlur={() => !isCreating && handleBlurSave('direccion', localDireccion)}
-                  placeholder="Ej. Polígono Industrial Las Avenidas, Nave 4"
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase">Código Postal</label>
-                  <input
-                    type="text"
-                    value={localCp}
-                    onChange={(e) => {
-                      setLocalCp(e.target.value);
-                      if (!isCreating) handleInlineSave('cp', e.target.value);
-                    }}
-                    onBlur={() => !isCreating && handleBlurSave('cp', localCp)}
-                    placeholder="28001"
-                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 uppercase">Ciudad</label>
-                  <input
-                    type="text"
-                    value={localCiudad}
-                    onChange={(e) => {
-                      setLocalCiudad(e.target.value);
-                      if (!isCreating) handleInlineSave('ciudad', e.target.value);
-                    }}
-                    onBlur={() => !isCreating && handleBlurSave('ciudad', localCiudad)}
-                    placeholder="Madrid"
-                    className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-500 uppercase">Provincia</label>
-                <input
-                  type="text"
-                  value={localProvincia}
-                  onChange={(e) => {
-                    setLocalProvincia(e.target.value);
-                    if (!isCreating) handleInlineSave('provincia', e.target.value);
-                  }}
-                  onBlur={() => !isCreating && handleBlurSave('provincia', localProvincia)}
-                  placeholder="Madrid"
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
-                />
-              </div>
-              <div className="relative">
-                <label className="block text-xs font-bold text-slate-500 uppercase">País</label>
-                <input
-                  type="text"
-                  value={localPais}
-                  onFocus={() => setShowCountrySuggestions(true)}
-                  onBlur={() => {
-                    setTimeout(() => setShowCountrySuggestions(false), 200);
-                    if (!isCreating) handleBlurSave('pais', localPais);
-                  }}
-                  onChange={(e) => {
-                    setLocalPais(e.target.value);
-                    if (!isCreating) handleInlineSave('pais', e.target.value);
-                  }}
-                  className="mt-1 w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-medium"
-                  placeholder="Escribe para buscar país..."
-                />
-                {showCountrySuggestions && (
-                  <div className="absolute left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1 divide-y divide-slate-50">
-                    {PAISES.filter((p) => p.toLowerCase().includes((localPais || '').toLowerCase())).map(
-                      (p, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onMouseDown={() => {
-                            setLocalPais(p);
-                            if (!isCreating) handleInlineSave('pais', p);
-                            setShowCountrySuggestions(false);
-                          }}
-                          className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-600 transition-colors cursor-pointer"
-                        >
-                          {p}
-                        </button>
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
           </div>
 
           {/* Datos Corporativos y Societarios */}
