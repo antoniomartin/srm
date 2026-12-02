@@ -43,6 +43,7 @@ import { Pagination } from './components/Pagination';
 import { PendingApprovalView } from './components/PendingApprovalView';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { AiConfigModal } from './components/modals/AiConfigModal';
+import { searchUnspscOnDemand } from './services/unspscService';
 
 // Utilities
 import { exportToExcel, parseExcelFile, downloadExcelTemplate, parsePasosFromExcel } from './utils/excel';
@@ -360,23 +361,14 @@ export default function App() {
     const delayDebounce = setTimeout(async () => {
       setIsSearchingMainUnspsc(true);
       try {
-        const response = await fetch("/api/unspsc/search", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: mainUnspscSearch })
-        });
-        if (response.ok) {
-          const data = await response.json();
-          if (data && Array.isArray(data.codes)) {
-            setMainUnspscResults(data.codes);
-          }
-        }
+        const codes = await searchUnspscOnDemand(mainUnspscSearch);
+        setMainUnspscResults(codes);
       } catch (err) {
         console.error("Error searching UNSPSC for main filters:", err);
       } finally {
         setIsSearchingMainUnspsc(false);
       }
-    }, 400);
+    }, 300);
 
     return () => clearTimeout(delayDebounce);
   }, [mainUnspscSearch]);

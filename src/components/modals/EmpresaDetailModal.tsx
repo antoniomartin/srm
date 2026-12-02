@@ -17,6 +17,7 @@ import { UNSPSC_SEGMENTS, searchUnspscCatalog } from '../../data/unspscData';
 import { OrganigramaTree } from './OrganigramaTree';
 import { NotasManager, NotasDraftHandle } from '../NotasManager';
 import { checkVatVies } from '../../services/viesService';
+import { searchUnspscOnDemand } from '../../services/unspscService';
 import { AiAutofillBox, ExtractedEmpresaData } from '../AiAutofillBox';
 import type { ActiveFichaGuard } from '../FichasModales';
 
@@ -501,23 +502,14 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     const delayDebounce = setTimeout(async () => {
       setIsSearchingUnspsc(true);
       try {
-        const response = await fetch('/api/unspsc/search', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: unspscSearch }),
-        });
-        if (response.ok) {
-          const data = await response.json();
-          if (data && Array.isArray(data.codes)) {
-            setDynamicUnspscOptions(data.codes);
-          }
-        }
+        const codes = await searchUnspscOnDemand(unspscSearch);
+        setDynamicUnspscOptions(codes);
       } catch (err) {
         console.error('Error searching UNSPSC:', err);
       } finally {
         setIsSearchingUnspsc(false);
       }
-    }, 400);
+    }, 300);
 
     return () => clearTimeout(delayDebounce);
   }, [unspscSearch]);
