@@ -1108,6 +1108,164 @@ Por favor, genera el an\xE1lisis y recomendaciones detalladas.
     });
   }
 });
+function extractEntityLocalFallback(entityType, rawText) {
+  const text = (rawText || "").trim();
+  const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  const urlMatch = text.match(/(?:https?:\/\/|www\.)[^\s,;<>()]+/i);
+  const linkedinMatch = text.match(/https?:\/\/(?:[a-z]+\.)?linkedin\.com\/[^\s,;<>()]+/i);
+  const phoneMatch = text.match(/(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?){2,4}\d{2,4}/);
+  const cpMatch = text.match(/\b(\d{5})\b/);
+  const nitMatch = text.match(/\b([A-HJNP-SUVW]\d{7}[0-9A-J]|\d{8}[A-Z]|[A-Z]{2}\d{8,11})\b/i);
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 1);
+  const firstLine = lines[0] || "";
+  const cleanWeb = urlMatch ? urlMatch[0].startsWith("http") ? urlMatch[0] : `https://${urlMatch[0]}` : "";
+  if (entityType === "contacto") {
+    return {
+      nombre: firstLine.length <= 60 && !firstLine.includes("@") ? firstLine : "",
+      cargo: lines[1] && lines[1].length <= 60 && !lines[1].includes("@") ? lines[1] : "",
+      telefono: phoneMatch ? phoneMatch[0].trim() : "",
+      email: emailMatch ? emailMatch[0].trim() : "",
+      linkedin: linkedinMatch ? linkedinMatch[0].trim() : "",
+      empresaNombre: "",
+      notas: "",
+      suggestedTags: []
+    };
+  }
+  return {
+    nombre: firstLine.length <= 80 && !firstLine.includes("@") ? firstLine : "",
+    nit: nitMatch ? nitMatch[0].toUpperCase() : "",
+    tipo: "",
+    formaJuridica: "",
+    direccion: "",
+    cp: cpMatch ? cpMatch[1] : "",
+    ciudad: "",
+    provincia: "",
+    pais: cpMatch ? "Espa\xF1a" : "",
+    telefono: phoneMatch ? phoneMatch[0].trim() : "",
+    email: emailMatch ? emailMatch[0].trim() : "",
+    web: cleanWeb && !cleanWeb.includes("linkedin.com") ? cleanWeb : "",
+    cnae: "",
+    iban: "",
+    plazoPago: "",
+    suggestedTags: []
+  };
+}
+app.post("/api/ai/extract-entity", async (req, res) => {
+  const { entityType = "empresa", rawText = "", imageBase64 = "", existingTags = [], apiKey: bodyApiKey } = req.body || {};
+  const headerKey = req.headers["x-gemini-api-key"];
+  const normalizedType = entityType === "contacto" ? "contacto" : "empresa";
+  if (!String(rawText).trim() && !String(imageBase64).trim()) {
+    return res.status(400).json({ error: "Proporciona texto o una imagen para extraer datos." });
+  }
+  try {
+    const ai = getGeminiClient(bodyApiKey || headerKey);
+    if (ai) {
+      const tagsContext = Array.isArray(existingTags) && existingTags.length > 0 ? `Etiquetas ya existentes en el SRM (prioriza reutilizar estas si aplican): ${existingTags.slice(0, 60).join(", ")}.` : "No hay etiquetas previas.";
+      const schemaPrompt = normalizedType === "empresa" ? `Devuelve estrictamente un objeto JSON con esta estructura exacta (usa "" si un dato no aparece, nunca inventes datos):
+{
+  "nombre": "Nombre comercial o raz\xF3n social de la empresa",
+  "nit": "NIF, CIF, VAT o identificaci\xF3n fiscal",
+  "tipo": "Uno de: fabricante, distribuidor, servicios, otros, o '' si no est\xE1 claro",
+  "formaJuridica": "Ej: Sociedad Limitada (S.L.), S.A., Aut\xF3nomo, o ''",
+  "direccion": "Calle, n\xFAmero, pol\xEDgono o nave",
+  "cp": "C\xF3digo postal",
+  "ciudad": "Localidad / ciudad",
+  "provincia": "Provincia / estado",
+  "pais": "Pa\xEDs (ej: Espa\xF1a)",
+  "telefono": "Tel\xE9fono principal",
+  "email": "Correo electr\xF3nico principal",
+  "web": "URL de la web (con https://)",
+  "cnae": "C\xF3digo/descripci\xF3n CNAE si aparece",
+  "iban": "IBAN si aparece",
+  "plazoPago": "Condiciones/plazo de pago si aparece",
+  "suggestedTags": ["hasta 4 etiquetas cortas relevantes"]
+}` : `Devuelve estrictamente un objeto JSON con esta estructura exacta (usa "" si un dato no aparece, nunca inventes datos):
+{
+  "nombre": "Nombre y apellidos del contacto",
+  "cargo": "Puesto o cargo profesional",
+  "telefono": "Tel\xE9fono directo o m\xF3vil",
+  "email": "Correo electr\xF3nico",
+  "linkedin": "URL de perfil de LinkedIn si aparece",
+  "empresaNombre": "Nombre de la empresa donde trabaja si aparece",
+  "notas": "Breve resumen \xFAtil de datos adicionales relevantes que no encajen en otros campos (o '')",
+  "suggestedTags": ["hasta 4 etiquetas cortas relevantes"]
+}`;
+      const systemInstruction = `Eres un extractor de datos de precisi\xF3n para un sistema SRM (Supplier Relationship Management).
+Tu tarea es extraer informaci\xF3n estructurada de textos libres (firmas de email, avisos legales, perfiles, presupuestos) o im\xE1genes (tarjetas de visita, capturas).
+REGLAS ESTRICTAS:
+1. NUNCA inventes ni supongas datos que no est\xE9n presentes en la entrada. Si no aparece un campo, devuelve "".
+2. ${tagsContext}
+3. ${schemaPrompt}
+4. Responde \xFAnicamente con el JSON puro, sin bloques Markdown ni texto adicional.`;
+      const parts = [];
+      if (String(rawText).trim()) {
+        parts.push({ text: `Texto a analizar:
+${String(rawText).trim()}` });
+      } else {
+        parts.push({ text: "Extrae los datos de la entidad desde la imagen adjunta." });
+      }
+      let useMultimodalModel = false;
+      if (String(imageBase64).trim()) {
+        const match = String(imageBase64).match(/^data:([^;]+);base64,(.+)$/);
+        if (match) {
+          parts.push({
+            inlineData: {
+              mimeType: match[1],
+              data: match[2]
+            }
+          });
+          useMultimodalModel = true;
+        }
+      }
+      const modelName = useMultimodalModel ? "gemini-2.5-flash" : "gemini-2.5-flash-lite";
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: [{ role: "user", parts }],
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            temperature: 0.1
+          }
+        });
+        const text = response.text || "{}";
+        let parsed = null;
+        try {
+          parsed = JSON.parse(text.trim());
+        } catch {
+          const jsonMatch = text.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            parsed = JSON.parse(jsonMatch[0]);
+          }
+        }
+        if (parsed && typeof parsed === "object") {
+          return res.json({
+            data: parsed,
+            source: "gemini",
+            model: modelName
+          });
+        }
+      } catch (geminiError) {
+        console.warn("Gemini extract-entity failed, using local regex fallback:", geminiError?.message || geminiError);
+      }
+    }
+    const fallbackData = extractEntityLocalFallback(normalizedType, String(rawText));
+    return res.json({
+      data: fallbackData,
+      source: "local_engine",
+      isFallback: true,
+      notice: !ai ? "Datos b\xE1sicos extra\xEDdos con el motor local. Configura tu clave API de Gemini para extracci\xF3n completa (incluyendo im\xE1genes y direcciones)." : "Gemini temporalmente no disponible; se extrajeron datos b\xE1sicos con el motor local."
+    });
+  } catch (error) {
+    console.error("Extract entity error:", error);
+    const fallbackData = extractEntityLocalFallback(normalizedType, String(rawText));
+    return res.json({
+      data: fallbackData,
+      source: "local_engine",
+      isFallback: true
+    });
+  }
+});
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok" });
 });
