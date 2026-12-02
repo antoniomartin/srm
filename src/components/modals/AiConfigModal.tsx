@@ -112,10 +112,16 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
-      <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
+    <div
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fadeIn"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-3xl max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col"
+      >
         {/* Modal Header */}
-        <div className="p-5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-purple-700 text-white flex items-center justify-between">
+        <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-purple-700 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2 bg-white/10 rounded-xl backdrop-blur-xs">
               <Sparkles className="w-5 h-5 text-amber-300" />
@@ -134,9 +140,9 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-5">
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
           {/* Status Indicator Banner */}
-          <div className="p-4 rounded-xl border bg-slate-50 flex items-start gap-3">
+          <div className="p-3.5 rounded-xl border bg-slate-50 flex items-center gap-3">
             <div className="p-2 rounded-lg bg-white border border-slate-200 shadow-xs">
               <Key className="w-4 h-4 text-indigo-600" />
             </div>
@@ -212,50 +218,53 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
             </div>
           </div>
 
-          {/* Step-by-step instructions */}
-          <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 text-xs text-slate-700 space-y-2 leading-relaxed">
-            <h5 className="font-bold flex items-center gap-1.5 text-slate-900">
-              <Key className="w-3.5 h-3.5 text-indigo-600" /> ¿Cómo conseguir tu clave gratuita en 1 minuto?
-            </h5>
-            <ol className="list-decimal pl-4 space-y-1 text-[11px] text-slate-600">
-              <li>
-                Abre{' '}
-                <a
-                  href="https://aistudio.google.com/app/apikey"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-semibold text-indigo-600 hover:underline inline-flex items-center gap-0.5"
-                >
-                  Google AI Studio <ExternalLink className="w-2.5 h-2.5" />
-                </a>{' '}
-                e inicia sesión con tu cuenta de Google.
-              </li>
-              <li>
-                Pulsa en <strong>«Create API key»</strong> (<em>Crear clave de API</em>) y elige un proyecto o crea uno nuevo.
-              </li>
-              <li>
-                Copia la clave generada (empieza por <code className="px-1 py-0.5 bg-slate-200/70 rounded text-[10px] font-mono">AIzaSy...</code>), pégala arriba y pulsa <strong>«Guardar y Aplicar»</strong>.
-              </li>
-            </ol>
-            <p className="text-[10px] text-slate-500 pt-0.5">
-              Es gratuita dentro de la cuota personal de Google y se guarda solo en tu navegador.
-            </p>
-          </div>
+          {/* Two-column compact info grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {/* Step-by-step instructions */}
+            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 text-xs text-slate-700 space-y-1.5 leading-relaxed">
+              <h5 className="font-bold flex items-center gap-1.5 text-slate-900">
+                <Key className="w-3.5 h-3.5 text-indigo-600" /> ¿Cómo conseguir tu clave gratuita?
+              </h5>
+              <ol className="list-decimal pl-4 space-y-1 text-[11px] text-slate-600">
+                <li>
+                  Abre{' '}
+                  <a
+                    href="https://aistudio.google.com/app/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-indigo-600 hover:underline inline-flex items-center gap-0.5"
+                  >
+                    Google AI Studio <ExternalLink className="w-2.5 h-2.5" />
+                  </a>{' '}
+                  e inicia sesión con Google.
+                </li>
+                <li>
+                  Pulsa en <strong>«Create API key»</strong> y elige o crea un proyecto.
+                </li>
+                <li>
+                  Copia la clave (<code className="px-1 py-0.5 bg-slate-200/70 rounded text-[10px] font-mono">AIzaSy...</code>), pégala arriba y pulsa <strong>«Guardar y Aplicar»</strong>.
+                </li>
+              </ol>
+              <p className="text-[10px] text-slate-500 pt-0.5">
+                Gratuita dentro de tu cuota personal; se guarda solo en tu navegador.
+              </p>
+            </div>
 
-          {/* Helper Tips */}
-          <div className="bg-indigo-50/60 border border-indigo-100/80 rounded-xl p-3.5 text-xs text-indigo-950 space-y-1 leading-relaxed">
-            <h5 className="font-bold flex items-center gap-1.5 text-indigo-900">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Ventajas del Sistema Híbrido:
-            </h5>
-            <ul className="list-disc pl-4 space-y-0.5 text-slate-600 text-[11px]">
-              <li><strong>Con API Key:</strong> Autocompletado inteligente de fichas (textos y fotos de tarjetas), informes con <em>Gemini 2.5 Flash</em> y búsqueda UNSPSC.</li>
-              <li><strong>Sin API Key:</strong> Motor SRM local que extrae datos básicos (email, teléfono, web, CP, CIF) y genera diagnósticos al instante.</li>
-            </ul>
+            {/* Helper Tips */}
+            <div className="bg-indigo-50/60 border border-indigo-100/80 rounded-xl p-3.5 text-xs text-indigo-950 space-y-1.5 leading-relaxed">
+              <h5 className="font-bold flex items-center gap-1.5 text-indigo-900">
+                <Sparkles className="w-3.5 h-3.5 text-indigo-600" /> Ventajas del Sistema Híbrido
+              </h5>
+              <ul className="list-disc pl-4 space-y-1 text-slate-600 text-[11px]">
+                <li><strong>Con API Key:</strong> Autocompletado inteligente (textos y fotos de tarjetas), informes con <em>Gemini 2.5 Flash</em> y búsqueda UNSPSC.</li>
+                <li><strong>Sin API Key:</strong> Motor local que extrae datos básicos (email, teléfono, web, CP, CIF) y genera diagnósticos al instante.</li>
+              </ul>
+            </div>
           </div>
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3 shrink-0">
           {apiKey ? (
             <button
               type="button"
