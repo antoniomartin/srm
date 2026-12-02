@@ -4,7 +4,6 @@
  */
 
 import { UnspscCode } from '../types';
-import { searchUnspscCatalog } from '../data/unspscData';
 
 type CompactRow = [string, string]; // [code, title]
 type IndexItem = [string, string, string]; // [code, title, seg2]
@@ -50,16 +49,38 @@ async function loadSegment(seg2: string): Promise<CompactRow[]> {
   }
 }
 
-export async function searchUnspscOnDemand(rawQuery: string): Promise<UnspscCode[]> {
-  const query = (rawQuery || '').trim();
-  if (!query) return [];
-
+export async function getUnspscSegmentsOnDemand(): Promise<{ segmentCode: string; name: string }[]> {
   const index = await loadIndex();
+  if (!index?.segments) return [];
+  return Object.entries(index.segments)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([segmentCode, name]) => ({ segmentCode, name }));
+}
+
+export async function searchUnspscOnDemand(rawQuery: string, segmentFilter = ''): Promise<UnspscCode[]> {
+  const query = (rawQuery || '').trim();
+  const segFilter = (segmentFilter || '').trim().slice(0, 2);
+  const index = await loadIndex();
+
+  // 0. Empty query: return segment items (if segment selected) or top official segments
+  if (!query) {
+    if (segFilter) {
+      const segName = index?.segments?.[segFilter] || `Segment ${segFilter}`;
+      const rows = await loadSegment(segFilter);
+      return rows.slice(0, 30).map(([code, name]) => ({ code, name, segment: segName }));
+    }
+    if (!index?.segments) return [];
+    return Object.entries(index.segments)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(0, 30)
+      .map(([seg2, name]) => ({ code: `${seg2}000000`, name, segment: name }));
+  }
+
   const digitsOnly = query.replace(/\D/g, '');
 
   // 1. Numeric code search (0 tokens, loads only 1 segment JSON)
   if (digitsOnly.length >= 2 && digitsOnly.length === query.replace(/\s/g, '').length) {
-    const seg2 = digitsOnly.slice(0, 2);
+    const seg2 = segFilter || digitsOnly.slice(0, 2);
     const segName = index?.segments?.[seg2] || `Segment ${seg2}`;
     const rows = await loadSegment(seg2);
 
@@ -75,14 +96,17 @@ export async function searchUnspscOnDemand(rawQuery: string): Promise<UnspscCode
       if (exact.length + prefix.length >= 25) break;
     }
 
-    const combined = [...exact, ...prefix];
-    if (combined.length > 0) {
-      return combined.slice(0, 25);
-    }
-    return searchUnspscCatalog(query).slice(0, 25);
+    return [...exact, ...prefix].slice(0, 25);
   }
 
   // 2. English text search (0 tokens, on-demand segment loading)
+  const lowerTokens = query
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((t) => t.length >= 2);
+
+  if (lowerTokens.length === 0) return [];
+
   const resultsMap = new Map<string, UnspscCode>();
   const addResult = (item: UnspscCode) => {
     if (!resultsMap.has(item.code)) {
@@ -90,12 +114,19 @@ export async function searchUnspscOnDemand(rawQuery: string): Promise<UnspscCode
     }
   };
 
-  const lowerTokens = query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((t) => t.length >= 2);
-
-  if (lowerTokens.length === 0) return [];
+  // If a specific segment filter is active, search directly inside that segment JSON
+  if (segFilter) {
+    const segName = index?.segments?.[segFilter] || `Segment ${segFilter}`;
+    const rows = await loadSegment(segFilter);
+    for (const [code, name] of rows) {
+      const low = name.toLowerCase();
+      if (lowerTokens.every((t) => low.includes(t))) {
+        addResult({ code, name, segment: segName });
+        if (resultsMap.size >= 25) break;
+      }
+    }
+    return Array.from(resultsMap.values()).slice(0, 25);
+  }
 
   // 2a. Match Segments, Families & Classes in index.json
   const matchedSegments: string[] = [];

@@ -353,11 +353,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!mainUnspscSearch.trim()) {
-      setMainUnspscResults([]);
-      return;
-    }
-
     const delayDebounce = setTimeout(async () => {
       setIsSearchingMainUnspsc(true);
       try {
@@ -368,7 +363,7 @@ export default function App() {
       } finally {
         setIsSearchingMainUnspsc(false);
       }
-    }, 300);
+    }, mainUnspscSearch.trim() ? 300 : 0);
 
     return () => clearTimeout(delayDebounce);
   }, [mainUnspscSearch]);
@@ -3220,8 +3215,8 @@ export default function App() {
 
                         {!isSearchingMainUnspsc && !mainUnspscSearch.trim() && (
                           <div className="p-1">
-                            <p className="px-3 py-1.5 text-[10px] font-medium text-slate-400">Códigos populares:</p>
-                            {UNSPSC_OPTIONS.slice(0, 10).map((item) => (
+                            <p className="px-3 py-1.5 text-[10px] font-medium text-slate-400">Official Segments:</p>
+                            {mainUnspscResults.slice(0, 12).map((item) => (
                               <button
                                 key={item.code}
                                 type="button"

@@ -17,7 +17,7 @@ import { UNSPSC_SEGMENTS, searchUnspscCatalog } from '../../data/unspscData';
 import { OrganigramaTree } from './OrganigramaTree';
 import { NotasManager, NotasDraftHandle } from '../NotasManager';
 import { checkVatVies } from '../../services/viesService';
-import { searchUnspscOnDemand } from '../../services/unspscService';
+import { searchUnspscOnDemand, getUnspscSegmentsOnDemand } from '../../services/unspscService';
 import { AiAutofillBox, ExtractedEmpresaData } from '../AiAutofillBox';
 import type { ActiveFichaGuard } from '../FichasModales';
 
@@ -401,6 +401,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   const [manualCode, setManualCode] = useState('');
   const [manualName, setManualName] = useState('');
   const [dynamicUnspscOptions, setDynamicUnspscOptions] = useState<UnspscCode[]>([]);
+  const [officialSegments, setOfficialSegments] = useState<{ segmentCode: string; name: string }[]>([]);
   const [isSearchingUnspsc, setIsSearchingUnspsc] = useState(false);
   const unspscDropdownRef = useRef<HTMLDivElement>(null);
   const notasDraftRef = useRef<NotasDraftHandle | null>(null);
@@ -494,25 +495,26 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!unspscSearch.trim()) {
-      setDynamicUnspscOptions([]);
-      return;
-    }
+    getUnspscSegmentsOnDemand().then((segs) => {
+      if (segs.length > 0) setOfficialSegments(segs);
+    });
+  }, []);
 
+  useEffect(() => {
     const delayDebounce = setTimeout(async () => {
       setIsSearchingUnspsc(true);
       try {
-        const codes = await searchUnspscOnDemand(unspscSearch);
+        const codes = await searchUnspscOnDemand(unspscSearch, selectedUnspscSegment);
         setDynamicUnspscOptions(codes);
       } catch (err) {
         console.error('Error searching UNSPSC:', err);
       } finally {
         setIsSearchingUnspsc(false);
       }
-    }, 300);
+    }, unspscSearch.trim() ? 300 : 0);
 
     return () => clearTimeout(delayDebounce);
-  }, [unspscSearch]);
+  }, [unspscSearch, selectedUnspscSegment]);
 
   // Duplicate supplier detection in creation mode
   const duplicateEmpresa = useMemo(() => {
@@ -569,23 +571,8 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   }, [empresas]);
 
   const filteredUnspscOptions = useMemo(() => {
-    // Search in the comprehensive 55-segment catalog with segment filter and query
-    const catalogMatches = searchUnspscCatalog(unspscSearch, selectedUnspscSegment);
-
-    if (dynamicUnspscOptions.length > 0 && unspscSearch.trim()) {
-      const seen = new Set(catalogMatches.map((m) => m.code));
-      const combined = [...catalogMatches];
-      for (const dyn of dynamicUnspscOptions) {
-        if (!seen.has(dyn.code)) {
-          seen.add(dyn.code);
-          combined.push(dyn);
-        }
-      }
-      return combined;
-    }
-
-    return catalogMatches;
-  }, [unspscSearch, selectedUnspscSegment, dynamicUnspscOptions]);
+    return dynamicUnspscOptions;
+  }, [dynamicUnspscOptions]);
 
   const handleInlineSave = async (field: string, value: any) => {
     if (field === 'nombre') setLocalNombre(value);
@@ -2269,10 +2256,10 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                     }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer"
                   >
-                    <option value="">🌐 Todos los Segmentos (55 Oficiales)</option>
-                    {UNSPSC_SEGMENTS.map((seg) => (
+                    <option value="">🌐 All Segments ({officialSegments.length || 58} Official)</option>
+                    {(officialSegments.length > 0 ? officialSegments : UNSPSC_SEGMENTS).map((seg) => (
                       <option key={seg.segmentCode} value={seg.segmentCode}>
-                        {seg.name}
+                        {seg.segmentCode} - {seg.name}
                       </option>
                     ))}
                   </select>
