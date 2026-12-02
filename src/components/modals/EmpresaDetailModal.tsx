@@ -1091,12 +1091,6 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
 
   const docsEmpresa = !isCreating && selectedEmpresa?.id ? documentos.filter((d) => d.empresaId === selectedEmpresa.id) : [];
 
-  const allExistingEmpresaTags = useMemo(() => {
-    const set = new Set<string>();
-    empresas.forEach((e) => (e.tags || []).forEach((t) => t && set.add(t)));
-    return Array.from(set);
-  }, [empresas]);
-
   const handleAiExtractedEmpresa = (data: ExtractedEmpresaData): number => {
     let filledCount = 0;
     const updates: Partial<Empresa> = {};
@@ -1369,7 +1363,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
           {/* AI Autofill Box */}
           <AiAutofillBox
             entityType="empresa"
-            existingTags={allExistingEmpresaTags}
+            existingTags={allExistingTags}
             onExtracted={handleAiExtractedEmpresa}
           />
 
