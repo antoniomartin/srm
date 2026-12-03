@@ -18,6 +18,8 @@ import {
   EvaluacionDesempeno, 
   NotaItem, 
   DireccionSecundaria, 
+  RelacionContacto,
+  RelacionPersonalTipo,
   UnspscCode, 
   UNSPSC_OPTIONS, 
   findUnspscCode 
@@ -83,6 +85,7 @@ export interface ParsedContactoRow {
   estado: 'activo' | 'inactivo';
   motivoInactivo?: string;
   intereses: string[];
+  relacionesPersonales?: RelacionContacto[];
   empresasAnteriores: string[];
   dondeSeConocio: string[];
   tags?: string[];
@@ -432,6 +435,149 @@ export const parseNotasHistorial = (raw: string): NotaItem[] => {
   return items;
 };
 
+const RELACION_TIPO_LABELS: Record<RelacionPersonalTipo, string> = {
+  pareja: 'Pareja',
+  hijo_a: 'Hijo/a',
+  padre_madre: 'Padre/Madre',
+  hermano_a: 'Hermano/a',
+  familiar: 'Familiar',
+  amigo: 'Amigo/a',
+  otro: 'Otro',
+};
+
+const normalizeRelacionTipo = (rawLabel: string): { tipo: RelacionPersonalTipo; custom?: string } => {
+  const clean = rawLabel
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+  if (!clean) return { tipo: 'otro' };
+  if (clean.includes('pareja') || clean.includes('conyuge') || clean.includes('espos') || clean.includes('marido') || clean.includes('mujer') || clean.includes('novi') || clean.includes('partner') || clean.includes('spouse')) {
+    return { tipo: 'pareja' };
+  }
+  if (clean.includes('hij') || clean.includes('child') || clean.includes('son') || clean.includes('daughter')) {
+    return { tipo: 'hijo_a' };
+  }
+  if (clean.includes('padre') || clean.includes('madre') || clean.includes('parent') || clean.includes('father') || clean.includes('mother')) {
+    return { tipo: 'padre_madre' };
+  }
+  if (clean.includes('herman') || clean.includes('sibling') || clean.includes('brother') || clean.includes('sister')) {
+    return { tipo: 'hermano_a' };
+  }
+  if (clean.includes('familiar') || clean.includes('family') || clean.includes('relative')) {
+    return { tipo: 'familiar' };
+  }
+  if (clean.includes('amig') || clean.includes('friend')) {
+    return { tipo: 'amigo' };
+  }
+  if (clean === 'otro' || clean === 'otra' || clean === 'other') {
+    return { tipo: 'otro' };
+  }
+  return { tipo: 'otro', custom: rawLabel.trim() };
+};
+
+/**
+ * Formats personal/family relationships into an Excel string
+ */
+export const formatRelacionesPersonales = (rels?: RelacionContacto[]): string => {
+  if (!Array.isArray(rels) || rels.length === 0) return '';
+  return rels
+    .map((r) => {
+      const label = r.tipo === 'otro' && r.etiquetaPersonalizada
+        ? r.etiquetaPersonalizada
+        : RELACION_TIPO_LABELS[r.tipo] || 'Otro';
+      const parts = [`${label}: ${r.nombre}`];
+      if (r.fechaNacimiento) parts.push(`Nac: ${r.fechaNacimiento}`);
+      if (r.notas) parts.push(r.notas);
+      return parts.join(' | ');
+    })
+    .join('\n');
+};
+
+/**
+ * Parses personal/family relationships from an Excel cell
+ */
+export const parseRelacionesPersonales = (raw: string): RelacionContacto[] => {
+  if (!raw || typeof raw !== 'string' || raw.trim() === '') return [];
+  const trimmed = raw.trim();
+
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((item: any) => item && String(item.nombre || '').trim())
+          .map((item: any) => {
+            const tipoNorm = normalizeRelacionTipo(String(item.tipo || 'otro'));
+            const custom = item.etiquetaPersonalizada ? String(item.etiquetaPersonalizada).trim() : tipoNorm.custom;
+            const fecha = item.fechaNacimiento ? parseExcelDate(item.fechaNacimiento) : '';
+            const notas = item.notas ? String(item.notas).trim() : '';
+            return {
+              id: item.id || `rel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              tipo: (RELACION_TIPO_LABELS[item.tipo as RelacionPersonalTipo] ? item.tipo : tipoNorm.tipo) as RelacionPersonalTipo,
+              nombre: String(item.nombre).trim(),
+              ...(tipoNorm.tipo === 'otro' && custom ? { etiquetaPersonalizada: custom } : {}),
+              ...(fecha ? { fechaNacimiento: fecha } : {}),
+              ...(notas ? { notas } : {}),
+            };
+          });
+      }
+    } catch {
+      // Fall back to line-based parsing
+    }
+  }
+
+  const lines = trimmed.replace(/_x000D_\n?/g, '\n').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const items: RelacionContacto[] = [];
+
+  for (const line of lines) {
+    const segments = line.split('|').map(s => s.trim()).filter(Boolean);
+    if (segments.length === 0) continue;
+
+    const first = segments[0];
+    const colonIdx = first.indexOf(':');
+    let tipo: RelacionPersonalTipo = 'otro';
+    let customLabel: string | undefined;
+    let nombre = first;
+
+    if (colonIdx > 0) {
+      const rawLabel = first.slice(0, colonIdx).trim();
+      nombre = first.slice(colonIdx + 1).trim();
+      const mapped = normalizeRelacionTipo(rawLabel);
+      tipo = mapped.tipo;
+      customLabel = mapped.custom;
+    }
+
+    if (!nombre) continue;
+
+    let fechaNacimiento = '';
+    const extraNotes: string[] = [];
+
+    for (let i = 1; i < segments.length; i++) {
+      const seg = segments[i];
+      const nacMatch = seg.match(/^(?:nac|nacimiento|fecha|bday|dob)\s*:\s*(.+)$/i);
+      if (nacMatch) {
+        fechaNacimiento = parseExcelDate(nacMatch[1].trim());
+      } else {
+        extraNotes.push(seg);
+      }
+    }
+
+    const notas = extraNotes.join(' | ').trim();
+    items.push({
+      id: `rel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      tipo,
+      nombre,
+      ...(tipo === 'otro' && customLabel ? { etiquetaPersonalizada: customLabel } : {}),
+      ...(fechaNacimiento ? { fechaNacimiento } : {}),
+      ...(notas ? { notas } : {}),
+    });
+  }
+
+  return items;
+};
+
 /**
  * Safely converts string, array, or object to a comma-separated string
  */
@@ -657,7 +803,7 @@ export const exportToExcel = (
     const contactosHeaders = [
       'ID', 'Nombre', 'EmpresaPrincipal', 'ID_Empresa', 'EmpresasAsociadas', 'ID_EmpresasAsociadas',
       'Cargo', 'ReportaA', 'ID_ReportaA', 'Telefono', 'Email', 'LinkedIn', 'Cumpleanos', 'Estado', 'MotivoInactivo', 
-      'Intereses', 'EmpresasAnteriores', 'DondeSeConocio', 'Tags', 'Notas', 'NotasHistorial', 'FechaCreacion'
+      'Intereses', 'RelacionesPersonales', 'EmpresasAnteriores', 'DondeSeConocio', 'Tags', 'Notas', 'NotasHistorial', 'FechaCreacion'
     ];
 
     const contactosData = contactos.map(c => {
@@ -684,6 +830,7 @@ export const exportToExcel = (
         Estado: safeString(c.estado, 'activo'),
         MotivoInactivo: safeString(c.motivoInactivo),
         Intereses: safeArrayToString(c.intereses),
+        RelacionesPersonales: formatRelacionesPersonales(c.relacionesPersonales),
         EmpresasAnteriores: safeArrayToString(c.empresasAnteriores),
         DondeSeConocio: safeArrayToString(c.empresaConocido),
         Tags: safeArrayToString(c.tags),
@@ -700,7 +847,7 @@ export const exportToExcel = (
     wsContactos['!cols'] = [
       { wch: 24 }, { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 25 }, { wch: 24 },
       { wch: 22 }, { wch: 20 }, { wch: 24 }, { wch: 16 }, { wch: 25 }, { wch: 25 }, { wch: 14 },
-      { wch: 12 }, { wch: 20 }, { wch: 22 }, { wch: 25 }, { wch: 22 }, { wch: 22 },
+      { wch: 12 }, { wch: 20 }, { wch: 22 }, { wch: 30 }, { wch: 25 }, { wch: 22 }, { wch: 22 },
       { wch: 28 }, { wch: 28 }, { wch: 15 }
     ];
     XLSX.utils.book_append_sheet(wb, wsContactos, 'Contactos');
@@ -945,6 +1092,7 @@ export const downloadExcelTemplate = () => {
       Estado: 'activo',
       Tags: 'decisor, comercial, tornillería',
       Intereses: 'fidelización, contratos marco',
+      RelacionesPersonales: 'Pareja: Ana\nHijo/a: Mateo | Nac: 2018-06-12 | Juega al tenis',
       EmpresasAnteriores: 'Fijaciones del Norte',
       DondeSeConocio: 'Feria MetalMadrid 2024',
       Notas: 'Persona de contacto clave para cotizaciones.'
@@ -964,6 +1112,7 @@ export const downloadExcelTemplate = () => {
       Estado: 'activo',
       Tags: 'logística, atención al cliente',
       Intereses: 'rutas internacionales',
+      RelacionesPersonales: '',
       EmpresasAnteriores: '',
       DondeSeConocio: 'Presentación comercial directa',
       Notas: 'Horario preferente de atención por las mañanas.'
@@ -972,7 +1121,7 @@ export const downloadExcelTemplate = () => {
   const wsContactos = XLSX.utils.json_to_sheet(templateContactos);
   wsContactos['!cols'] = [
     { wch: 24 }, { wch: 26 }, { wch: 30 }, { wch: 24 }, { wch: 22 }, { wch: 18 }, { wch: 24 }, { wch: 18 },
-    { wch: 30 }, { wch: 25 }, { wch: 12 }, { wch: 25 }, { wch: 22 }, { wch: 25 }, { wch: 25 }, { wch: 35 }
+    { wch: 30 }, { wch: 25 }, { wch: 12 }, { wch: 25 }, { wch: 22 }, { wch: 30 }, { wch: 25 }, { wch: 25 }, { wch: 35 }
   ];
   XLSX.utils.book_append_sheet(wb, wsContactos, 'Contactos');
 
@@ -1286,6 +1435,9 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const rawIntereses = getRowField(normRow, ['intereses', 'hobbies', 'gustos', 'temasdeinteres']);
           const intereses = rawIntereses ? String(rawIntereses).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
 
+          const rawRelacionesPersonales = safeString(getRowField(normRow, ['relacionespersonales', 'relacionesfamiliares', 'familia', 'entornopersonal', 'parejahijos']));
+          const relacionesPersonales = parseRelacionesPersonales(rawRelacionesPersonales);
+
           const rawEmpAnteriores = getRowField(normRow, ['empresasanteriores', 'experiencia', 'anteriores', 'trayectoria']);
           const empresasAnteriores = rawEmpAnteriores ? String(rawEmpAnteriores).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
 
@@ -1318,6 +1470,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             estado,
             motivoInactivo,
             intereses,
+            ...(relacionesPersonales.length > 0 ? { relacionesPersonales } : {}),
             empresasAnteriores,
             dondeSeConocio,
             tags,

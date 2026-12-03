@@ -120,6 +120,24 @@ export {
 } from './data/unspscData';
 export type { UnspscSegment } from './data/unspscData';
 
+export type RelacionPersonalTipo =
+  | 'pareja'
+  | 'hijo_a'
+  | 'padre_madre'
+  | 'hermano_a'
+  | 'familiar'
+  | 'amigo'
+  | 'otro';
+
+export interface RelacionContacto {
+  id: string;
+  tipo: RelacionPersonalTipo;
+  etiquetaPersonalizada?: string;
+  nombre: string;
+  fechaNacimiento?: string; // YYYY-MM-DD
+  notas?: string;
+}
+
 export interface Contacto {
   id?: string;
   nombre: string;
@@ -135,6 +153,7 @@ export interface Contacto {
   empresasAnteriores?: string[];
   empresaConocido?: string[];
   intereses?: string[];
+  relacionesPersonales?: RelacionContacto[];
   notas: string;
   notasHistorial?: NotaItem[];
   tags?: string[];

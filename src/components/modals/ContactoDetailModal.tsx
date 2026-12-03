@@ -7,10 +7,35 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { 
   X, Trash2, Phone, Mail, ExternalLink, AlertCircle, Plus, Tag,
   Briefcase, UserCheck, UserX, User, Building2, Camera, ArrowLeft,
-  Share2, Cake
+  Share2, Cake, Heart
 } from 'lucide-react';
 import md5 from 'blueimp-md5';
-import { Contacto, Empresa, Interaccion, NotaItem } from '../../types';
+import { Contacto, Empresa, Interaccion, NotaItem, RelacionContacto, RelacionPersonalTipo } from '../../types';
+
+const RELACION_TIPO_OPTIONS: { value: RelacionPersonalTipo; label: string; emoji: string }[] = [
+  { value: 'pareja', label: 'Pareja', emoji: '💑' },
+  { value: 'hijo_a', label: 'Hijo/a', emoji: '👶' },
+  { value: 'padre_madre', label: 'Padre / Madre', emoji: '👨‍👩‍👧' },
+  { value: 'hermano_a', label: 'Hermano/a', emoji: '🧑‍🤝‍🧑' },
+  { value: 'familiar', label: 'Familiar', emoji: '🏠' },
+  { value: 'amigo', label: 'Amigo/a', emoji: '🤝' },
+  { value: 'otro', label: 'Otro', emoji: '✨' },
+];
+
+const computeAge = (isoDate?: string): number | null => {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const birth = new Date(y, m - 1, d);
+  if (isNaN(birth.getTime())) return null;
+  const today = new Date();
+  if (birth > today) return null;
+  let age = today.getFullYear() - y;
+  const mDiff = today.getMonth() - (m - 1);
+  if (mDiff < 0 || (mDiff === 0 && today.getDate() < d)) {
+    age--;
+  }
+  return age >= 0 ? age : null;
+};
 import { SearchSelect } from '../SearchSelect';
 import { NotasManager, NotasDraftHandle } from '../NotasManager';
 import { TagInput } from '../TagInput';
@@ -91,6 +116,14 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     selectedContacto?.empresasAnteriores || []
   );
   const [localIntereses, setLocalIntereses] = useState<string[]>(selectedContacto?.intereses || []);
+  const [localRelacionesPersonales, setLocalRelacionesPersonales] = useState<RelacionContacto[]>(
+    selectedContacto?.relacionesPersonales || []
+  );
+  const [newRelTipo, setNewRelTipo] = useState<RelacionPersonalTipo>('pareja');
+  const [newRelEtiqueta, setNewRelEtiqueta] = useState('');
+  const [newRelNombre, setNewRelNombre] = useState('');
+  const [newRelFecha, setNewRelFecha] = useState('');
+  const [newRelNotas, setNewRelNotas] = useState('');
   const [localTags, setLocalTags] = useState<string[]>(selectedContacto?.tags || []);
   const [localEmpresaIds, setLocalEmpresaIds] = useState<string[]>(selectedContacto?.empresaIds || []);
 
@@ -217,6 +250,12 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     );
     setLocalEmpresasAnteriores(selectedContacto?.empresasAnteriores || []);
     setLocalIntereses(selectedContacto?.intereses || []);
+    setLocalRelacionesPersonales(selectedContacto?.relacionesPersonales || []);
+    setNewRelTipo('pareja');
+    setNewRelEtiqueta('');
+    setNewRelNombre('');
+    setNewRelFecha('');
+    setNewRelNotas('');
     setLocalTags(selectedContacto?.tags || []);
     setLocalEmpresaIds(selectedContacto?.empresaIds || []);
   }, [selectedContacto, isCreating]);
@@ -286,6 +325,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     if (field === 'empresaConocido') setLocalEmpresaConocido(value);
     if (field === 'empresasAnteriores') setLocalEmpresasAnteriores(value);
     if (field === 'intereses') setLocalIntereses(value);
+    if (field === 'relacionesPersonales') setLocalRelacionesPersonales(value);
     if (field === 'tags') setLocalTags(value);
     if (field === 'empresaIds') setLocalEmpresaIds(value);
 
@@ -294,6 +334,26 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
 
     const updated = { ...selectedContacto, [field]: value };
     await onUpdateContacto(updated);
+  };
+
+  const handleAddRelacionPersonal = () => {
+    const nombreTrim = newRelNombre.trim();
+    if (!nombreTrim) return;
+    const item: RelacionContacto = {
+      id: `rel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      tipo: newRelTipo,
+      nombre: nombreTrim,
+      ...(newRelTipo === 'otro' && newRelEtiqueta.trim()
+        ? { etiquetaPersonalizada: newRelEtiqueta.trim() }
+        : {}),
+      ...(newRelFecha.trim() ? { fechaNacimiento: newRelFecha.trim() } : {}),
+      ...(newRelNotas.trim() ? { notas: newRelNotas.trim() } : {}),
+    };
+    handleInlineSave('relacionesPersonales', [...localRelacionesPersonales, item]);
+    setNewRelEtiqueta('');
+    setNewRelNombre('');
+    setNewRelFecha('');
+    setNewRelNotas('');
   };
 
   const handleNotasChange = async (historial: NotaItem[], serialized: string) => {
@@ -429,6 +489,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         empresaConocido: localEmpresaConocido,
         empresasAnteriores: localEmpresasAnteriores,
         intereses: localIntereses,
+        relacionesPersonales: localRelacionesPersonales,
         tags: localTags,
         empresaIds: localEmpresaIds,
         fecha_creacion: new Date().toISOString(),
@@ -474,6 +535,8 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
           localEmpresaConocido.length > 0 ||
           localEmpresasAnteriores.length > 0 ||
           localIntereses.length > 0 ||
+          localRelacionesPersonales.length > 0 ||
+          Boolean(newRelNombre.trim()) ||
           localTags.length > 0 ||
           localEmpresaIds.length > 0 ||
           localReportaA ||
@@ -494,7 +557,8 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         localMotivoInactivo !== (selectedContacto.motivoInactivo || '');
 
       const inlineFormChanged = Boolean(
-        showAddInterFormCont && (newInterFormCont.asunto.trim() || newInterFormCont.descripcion.trim())
+        (showAddInterFormCont && (newInterFormCont.asunto.trim() || newInterFormCont.descripcion.trim())) ||
+        newRelNombre.trim()
       );
 
       return textFieldsChanged || inlineFormChanged;
@@ -1392,6 +1456,140 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                         ))}
                     </div>
                   )}
+              </div>
+            </div>
+
+            {/* Relaciones y Entorno Personal */}
+            <div className="md:col-span-2 border-t border-slate-100 pt-4 mt-2">
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1 flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Heart className="w-3.5 h-3.5 text-rose-500" />
+                  Relaciones y Entorno Personal
+                </span>
+                <span className="text-[10px] text-slate-400 font-normal lowercase">(opcional)</span>
+              </label>
+              <p className="text-[11px] text-slate-500 mb-2">
+                Anota pareja, hijos, familiares o personas cercanas para recordarlas en futuras conversaciones.
+              </p>
+
+              {localRelacionesPersonales.length > 0 && (
+                <div className="flex flex-wrap gap-2 mb-2.5">
+                  {localRelacionesPersonales.map((rel) => {
+                    const meta = RELACION_TIPO_OPTIONS.find((o) => o.value === rel.tipo) || RELACION_TIPO_OPTIONS[6];
+                    const displayLabel = rel.tipo === 'otro' && rel.etiquetaPersonalizada
+                      ? rel.etiquetaPersonalizada
+                      : meta.label;
+                    const age = computeAge(rel.fechaNacimiento);
+                    return (
+                      <div
+                        key={rel.id}
+                        className="inline-flex items-center gap-2 bg-rose-50/70 text-slate-800 px-3 py-1.5 rounded-xl text-xs border border-rose-200/80 shadow-2xs"
+                      >
+                        <span aria-hidden="true">{meta.emoji}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-rose-700 bg-white px-1.5 py-0.5 rounded border border-rose-100">
+                            {displayLabel}
+                          </span>
+                          <span className="font-bold text-slate-900">{rel.nombre}</span>
+                          {rel.fechaNacimiento && (
+                            <span className="text-[11px] text-slate-500 font-medium">
+                              ({age !== null ? `${age} años · ` : ''}{rel.fechaNacimiento})
+                            </span>
+                          )}
+                          {rel.notas && (
+                            <span className="text-[11px] text-slate-600 italic">— {rel.notas}</span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const updated = localRelacionesPersonales.filter((r) => r.id !== rel.id);
+                            handleInlineSave('relacionesPersonales', updated);
+                          }}
+                          title="Eliminar relación"
+                          className="text-rose-400 hover:text-rose-700 font-bold ml-1 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                <div className={newRelTipo === 'otro' ? 'sm:col-span-2' : 'sm:col-span-3'}>
+                  <select
+                    value={newRelTipo}
+                    onChange={(e) => setNewRelTipo(e.target.value as RelacionPersonalTipo)}
+                    className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2 text-xs font-semibold text-slate-700 focus:border-indigo-500 outline-none"
+                  >
+                    {RELACION_TIPO_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.emoji} {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {newRelTipo === 'otro' && (
+                  <div className="sm:col-span-2">
+                    <input
+                      type="text"
+                      value={newRelEtiqueta}
+                      onChange={(e) => setNewRelEtiqueta(e.target.value)}
+                      placeholder="Relación (ej. Cuñado)"
+                      className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs focus:border-indigo-500 outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className={newRelTipo === 'otro' ? 'sm:col-span-3' : 'sm:col-span-3'}>
+                  <input
+                    type="text"
+                    value={newRelNombre}
+                    onChange={(e) => setNewRelNombre(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddRelacionPersonal();
+                      }
+                    }}
+                    placeholder="Nombre (ej. Laura, Mateo...)"
+                    className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs focus:border-indigo-500 outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <input
+                    type="date"
+                    value={newRelFecha}
+                    onChange={(e) => setNewRelFecha(e.target.value)}
+                    title="Fecha de nacimiento (opcional)"
+                    className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2 text-xs text-slate-700 focus:border-indigo-500 outline-none"
+                  />
+                </div>
+
+                <div className={newRelTipo === 'otro' ? 'sm:col-span-2' : 'sm:col-span-3'}>
+                  <input
+                    type="text"
+                    value={newRelNotas}
+                    onChange={(e) => setNewRelNotas(e.target.value)}
+                    placeholder="Nota breve (opcional)"
+                    className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs focus:border-indigo-500 outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    disabled={!newRelNombre.trim()}
+                    onClick={handleAddRelacionPersonal}
+                    className="w-full sm:w-auto px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 font-bold rounded-lg text-xs cursor-pointer border border-rose-200 transition-colors shrink-0"
+                  >
+                    + Añadir
+                  </button>
+                </div>
               </div>
             </div>
 

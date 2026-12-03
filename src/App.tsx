@@ -1560,7 +1560,12 @@ export default function App() {
       list = list.filter(c => 
         (c.nombre || '').toLowerCase().includes(queryStr) || 
         (c.cargo || '').toLowerCase().includes(queryStr) ||
-        (c.motivoInactivo || '').toLowerCase().includes(queryStr)
+        (c.motivoInactivo || '').toLowerCase().includes(queryStr) ||
+        (c.relacionesPersonales || []).some(r =>
+          (r.nombre || '').toLowerCase().includes(queryStr) ||
+          (r.notas || '').toLowerCase().includes(queryStr) ||
+          (r.etiquetaPersonalizada || '').toLowerCase().includes(queryStr)
+        )
       );
     }
     if (selectedContactoTags.length > 0) {
@@ -1722,7 +1727,12 @@ export default function App() {
                           (c.cargo && c.cargo.toLowerCase().includes(term)) ||
                           (c.motivoInactivo && c.motivoInactivo.toLowerCase().includes(term)) ||
                           (c.email && c.email.toLowerCase().includes(term)) ||
-                          (c.telefono && c.telefono.toLowerCase().includes(term));
+                          (c.telefono && c.telefono.toLowerCase().includes(term)) ||
+                          (c.relacionesPersonales || []).some(r =>
+                            (r.nombre || '').toLowerCase().includes(term) ||
+                            (r.notas || '').toLowerCase().includes(term) ||
+                            (r.etiquetaPersonalizada || '').toLowerCase().includes(term)
+                          );
       if (directMatch) return true;
 
       // Indirect match: contact belongs to a matched company
@@ -2193,6 +2203,24 @@ export default function App() {
             empresaId: targetEmpresaId || existingContact.empresaId,
             ...(extraEmpIds.length > 0 ? { empresaIds: [...new Set([...(existingContact.empresaIds || []), ...extraEmpIds])] } : {}),
             intereses: [...new Set([...(existingContact.intereses || []), ...(contRow.intereses || [])])],
+            ...(contRow.relacionesPersonales?.length
+              ? {
+                  relacionesPersonales: (() => {
+                    const merged = [...(existingContact.relacionesPersonales || [])];
+                    const seen = new Set(
+                      merged.map((r) => `${r.tipo}|${(r.nombre || '').trim().toLowerCase()}`)
+                    );
+                    for (const rel of contRow.relacionesPersonales!) {
+                      const key = `${rel.tipo}|${(rel.nombre || '').trim().toLowerCase()}`;
+                      if (!seen.has(key)) {
+                        seen.add(key);
+                        merged.push(rel);
+                      }
+                    }
+                    return merged;
+                  })(),
+                }
+              : {}),
             empresasAnteriores: [...new Set([...(existingContact.empresasAnteriores || []), ...(contRow.empresasAnteriores || [])])],
             empresaConocido: [...new Set([...(existingContact.empresaConocido || []), ...(contRow.dondeSeConocio || [])])],
             tags: [...new Set([...(existingContact.tags || []), ...(contRow.tags || [])])],
@@ -2219,6 +2247,7 @@ export default function App() {
             estado: contRow.estado || 'activo',
             motivoInactivo: contRow.motivoInactivo || '',
             intereses: contRow.intereses || [],
+            ...(contRow.relacionesPersonales?.length ? { relacionesPersonales: contRow.relacionesPersonales } : {}),
             empresasAnteriores: contRow.empresasAnteriores || [],
             empresaConocido: contRow.dondeSeConocio || [],
             tags: contRow.tags || [],
@@ -4299,7 +4328,7 @@ export default function App() {
         }
         selectedContacto={
           isCreatingContacto 
-            ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', email: '', linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaConocido: [], empresasAnteriores: [], intereses: [], empresaIds: [], fecha_creacion: '' })
+            ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', email: '', linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaConocido: [], empresasAnteriores: [], intereses: [], relacionesPersonales: [], empresaIds: [], fecha_creacion: '' })
             : (contactos.find(c => c.id === selectedContId) || null)
         }
         selectedInteraccion={interacciones.find(i => i.id === selectedInterId) || null}
