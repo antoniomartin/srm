@@ -20,6 +20,7 @@ import {
   DireccionSecundaria, 
   RelacionContacto,
   RelacionPersonalTipo,
+  ContactoDatoAdicional,
   UnspscCode, 
   UNSPSC_OPTIONS, 
   findUnspscCode 
@@ -78,7 +79,9 @@ export interface ParsedContactoRow {
   cargo: string;
   reportaA?: string;
   telefono: string;
+  telefonosAdicionales?: ContactoDatoAdicional[];
   email: string;
+  emailsAdicionales?: ContactoDatoAdicional[];
   linkedin: string;
   cumpleanos?: string;
   foto?: string;
@@ -579,6 +582,70 @@ export const parseRelacionesPersonales = (raw: string): RelacionContacto[] => {
 };
 
 /**
+ * Formats additional phones or emails into an Excel string
+ */
+export const formatDatosAdicionales = (items?: ContactoDatoAdicional[]): string => {
+  if (!Array.isArray(items) || items.length === 0) return '';
+  return items
+    .filter((i) => i && String(i.valor || '').trim().length > 0)
+    .map((i) => (i.etiqueta ? `${i.etiqueta}: ${i.valor.trim()}` : i.valor.trim()))
+    .join('\n');
+};
+
+/**
+ * Parses additional phones or emails from an Excel cell
+ */
+export const parseDatosAdicionales = (raw: string, defaultLabel: string): ContactoDatoAdicional[] => {
+  if (!raw || typeof raw !== 'string' || raw.trim() === '') return [];
+  const trimmed = raw.trim();
+
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((item: any) => item && String(item.valor || '').trim())
+          .map((item: any) => ({
+            id: item.id || `dato_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            etiqueta: String(item.etiqueta || defaultLabel).trim() || defaultLabel,
+            valor: String(item.valor).trim(),
+          }));
+      }
+    } catch {
+      // Fall back to line/semicolon parsing
+    }
+  }
+
+  const lines = trimmed
+    .replace(/_x000D_\n?/g, '\n')
+    .split(/[\r\n;]+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  return lines
+    .map((line) => {
+      const colonIdx = line.indexOf(':');
+      if (colonIdx > 0 && colonIdx < 24) {
+        const label = line.slice(0, colonIdx).trim();
+        const val = line.slice(colonIdx + 1).trim();
+        if (val) {
+          return {
+            id: `dato_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            etiqueta: label || defaultLabel,
+            valor: val,
+          };
+        }
+      }
+      return {
+        id: `dato_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        etiqueta: defaultLabel,
+        valor: line,
+      };
+    })
+    .filter((item) => item.valor.length > 0);
+};
+
+/**
  * Safely converts string, array, or object to a comma-separated string
  */
 export const safeArrayToString = (val: any): string => {
@@ -802,7 +869,7 @@ export const exportToExcel = (
     // 2. Contactos Sheet
     const contactosHeaders = [
       'ID', 'Nombre', 'EmpresaPrincipal', 'ID_Empresa', 'EmpresasAsociadas', 'ID_EmpresasAsociadas',
-      'Cargo', 'ReportaA', 'ID_ReportaA', 'Telefono', 'Email', 'LinkedIn', 'Cumpleanos', 'Estado', 'MotivoInactivo', 
+      'Cargo', 'ReportaA', 'ID_ReportaA', 'Telefono', 'OtrosTelefonos', 'Email', 'OtrosEmails', 'LinkedIn', 'Cumpleanos', 'Estado', 'MotivoInactivo', 
       'Intereses', 'RelacionesPersonales', 'EmpresasAnteriores', 'DondeSeConocio', 'Tags', 'Notas', 'NotasHistorial', 'FechaCreacion'
     ];
 
@@ -824,7 +891,9 @@ export const exportToExcel = (
         ReportaA: sup?.nombre || '',
         ID_ReportaA: c.reportaA || '',
         Telefono: safeString(c.telefono),
+        OtrosTelefonos: formatDatosAdicionales(c.telefonosAdicionales),
         Email: safeString(c.email),
+        OtrosEmails: formatDatosAdicionales(c.emailsAdicionales),
         LinkedIn: safeString(c.linkedin),
         Cumpleanos: safeString(c.cumpleanos),
         Estado: safeString(c.estado, 'activo'),
@@ -846,7 +915,7 @@ export const exportToExcel = (
 
     wsContactos['!cols'] = [
       { wch: 24 }, { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 25 }, { wch: 24 },
-      { wch: 22 }, { wch: 20 }, { wch: 24 }, { wch: 16 }, { wch: 25 }, { wch: 25 }, { wch: 14 },
+      { wch: 22 }, { wch: 20 }, { wch: 24 }, { wch: 16 }, { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 25 }, { wch: 14 },
       { wch: 12 }, { wch: 20 }, { wch: 22 }, { wch: 30 }, { wch: 25 }, { wch: 22 }, { wch: 22 },
       { wch: 28 }, { wch: 28 }, { wch: 15 }
     ];
@@ -1086,7 +1155,9 @@ export const downloadExcelTemplate = () => {
       ReportaA: '',
       ID_ReportaA: '',
       Telefono: '+34 611 223 344',
+      OtrosTelefonos: 'Oficina: +34 911 223 344',
       Email: 'carlos.martinez@acmecomponentes.es',
+      OtrosEmails: 'Personal: carlos.personal@gmail.com',
       LinkedIn: 'https://linkedin.com/in/carlosmartinez',
       Cumpleanos: '1984-05-14',
       Estado: 'activo',
@@ -1106,7 +1177,9 @@ export const downloadExcelTemplate = () => {
       ReportaA: '',
       ID_ReportaA: '',
       Telefono: '+34 622 334 455',
+      OtrosTelefonos: '',
       Email: 'laura.gomez@distribucionesiberica.com',
+      OtrosEmails: '',
       LinkedIn: '',
       Cumpleanos: '',
       Estado: 'activo',
@@ -1121,7 +1194,7 @@ export const downloadExcelTemplate = () => {
   const wsContactos = XLSX.utils.json_to_sheet(templateContactos);
   wsContactos['!cols'] = [
     { wch: 24 }, { wch: 26 }, { wch: 30 }, { wch: 24 }, { wch: 22 }, { wch: 18 }, { wch: 24 }, { wch: 18 },
-    { wch: 30 }, { wch: 25 }, { wch: 12 }, { wch: 25 }, { wch: 22 }, { wch: 30 }, { wch: 25 }, { wch: 25 }, { wch: 35 }
+    { wch: 24 }, { wch: 30 }, { wch: 24 }, { wch: 25 }, { wch: 12 }, { wch: 25 }, { wch: 22 }, { wch: 30 }, { wch: 25 }, { wch: 25 }, { wch: 35 }
   ];
   XLSX.utils.book_append_sheet(wb, wsContactos, 'Contactos');
 
@@ -1423,7 +1496,11 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const cargo = safeString(getRowField(normRow, ['cargo', 'puesto', 'posicion', 'role', 'title', 'funcion', 'ocupacion']));
           const reportaA = safeString(getRowField(normRow, ['reportaa', 'jefe', 'superior', 'manager', 'responsable', 'supervisadopor']));
           const telefono = safeString(getRowField(normRow, ['telefono', 'tel', 'phone', 'movil', 'celular', 'tlf', 'telefono1']));
+          const rawOtrosTelefonos = safeString(getRowField(normRow, ['otrostelefonos', 'telefonosadicionales', 'telefono2', 'movil2', 'tel2', 'phone2']));
+          const telefonosAdicionales = parseDatosAdicionales(rawOtrosTelefonos, 'Oficina');
           const email = safeString(getRowField(normRow, ['email', 'correo', 'correoelectronico', 'mail', 'email1']));
+          const rawOtrosEmails = safeString(getRowField(normRow, ['otrosemails', 'emailsadicionales', 'email2', 'correo2', 'otroscorreo']));
+          const emailsAdicionales = parseDatosAdicionales(rawOtrosEmails, 'Personal');
           const linkedin = safeString(getRowField(normRow, ['linkedin', 'redsocial', 'perfillinkedin']));
           const rawCumpleanos = getRowField(normRow, ['cumpleanos', 'cumple', 'fechanacimiento', 'nacimiento', 'birthday', 'bday']);
           const cumpleanos = rawCumpleanos ? parseExcelDate(rawCumpleanos) : '';
@@ -1464,7 +1541,9 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             cargo,
             reportaA,
             telefono,
+            ...(telefonosAdicionales.length > 0 ? { telefonosAdicionales } : {}),
             email,
+            ...(emailsAdicionales.length > 0 ? { emailsAdicionales } : {}),
             linkedin,
             ...(cumpleanos ? { cumpleanos } : {}),
             estado,

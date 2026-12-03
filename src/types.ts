@@ -138,6 +138,12 @@ export interface RelacionContacto {
   notas?: string;
 }
 
+export interface ContactoDatoAdicional {
+  id: string;
+  etiqueta: string;
+  valor: string;
+}
+
 export interface Contacto {
   id?: string;
   nombre: string;
@@ -146,7 +152,9 @@ export interface Contacto {
   cargo: string;
   reportaA: string | null;
   telefono: string;
+  telefonosAdicionales?: ContactoDatoAdicional[];
   email: string;
+  emailsAdicionales?: ContactoDatoAdicional[];
   linkedin: string;
   cumpleanos?: string; // Formato YYYY-MM-DD
   foto?: string;

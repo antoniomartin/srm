@@ -64,8 +64,23 @@ export const ContactCard: React.FC<ContactCardProps> = ({
     return colors[code % colors.length];
   };
 
+  // Primary & additional phones/emails helpers
+  const primaryEmail = (contacto.email || '').trim() || (contacto.emailsAdicionales?.[0]?.valor || '').trim();
+  const extraEmailsCount = (contacto.email?.trim() ? 0 : -1) + (contacto.emailsAdicionales?.filter(e => e.valor?.trim()).length || 0);
+  const allEmailsTooltip = [
+    ...(contacto.email?.trim() ? [contacto.email.trim()] : []),
+    ...(contacto.emailsAdicionales || []).filter(e => e.valor?.trim()).map(e => `${e.etiqueta}: ${e.valor.trim()}`),
+  ].join(' · ');
+
+  const primaryPhone = (contacto.telefono || '').trim() || (contacto.telefonosAdicionales?.[0]?.valor || '').trim();
+  const extraPhonesCount = (contacto.telefono?.trim() ? 0 : -1) + (contacto.telefonosAdicionales?.filter(t => t.valor?.trim()).length || 0);
+  const allPhonesTooltip = [
+    ...(contacto.telefono?.trim() ? [contacto.telefono.trim()] : []),
+    ...(contacto.telefonosAdicionales || []).filter(t => t.valor?.trim()).map(t => `${t.etiqueta}: ${t.valor.trim()}`),
+  ].join(' · ');
+
   // WhatsApp helper
-  const cleanPhone = (contacto.telefono || '').replace(/\D/g, '');
+  const cleanPhone = primaryPhone.replace(/\D/g, '');
   const finalWaPhone = cleanPhone.length === 9 && ['6', '7', '9'].includes(cleanPhone[0])
     ? '34' + cleanPhone
     : cleanPhone;
@@ -207,25 +222,35 @@ export const ContactCard: React.FC<ContactCardProps> = ({
       {/* Action Footer: Phone, WhatsApp, Mail, LinkedIn */}
       <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          {contacto.email ? (
+          {primaryEmail ? (
             <a
-              href={`mailto:${contacto.email}`}
+              href={`mailto:${primaryEmail}`}
               onClick={(e) => e.stopPropagation()}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-              title={`Enviar correo a ${contacto.email}`}
+              className="relative p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+              title={`Enviar correo: ${allEmailsTooltip}`}
             >
               <Mail className="w-4 h-4" />
+              {extraEmailsCount > 0 && (
+                <span className="absolute -top-1 -right-1 text-[8px] font-bold bg-indigo-100 text-indigo-700 px-1 rounded-full leading-tight">
+                  +{extraEmailsCount}
+                </span>
+              )}
             </a>
           ) : null}
 
-          {contacto.telefono ? (
+          {primaryPhone ? (
             <a
-              href={`tel:${contacto.telefono}`}
+              href={`tel:${primaryPhone}`}
               onClick={(e) => e.stopPropagation()}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
-              title={`Llamar a ${contacto.telefono}`}
+              className="relative p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+              title={`Llamar: ${allPhonesTooltip}`}
             >
               <Phone className="w-4 h-4" />
+              {extraPhonesCount > 0 && (
+                <span className="absolute -top-1 -right-1 text-[8px] font-bold bg-indigo-100 text-indigo-700 px-1 rounded-full leading-tight">
+                  +{extraPhonesCount}
+                </span>
+              )}
             </a>
           ) : null}
 

@@ -27,9 +27,21 @@ export function generateContactShareText(contacto: Partial<Contacto>, empresaNom
     lines.push(`📞 ${contacto.telefono}`);
   }
 
+  (contacto.telefonosAdicionales || []).forEach((t) => {
+    if (t.valor?.trim()) {
+      lines.push(`📞 ${t.valor.trim()}${t.etiqueta ? ` (${t.etiqueta})` : ''}`);
+    }
+  });
+
   if (contacto.email) {
     lines.push(`✉️ ${contacto.email}`);
   }
+
+  (contacto.emailsAdicionales || []).forEach((e) => {
+    if (e.valor?.trim()) {
+      lines.push(`✉️ ${e.valor.trim()}${e.etiqueta ? ` (${e.etiqueta})` : ''}`);
+    }
+  });
 
   if (contacto.linkedin) {
     const url = contacto.linkedin.startsWith('http') ? contacto.linkedin : `https://${contacto.linkedin}`;
@@ -66,9 +78,25 @@ export function generateVCard(contacto: Partial<Contacto>, empresaNombre?: strin
     vCardLines.push(`TEL;TYPE=CELL,VOICE:${contacto.telefono}`);
   }
 
+  (contacto.telefonosAdicionales || []).forEach((t) => {
+    const val = (t.valor || '').trim();
+    if (!val) return;
+    const lbl = (t.etiqueta || '').toLowerCase();
+    const type = lbl.includes('móvil') || lbl.includes('movil') ? 'CELL' : lbl.includes('personal') ? 'HOME' : 'WORK';
+    vCardLines.push(`TEL;TYPE=${type},VOICE:${val}`);
+  });
+
   if (contacto.email) {
     vCardLines.push(`EMAIL;TYPE=INTERNET,WORK:${contacto.email}`);
   }
+
+  (contacto.emailsAdicionales || []).forEach((e) => {
+    const val = (e.valor || '').trim();
+    if (!val) return;
+    const lbl = (e.etiqueta || '').toLowerCase();
+    const type = lbl.includes('personal') ? 'HOME' : 'WORK';
+    vCardLines.push(`EMAIL;TYPE=INTERNET,${type}:${val}`);
+  });
 
   if (contacto.linkedin) {
     const url = contacto.linkedin.startsWith('http') ? contacto.linkedin : `https://${contacto.linkedin}`;

@@ -10,7 +10,32 @@ import {
   Share2, Cake, Heart
 } from 'lucide-react';
 import md5 from 'blueimp-md5';
-import { Contacto, Empresa, Interaccion, NotaItem, RelacionContacto, RelacionPersonalTipo } from '../../types';
+import { Contacto, Empresa, Interaccion, NotaItem, RelacionContacto, RelacionPersonalTipo, ContactoDatoAdicional } from '../../types';
+
+const TELEFONO_ETIQUETAS = ['Móvil', 'Oficina', 'Directo', 'Personal', 'Otro'];
+const EMAIL_ETIQUETAS = ['Trabajo', 'Personal', 'Facturación', 'Otro'];
+
+const sanitizeDatosAdicionales = (list: ContactoDatoAdicional[]): ContactoDatoAdicional[] =>
+  list
+    .filter((item) => item && String(item.valor || '').trim().length > 0)
+    .map((item) => ({
+      id: item.id || `dato_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      etiqueta: String(item.etiqueta || 'Otro').trim() || 'Otro',
+      valor: String(item.valor).trim(),
+    }));
+
+const buildWhatsAppUrl = (phone: string, contactName: string): string => {
+  const clean = phone.replace(/[^\d]/g, '');
+  const finalPhone =
+    clean.length === 9 && (clean.startsWith('6') || clean.startsWith('7') || clean.startsWith('9'))
+      ? '34' + clean
+      : clean;
+  const hour = new Date().getHours();
+  const saludo = hour < 12 ? 'Buenos\u00A0d\u00EDas' : 'Buenas\u00A0tardes';
+  const firstName = (contactName || '').trim().split(/\s+/)[0];
+  const text = `${saludo} ${firstName}, `;
+  return `https://wa.me/${finalPhone}?text=${encodeURIComponent(text)}`;
+};
 
 const RELACION_TIPO_OPTIONS: { value: RelacionPersonalTipo; label: string; emoji: string }[] = [
   { value: 'pareja', label: 'Pareja', emoji: '💑' },
@@ -95,7 +120,13 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   const [localCargo, setLocalCargo] = useState(selectedContacto?.cargo || '');
   const [localReportaA, setLocalReportaA] = useState<string | null>(selectedContacto?.reportaA || null);
   const [localTelefono, setLocalTelefono] = useState(selectedContacto?.telefono || '');
+  const [localTelefonosAdicionales, setLocalTelefonosAdicionales] = useState<ContactoDatoAdicional[]>(
+    selectedContacto?.telefonosAdicionales || []
+  );
   const [localEmail, setLocalEmail] = useState(selectedContacto?.email || '');
+  const [localEmailsAdicionales, setLocalEmailsAdicionales] = useState<ContactoDatoAdicional[]>(
+    selectedContacto?.emailsAdicionales || []
+  );
   const [localLinkedin, setLocalLinkedin] = useState(selectedContacto?.linkedin || '');
   const [localCumpleanos, setLocalCumpleanos] = useState(selectedContacto?.cumpleanos || '');
   const [localFoto, setLocalFoto] = useState(selectedContacto?.foto || '');
@@ -233,7 +264,9 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     setLocalCargo(selectedContacto?.cargo || '');
     setLocalReportaA(selectedContacto?.reportaA || null);
     setLocalTelefono(selectedContacto?.telefono || '');
+    setLocalTelefonosAdicionales(selectedContacto?.telefonosAdicionales || []);
     setLocalEmail(selectedContacto?.email || '');
+    setLocalEmailsAdicionales(selectedContacto?.emailsAdicionales || []);
     setLocalLinkedin(selectedContacto?.linkedin || '');
     setLocalCumpleanos(selectedContacto?.cumpleanos || '');
     setLocalFoto(selectedContacto?.foto || '');
@@ -281,14 +314,19 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
 
     return contactos.find((c) => {
       if (selectedContacto?.id && c.id === selectedContacto.id) return false;
-      // 1. Email exact match
-      if (rawEmail && c.email) {
-        if (c.email.trim().toLowerCase() === rawEmail) return true;
+      // 1. Email exact match (primary & additional)
+      if (rawEmail) {
+        const allEmails = [c.email, ...(c.emailsAdicionales || []).map((e) => e.valor)].filter(Boolean);
+        if (allEmails.some((e) => e.trim().toLowerCase() === rawEmail)) return true;
       }
-      // 2. Phone match (at least 8 digits)
-      if (rawTel && rawTel.length >= 8 && c.telefono) {
-        const existTel = c.telefono.replace(/\D/g, '');
-        if (existTel === rawTel || existTel.endsWith(rawTel) || rawTel.endsWith(existTel)) return true;
+      // 2. Phone match (at least 8 digits, primary & additional)
+      if (rawTel && rawTel.length >= 8) {
+        const allPhones = [c.telefono, ...(c.telefonosAdicionales || []).map((t) => t.valor)].filter(Boolean);
+        const phoneMatched = allPhones.some((p) => {
+          const existTel = p.replace(/\D/g, '');
+          return existTel && (existTel === rawTel || existTel.endsWith(rawTel) || rawTel.endsWith(existTel));
+        });
+        if (phoneMatched) return true;
       }
       // 3. Name match in same company
       if (normName.length >= 3 && localEmpresaId) {
@@ -315,7 +353,9 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     if (field === 'cargo') setLocalCargo(value);
     if (field === 'reportaA') setLocalReportaA(value);
     if (field === 'telefono') setLocalTelefono(value);
+    if (field === 'telefonosAdicionales') setLocalTelefonosAdicionales(value);
     if (field === 'email') setLocalEmail(value);
+    if (field === 'emailsAdicionales') setLocalEmailsAdicionales(value);
     if (field === 'linkedin') setLocalLinkedin(value);
     if (field === 'cumpleanos') setLocalCumpleanos(value);
     if (field === 'foto') setLocalFoto(value);
@@ -354,6 +394,80 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     setNewRelNombre('');
     setNewRelFecha('');
     setNewRelNotas('');
+  };
+
+  const handleAddTelefonoAdicional = () => {
+    setLocalTelefonosAdicionales((prev) => [
+      ...prev,
+      {
+        id: `tel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        etiqueta: 'Oficina',
+        valor: '',
+      },
+    ]);
+  };
+
+  const handleChangeTelefonoAdicional = (id: string, patch: Partial<ContactoDatoAdicional>) => {
+    const next = localTelefonosAdicionales.map((item) => (item.id === id ? { ...item, ...patch } : item));
+    setLocalTelefonosAdicionales(next);
+    setCreateError(null);
+    if (patch.etiqueta !== undefined && !isCreating && selectedContacto?.id) {
+      const sanitized = sanitizeDatosAdicionales(next);
+      onUpdateContacto({ ...selectedContacto, telefonosAdicionales: sanitized });
+    }
+  };
+
+  const handleBlurTelefonosAdicionales = () => {
+    if (isCreating || !selectedContacto?.id) return;
+    const sanitized = sanitizeDatosAdicionales(localTelefonosAdicionales);
+    if (JSON.stringify(sanitized) !== JSON.stringify(selectedContacto.telefonosAdicionales || [])) {
+      onUpdateContacto({ ...selectedContacto, telefonosAdicionales: sanitized });
+    }
+  };
+
+  const handleRemoveTelefonoAdicional = (id: string) => {
+    const filtered = localTelefonosAdicionales.filter((item) => item.id !== id);
+    setLocalTelefonosAdicionales(filtered);
+    if (!isCreating && selectedContacto?.id) {
+      onUpdateContacto({ ...selectedContacto, telefonosAdicionales: sanitizeDatosAdicionales(filtered) });
+    }
+  };
+
+  const handleAddEmailAdicional = () => {
+    setLocalEmailsAdicionales((prev) => [
+      ...prev,
+      {
+        id: `mail_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        etiqueta: 'Personal',
+        valor: '',
+      },
+    ]);
+  };
+
+  const handleChangeEmailAdicional = (id: string, patch: Partial<ContactoDatoAdicional>) => {
+    const next = localEmailsAdicionales.map((item) => (item.id === id ? { ...item, ...patch } : item));
+    setLocalEmailsAdicionales(next);
+    setCreateError(null);
+    if (patch.etiqueta !== undefined && !isCreating && selectedContacto?.id) {
+      const sanitized = sanitizeDatosAdicionales(next);
+      onUpdateContacto({ ...selectedContacto, emailsAdicionales: sanitized });
+    }
+  };
+
+  const handleBlurEmailsAdicionales = () => {
+    if (isCreating || !selectedContacto?.id) return;
+    const sanitized = sanitizeDatosAdicionales(localEmailsAdicionales);
+    if (JSON.stringify(sanitized) !== JSON.stringify(selectedContacto.emailsAdicionales || [])) {
+      onUpdateContacto({ ...selectedContacto, emailsAdicionales: sanitized });
+    }
+  };
+
+  const handleRemoveEmailAdicional = (id: string) => {
+    const filtered = localEmailsAdicionales.filter((item) => item.id !== id);
+    setLocalEmailsAdicionales(filtered);
+    if (!isCreating && selectedContacto?.id) {
+      onUpdateContacto({ ...selectedContacto, emailsAdicionales: sanitizeDatosAdicionales(filtered) });
+    }
   };
 
   const handleNotasChange = async (historial: NotaItem[], serialized: string) => {
@@ -478,7 +592,9 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         cargo: localCargo.trim(),
         reportaA: localReportaA || null,
         telefono: localTelefono.trim(),
+        telefonosAdicionales: sanitizeDatosAdicionales(localTelefonosAdicionales),
         email: localEmail.trim(),
+        emailsAdicionales: sanitizeDatosAdicionales(localEmailsAdicionales),
         linkedin: localLinkedin.trim(),
         cumpleanos: localCumpleanos.trim() || undefined,
         foto: localFoto.trim(),
@@ -525,7 +641,9 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
           localNombre.trim() ||
           localCargo.trim() ||
           localTelefono.trim() ||
+          localTelefonosAdicionales.some((t) => t.valor.trim()) ||
           localEmail.trim() ||
+          localEmailsAdicionales.some((e) => e.valor.trim()) ||
           localLinkedin.trim() ||
           localCumpleanos.trim() ||
           localFoto.trim() ||
@@ -551,7 +669,11 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         localNombre !== (selectedContacto.nombre || '') ||
         localCargo !== (selectedContacto.cargo || '') ||
         localTelefono !== (selectedContacto.telefono || '') ||
+        JSON.stringify(sanitizeDatosAdicionales(localTelefonosAdicionales)) !==
+          JSON.stringify(selectedContacto.telefonosAdicionales || []) ||
         localEmail !== (selectedContacto.email || '') ||
+        JSON.stringify(sanitizeDatosAdicionales(localEmailsAdicionales)) !==
+          JSON.stringify(selectedContacto.emailsAdicionales || []) ||
         localLinkedin !== (selectedContacto.linkedin || '') ||
         localCumpleanos !== (selectedContacto.cumpleanos || '') ||
         localMotivoInactivo !== (selectedContacto.motivoInactivo || '');
@@ -576,7 +698,9 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         nombre: localNombre,
         cargo: localCargo,
         telefono: localTelefono,
+        telefonosAdicionales: sanitizeDatosAdicionales(localTelefonosAdicionales),
         email: localEmail,
+        emailsAdicionales: sanitizeDatosAdicionales(localEmailsAdicionales),
         linkedin: localLinkedin,
         cumpleanos: localCumpleanos.trim() || undefined,
         motivoInactivo: localMotivoInactivo,
@@ -996,7 +1120,16 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase">Teléfono móvil</label>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-slate-500 uppercase">Teléfono móvil</label>
+                <button
+                  type="button"
+                  onClick={handleAddTelefonoAdicional}
+                  className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-1.5 py-0.5 rounded transition-colors cursor-pointer"
+                >
+                  + Añadir teléfono
+                </button>
+              </div>
               <div className="mt-0.5 flex gap-1">
                 <input
                   type="text"
@@ -1019,18 +1152,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                       <Phone className="w-4 h-4 shrink-0" />
                     </a>
                     <a
-                      href={(() => {
-                        const clean = localTelefono.replace(/[^\d]/g, '');
-                        const finalPhone =
-                          clean.length === 9 && (clean.startsWith('6') || clean.startsWith('7') || clean.startsWith('9'))
-                            ? '34' + clean
-                            : clean;
-                        const hour = new Date().getHours();
-                        const saludo = hour < 12 ? 'Buenos\u00A0d\u00EDas' : 'Buenas\u00A0tardes';
-                        const firstName = (localNombre || '').trim().split(/\s+/)[0];
-                        const text = `${saludo} ${firstName}, `;
-                        return `https://wa.me/${finalPhone}?text=${encodeURIComponent(text)}`;
-                      })()}
+                      href={buildWhatsAppUrl(localTelefono, localNombre)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg flex items-center justify-center border border-emerald-100 transition-colors cursor-pointer"
@@ -1043,10 +1165,77 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                   </div>
                 )}
               </div>
+
+              {localTelefonosAdicionales.length > 0 && (
+                <div className="mt-1.5 space-y-1.5">
+                  {localTelefonosAdicionales.map((telItem) => (
+                    <div key={telItem.id} className="flex items-center gap-1">
+                      <select
+                        value={TELEFONO_ETIQUETAS.includes(telItem.etiqueta) ? telItem.etiqueta : 'Otro'}
+                        onChange={(e) => handleChangeTelefonoAdicional(telItem.id, { etiqueta: e.target.value })}
+                        className="w-24 shrink-0 bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-1.5 text-xs font-semibold text-slate-600 focus:bg-white focus:border-indigo-500 outline-none"
+                      >
+                        {TELEFONO_ETIQUETAS.map((lbl) => (
+                          <option key={lbl} value={lbl}>
+                            {lbl}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={telItem.valor}
+                        onChange={(e) => handleChangeTelefonoAdicional(telItem.id, { valor: e.target.value })}
+                        onBlur={handleBlurTelefonosAdicionales}
+                        placeholder="Otro teléfono..."
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs focus:bg-white focus:border-indigo-500 outline-none font-medium"
+                      />
+                      {telItem.valor.trim() && (
+                        <>
+                          <a
+                            href={`tel:${telItem.valor.trim()}`}
+                            className="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-lg border border-indigo-100 transition-colors shrink-0"
+                            title={`Llamar (${telItem.etiqueta})`}
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                          </a>
+                          <a
+                            href={buildWhatsAppUrl(telItem.valor, localNombre)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg border border-emerald-100 transition-colors shrink-0"
+                            title={`WhatsApp (${telItem.etiqueta})`}
+                          >
+                            <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                              <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.513 2.266 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.455L0 24zm6.59-4.846c1.665.988 3.3.15 5.36.15 5.51 0 9.995-4.485 9.999-10 .002-2.673-1.04-5.186-2.935-7.082C17.13 3.328 14.62 2.283 12 2.28 6.49 2.28 2.005 6.765 2.001 12.28c-.002 2.01.523 3.974 1.52 5.711l-.997 3.642 3.734-.98z" />
+                            </svg>
+                          </a>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTelefonoAdicional(telItem.id)}
+                        title="Eliminar teléfono"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg border border-slate-200 transition-colors cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase">Email personal/profesional</label>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-slate-500 uppercase">Email personal/profesional</label>
+                <button
+                  type="button"
+                  onClick={handleAddEmailAdicional}
+                  className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-1.5 py-0.5 rounded transition-colors cursor-pointer"
+                >
+                  + Añadir email
+                </button>
+              </div>
               <div className="mt-0.5 flex gap-1">
                 <input
                   type="email"
@@ -1069,6 +1258,51 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                   </a>
                 )}
               </div>
+
+              {localEmailsAdicionales.length > 0 && (
+                <div className="mt-1.5 space-y-1.5">
+                  {localEmailsAdicionales.map((mailItem) => (
+                    <div key={mailItem.id} className="flex items-center gap-1">
+                      <select
+                        value={EMAIL_ETIQUETAS.includes(mailItem.etiqueta) ? mailItem.etiqueta : 'Otro'}
+                        onChange={(e) => handleChangeEmailAdicional(mailItem.id, { etiqueta: e.target.value })}
+                        className="w-24 shrink-0 bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-1.5 text-xs font-semibold text-slate-600 focus:bg-white focus:border-indigo-500 outline-none"
+                      >
+                        {EMAIL_ETIQUETAS.map((lbl) => (
+                          <option key={lbl} value={lbl}>
+                            {lbl}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="email"
+                        value={mailItem.valor}
+                        onChange={(e) => handleChangeEmailAdicional(mailItem.id, { valor: e.target.value })}
+                        onBlur={handleBlurEmailsAdicionales}
+                        placeholder="Otro email..."
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs focus:bg-white focus:border-indigo-500 outline-none font-medium"
+                      />
+                      {mailItem.valor.trim() && (
+                        <a
+                          href={`mailto:${mailItem.valor.trim()}`}
+                          className="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-lg border border-indigo-100 transition-colors shrink-0"
+                          title={`Enviar correo (${mailItem.etiqueta})`}
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveEmailAdicional(mailItem.id)}
+                        title="Eliminar email"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg border border-slate-200 transition-colors cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>
@@ -1966,7 +2200,9 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
             nombre: localNombre || selectedContacto?.nombre,
             cargo: localCargo || selectedContacto?.cargo,
             telefono: localTelefono || selectedContacto?.telefono,
+            telefonosAdicionales: sanitizeDatosAdicionales(localTelefonosAdicionales),
             email: localEmail || selectedContacto?.email,
+            emailsAdicionales: sanitizeDatosAdicionales(localEmailsAdicionales),
             linkedin: localLinkedin || selectedContacto?.linkedin,
             notas: localNotas || selectedContacto?.notas,
           }}

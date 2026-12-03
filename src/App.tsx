@@ -1560,6 +1560,10 @@ export default function App() {
       list = list.filter(c => 
         (c.nombre || '').toLowerCase().includes(queryStr) || 
         (c.cargo || '').toLowerCase().includes(queryStr) ||
+        (c.telefono || '').toLowerCase().includes(queryStr) ||
+        (c.email || '').toLowerCase().includes(queryStr) ||
+        (c.telefonosAdicionales || []).some(t => (t.valor || '').toLowerCase().includes(queryStr)) ||
+        (c.emailsAdicionales || []).some(e => (e.valor || '').toLowerCase().includes(queryStr)) ||
         (c.motivoInactivo || '').toLowerCase().includes(queryStr) ||
         (c.relacionesPersonales || []).some(r =>
           (r.nombre || '').toLowerCase().includes(queryStr) ||
@@ -1727,7 +1731,9 @@ export default function App() {
                           (c.cargo && c.cargo.toLowerCase().includes(term)) ||
                           (c.motivoInactivo && c.motivoInactivo.toLowerCase().includes(term)) ||
                           (c.email && c.email.toLowerCase().includes(term)) ||
+                          (c.emailsAdicionales || []).some(e => (e.valor || '').toLowerCase().includes(term)) ||
                           (c.telefono && c.telefono.toLowerCase().includes(term)) ||
+                          (c.telefonosAdicionales || []).some(t => (t.valor || '').toLowerCase().includes(term)) ||
                           (c.relacionesPersonales || []).some(r =>
                             (r.nombre || '').toLowerCase().includes(term) ||
                             (r.notas || '').toLowerCase().includes(term) ||
@@ -2195,7 +2201,47 @@ export default function App() {
           const updatedContact: Partial<Contacto> = {
             cargo: contRow.cargo || existingContact.cargo || '',
             telefono: contRow.telefono || existingContact.telefono || '',
+            ...(contRow.telefonosAdicionales?.length
+              ? {
+                  telefonosAdicionales: (() => {
+                    const merged = [...(existingContact.telefonosAdicionales || [])];
+                    const seen = new Set(
+                      [existingContact.telefono, ...merged.map((t) => t.valor)]
+                        .filter(Boolean)
+                        .map((v) => v!.replace(/\D/g, '') || v!.trim().toLowerCase())
+                    );
+                    for (const t of contRow.telefonosAdicionales!) {
+                      const key = t.valor.replace(/\D/g, '') || t.valor.trim().toLowerCase();
+                      if (key && !seen.has(key)) {
+                        seen.add(key);
+                        merged.push(t);
+                      }
+                    }
+                    return merged;
+                  })(),
+                }
+              : {}),
             email: contRow.email || existingContact.email || '',
+            ...(contRow.emailsAdicionales?.length
+              ? {
+                  emailsAdicionales: (() => {
+                    const merged = [...(existingContact.emailsAdicionales || [])];
+                    const seen = new Set(
+                      [existingContact.email, ...merged.map((e) => e.valor)]
+                        .filter(Boolean)
+                        .map((v) => v!.trim().toLowerCase())
+                    );
+                    for (const e of contRow.emailsAdicionales!) {
+                      const key = e.valor.trim().toLowerCase();
+                      if (key && !seen.has(key)) {
+                        seen.add(key);
+                        merged.push(e);
+                      }
+                    }
+                    return merged;
+                  })(),
+                }
+              : {}),
             linkedin: contRow.linkedin || existingContact.linkedin || '',
             ...(contRow.cumpleanos ? { cumpleanos: contRow.cumpleanos } : {}),
             notas: contRow.notas ? (existingContact.notas ? `${existingContact.notas}\n${contRow.notas}` : contRow.notas) : (existingContact.notas || ''),
@@ -2241,7 +2287,9 @@ export default function App() {
             cargo: contRow.cargo || '',
             reportaA: null, // Se vincula en la pasada 2.1 cuando todos los contactos ya tienen ID
             telefono: contRow.telefono || '',
+            ...(contRow.telefonosAdicionales?.length ? { telefonosAdicionales: contRow.telefonosAdicionales } : {}),
             email: contRow.email || '',
+            ...(contRow.emailsAdicionales?.length ? { emailsAdicionales: contRow.emailsAdicionales } : {}),
             linkedin: contRow.linkedin || '',
             ...(contRow.cumpleanos ? { cumpleanos: contRow.cumpleanos } : {}),
             estado: contRow.estado || 'activo',
@@ -4328,7 +4376,7 @@ export default function App() {
         }
         selectedContacto={
           isCreatingContacto 
-            ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', email: '', linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaConocido: [], empresasAnteriores: [], intereses: [], relacionesPersonales: [], empresaIds: [], fecha_creacion: '' })
+            ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', telefonosAdicionales: [], email: '', emailsAdicionales: [], linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaConocido: [], empresasAnteriores: [], intereses: [], relacionesPersonales: [], empresaIds: [], fecha_creacion: '' })
             : (contactos.find(c => c.id === selectedContId) || null)
         }
         selectedInteraccion={interacciones.find(i => i.id === selectedInterId) || null}
