@@ -786,17 +786,16 @@ const normalizeEstado = (raw: any): EmpresaEstado => {
 };
 
 /**
- * Exports all SRM data (Empresas, Contactos, Interacciones, Relaciones, Documentos) into an exact, formatted Excel backup
+ * Builds the multi-sheet Excel workbook for all SRM data (shared between browser export and Node scripts)
  */
-export const exportToExcel = (
+export const buildExcelWorkbook = (
   empresas: Empresa[],
   contactos: Contacto[],
   interacciones: Interaccion[],
   relaciones: Relacion[],
   documentos: Documento[] = []
-): { success: boolean; filename: string; counts: { empresas: number; contactos: number; interacciones: number; relaciones: number; documentos: number } } => {
-  try {
-    const wb = XLSX.utils.book_new();
+): XLSX.WorkBook => {
+  const wb = XLSX.utils.book_new();
 
     // 1. Empresas Sheet
     const empresasHeaders = [
@@ -1050,6 +1049,22 @@ export const exportToExcel = (
       wsTags['!cols'] = [{ wch: 24 }, { wch: 15 }, { wch: 15 }, { wch: 16 }, { wch: 12 }];
       XLSX.utils.book_append_sheet(wb, wsTags, 'Etiquetas');
     }
+
+  return wb;
+};
+
+/**
+ * Exports all SRM data (Empresas, Contactos, Interacciones, Relaciones, Documentos) into an exact, formatted Excel backup
+ */
+export const exportToExcel = (
+  empresas: Empresa[],
+  contactos: Contacto[],
+  interacciones: Interaccion[],
+  relaciones: Relacion[],
+  documentos: Documento[] = []
+): { success: boolean; filename: string; counts: { empresas: number; contactos: number; interacciones: number; relaciones: number; documentos: number } } => {
+  try {
+    const wb = buildExcelWorkbook(empresas, contactos, interacciones, relaciones, documentos);
 
     // Generate buffer & trigger download via Blob
     const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });

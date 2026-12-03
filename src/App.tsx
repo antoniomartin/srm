@@ -44,6 +44,7 @@ import { PendingApprovalView } from './components/PendingApprovalView';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
 import { AiConfigModal } from './components/modals/AiConfigModal';
 import { searchUnspscOnDemand } from './services/unspscService';
+import { seedDemoDataForUser } from './services/demoSeedService';
 
 // Utilities
 import { exportToExcel, parseExcelFile, downloadExcelTemplate, parsePasosFromExcel } from './utils/excel';
@@ -620,6 +621,7 @@ export default function App() {
 
             await setDoc(userDocRef, sanitizeForFirestore(newProfile), { merge: true }).catch(() => {});
             setAppUser(newProfile);
+            seedDemoDataForUser(liveUser.uid).catch(() => {});
           } else {
             const currentProfile = userDocSnap.data() as AppUser;
             const mergedEmailVerified = Boolean(currentProfile.emailVerified || isLiveEmailVerified);
@@ -924,6 +926,7 @@ export default function App() {
           console.warn('Notice saving new user profile in app_users:', profileErr);
         }
         setAppUser(newProfile);
+        seedDemoDataForUser(cred.user.uid).catch(() => {});
 
         // Enviar correo real con código de 6 dígitos vía Google Apps Script (Gmail)
         if (!isTargetSuperadmin) {
@@ -2551,6 +2554,9 @@ export default function App() {
           });
 
           let targetEmpId = (docRow.empresaId || '').trim();
+          if (targetEmpId && !empresas.some(e => e.id === targetEmpId)) {
+            targetEmpId = nameToIdMap.get(targetEmpId.toLowerCase()) || targetEmpId;
+          }
           if (!targetEmpId && docRow.empresaNombre) {
             targetEmpId = nameToIdMap.get(docRow.empresaNombre.trim().toLowerCase()) || '';
           }

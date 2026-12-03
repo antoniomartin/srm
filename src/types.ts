@@ -22,6 +22,7 @@ export interface AppUser {
   verificationSentAt?: string;
   verificationCode?: string;
   verificationCodeExpiresAt?: string;
+  demoSeeded?: boolean;
 }
 
 export interface EvaluacionDesempeno {
