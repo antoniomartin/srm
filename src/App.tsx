@@ -448,6 +448,91 @@ export default function App() {
   const [hasGeminiKey, setHasGeminiKey] = useState(() => Boolean((localStorage.getItem('gemini_api_key') || '').trim()));
   const [showImportAgendaModal, setShowImportAgendaModal] = useState(false);
 
+  // Navegación con el botón "Atrás" del móvil / navegador (cierra la última ventana abierta)
+  const pushedHistoryCountRef = useRef(0);
+  const ignoringPopstateCountRef = useRef(0);
+  const closeTopmostModalRef = useRef<() => void>(() => {});
+
+  closeTopmostModalRef.current = () => {
+    if (unsavedDialogState.isOpen) {
+      setUnsavedDialogState((prev) => ({ ...prev, isOpen: false }));
+    } else if (showAiConfigModal) {
+      setShowAiConfigModal(false);
+    } else if (showWipeModal) {
+      setShowWipeModal(false);
+    } else if (showImportAgendaModal) {
+      setShowImportAgendaModal(false);
+    } else if (pinningEmpresa) {
+      setPinningEmpresa(null);
+    } else if (showAddRelacionModal) {
+      setShowAddRelacionModal(false);
+    } else if (showSearchModal) {
+      setShowSearchModal(false);
+    } else if (selectedEmpId || isCreatingEmpresa) {
+      handleCloseEmpresa();
+    } else if (selectedContId || isCreatingContacto) {
+      handleCloseContacto();
+    } else if (selectedInterId || isCreatingInteraccion) {
+      handleCloseInteraccion();
+    } else if (showAlertsModal) {
+      setShowAlertsModal(false);
+    } else if (showCalendarModal) {
+      setShowCalendarModal(false);
+    }
+  };
+
+  const hasOpenFicha = Boolean(
+    selectedEmpId ||
+    isCreatingEmpresa ||
+    selectedContId ||
+    isCreatingContacto ||
+    selectedInterId ||
+    isCreatingInteraccion
+  );
+
+  const openModalDepth =
+    (showCalendarModal ? 1 : 0) +
+    (showAlertsModal ? 1 : 0) +
+    (hasOpenFicha ? 1 + modalHistory.length : 0) +
+    (showSearchModal ? 1 : 0) +
+    (showAddRelacionModal ? 1 : 0) +
+    (pinningEmpresa ? 1 : 0) +
+    (showImportAgendaModal ? 1 : 0) +
+    (showWipeModal ? 1 : 0) +
+    (showAiConfigModal ? 1 : 0) +
+    (unsavedDialogState.isOpen ? 1 : 0);
+
+  useEffect(() => {
+    const current = pushedHistoryCountRef.current;
+    if (openModalDepth > current) {
+      const diff = openModalDepth - current;
+      for (let i = 0; i < diff; i++) {
+        window.history.pushState({ srmModalDepth: current + i + 1 }, '');
+      }
+      pushedHistoryCountRef.current = openModalDepth;
+    } else if (openModalDepth < current) {
+      const diff = current - openModalDepth;
+      pushedHistoryCountRef.current = openModalDepth;
+      ignoringPopstateCountRef.current += 1;
+      window.history.go(-diff);
+    }
+  }, [openModalDepth]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      if (ignoringPopstateCountRef.current > 0) {
+        ignoringPopstateCountRef.current -= 1;
+        return;
+      }
+      if (pushedHistoryCountRef.current > 0) {
+        pushedHistoryCountRef.current -= 1;
+        closeTopmostModalRef.current();
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   // 0. Procesar enlaces de verificación de correo si llegan parámetros oobCode en la URL
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

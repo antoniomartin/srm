@@ -798,28 +798,26 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Estado del Contacto & Motivo de Inactividad (Compacto) */}
-          <div className={`p-2.5 rounded-xl border transition-all duration-200 ${
+          {/* Estado del Contacto & Motivo de Inactividad (Compacto en una fila) */}
+          <div className={`px-3 py-2 rounded-xl border transition-all duration-200 flex flex-wrap items-center gap-3 ${
             localEstado === 'inactivo' 
               ? 'bg-amber-50/50 border-amber-200' 
               : 'bg-slate-50/70 border-slate-200'
           }`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-[11px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1">
                 {localEstado === 'inactivo' ? (
                   <UserX className="w-3.5 h-3.5 text-amber-600" />
                 ) : (
                   <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
                 )}
-                <span>Estado: <strong className={localEstado === 'inactivo' ? 'text-amber-700' : 'text-emerald-700'}>{localEstado === 'inactivo' ? 'Inactivo' : 'Activo'}</strong></span>
+                <span>Estado</span>
               </span>
-              <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200 shadow-2xs">
+              <div className="flex items-center gap-0.5 bg-white p-0.5 rounded-lg border border-slate-200 shadow-2xs">
                 <button
                   type="button"
-                  onClick={() => {
-                    handleInlineSave('estado', 'activo');
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                  onClick={() => handleInlineSave('estado', 'activo')}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
                     localEstado !== 'inactivo'
                       ? 'bg-emerald-600 text-white shadow-2xs'
                       : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
@@ -830,10 +828,8 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    handleInlineSave('estado', 'inactivo');
-                  }}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                  onClick={() => handleInlineSave('estado', 'inactivo')}
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer ${
                     localEstado === 'inactivo'
                       ? 'bg-slate-800 text-white shadow-2xs'
                       : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
@@ -846,26 +842,9 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
             </div>
 
             {localEstado === 'inactivo' && (
-              <div className="mt-2 pt-2 border-t border-amber-200/80 space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-bold text-slate-700 uppercase flex items-center gap-1">
-                    <span>Motivo de Inactividad</span>
-                  </label>
-                  {localMotivoInactivo && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLocalMotivoInactivo('');
-                        handleInlineSave('motivoInactivo', '');
-                      }}
-                      className="text-[10px] text-slate-400 hover:text-rose-600 font-medium transition-colors cursor-pointer"
-                    >
-                      ✕ Borrar motivo
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-1">
+              <div className="flex-1 min-w-[260px] flex flex-wrap items-center gap-1.5 pl-0 sm:pl-3 sm:border-l border-amber-200/80">
+                <span className="text-[10px] font-bold text-amber-800 uppercase shrink-0">Motivo:</span>
+                <div className="flex flex-wrap items-center gap-1">
                   {['Jubilación', 'Cambio de empresa', 'Despido', 'Baja voluntaria', 'Fin contrato'].map((motivo) => {
                     const isSelected = (localMotivoInactivo || '').toLowerCase().trim() === motivo.toLowerCase().trim();
                     return (
@@ -876,7 +855,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                           setLocalMotivoInactivo(motivo);
                           handleInlineSave('motivoInactivo', motivo);
                         }}
-                        className={`px-2 py-0.5 text-[11px] rounded-full border transition-all cursor-pointer font-semibold ${
+                        className={`px-2 py-0.5 text-[10px] rounded-full border transition-all cursor-pointer font-semibold ${
                           isSelected
                             ? 'bg-indigo-600 text-white border-indigo-600'
                             : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50'
@@ -887,15 +866,29 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                     );
                   })}
                 </div>
-
-                <input
-                  type="text"
-                  value={localMotivoInactivo}
-                  onChange={(e) => setLocalMotivoInactivo(e.target.value)}
-                  onBlur={() => handleBlurSave('motivoInactivo', localMotivoInactivo)}
-                  placeholder="O escribe motivo personalizado..."
-                  className="w-full bg-white border border-slate-200 rounded-lg py-1 px-2.5 text-xs text-slate-800 focus:border-indigo-500 outline-none transition-all placeholder:text-slate-400 font-medium"
-                />
+                <div className="flex items-center gap-1 flex-1 min-w-[160px]">
+                  <input
+                    type="text"
+                    value={localMotivoInactivo}
+                    onChange={(e) => setLocalMotivoInactivo(e.target.value)}
+                    onBlur={() => handleBlurSave('motivoInactivo', localMotivoInactivo)}
+                    placeholder="Motivo personalizado..."
+                    className="w-full bg-white border border-slate-200 rounded-lg py-1 px-2 text-xs text-slate-800 focus:border-indigo-500 outline-none transition-all placeholder:text-slate-400 font-medium"
+                  />
+                  {localMotivoInactivo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocalMotivoInactivo('');
+                        handleInlineSave('motivoInactivo', '');
+                      }}
+                      title="Borrar motivo"
+                      className="text-xs text-slate-400 hover:text-rose-600 px-1 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -903,7 +896,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
           {/* Profile details grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Cargo / Puesto editable */}
-            <div className="md:col-span-2">
+            <div>
               <label className="block text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 mb-0.5">
                 <Briefcase className="w-3.5 h-3.5 text-indigo-500" />
                 Cargo / Rol / Puesto de Trabajo
@@ -914,8 +907,27 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                 onChange={(e) => setLocalCargo(e.target.value)}
                 onBlur={() => handleBlurSave('cargo', localCargo)}
                 onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                placeholder="Ej. Director de Compras, Responsable Comercial, Gerente de Planta..."
+                placeholder="Ej. Director de Compras, Responsable Comercial..."
                 className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-3 text-sm focus:bg-white focus:border-indigo-500 outline-none transition-all font-semibold text-slate-800"
+              />
+            </div>
+
+            {/* Superior Jerárquico (Reporta A) */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase mb-0.5">
+                Superior Jerárquico (Reporta A)
+              </label>
+              <SearchSelect
+                placeholder={localEmpresaId ? "Buscar superior..." : "Selecciona empresa"}
+                value={localReportaA || ''}
+                onChange={(val) => handleInlineSave('reportaA', val || null)}
+                options={contactos
+                  .filter(
+                    (c) =>
+                      (isCreating || c.id !== selectedContacto?.id) &&
+                      (c.empresaId === localEmpresaId || c.empresaIds?.includes(localEmpresaId))
+                  )
+                  .map((c) => ({ value: c.id!, label: c.nombre, sublabel: c.cargo || 'Sin cargo' }))}
               />
             </div>
 
@@ -1022,24 +1034,6 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                   </a>
                 )}
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase mb-0.5">
-                Superior Jerárquico (Reporta A)
-              </label>
-              <SearchSelect
-                placeholder={localEmpresaId ? "Buscar superior..." : "Selecciona empresa"}
-                value={localReportaA || ''}
-                onChange={(val) => handleInlineSave('reportaA', val || null)}
-                options={contactos
-                  .filter(
-                    (c) =>
-                      (isCreating || c.id !== selectedContacto?.id) &&
-                      (c.empresaId === localEmpresaId || c.empresaIds?.includes(localEmpresaId))
-                  )
-                  .map((c) => ({ value: c.id!, label: c.nombre, sublabel: c.cargo || 'Sin cargo' }))}
-              />
             </div>
 
             {/* Cumpleaños */}
