@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { 
+import {
   Building2, Users, MessageSquare, Settings, Search, Calendar, AlertTriangle, AlertCircle,
   LogOut, Plus, Upload, Download, RefreshCw, CheckCircle2, ChevronRight, X, Sparkles, Filter,
   LayoutGrid, List, Clock, CheckSquare, FileText, Check, ExternalLink, Paperclip, MapPin, Trash2, Tag,
@@ -12,18 +12,18 @@ import {
 } from 'lucide-react';
 
 // Firebase core
-import { 
-  auth, db, getUserCollectionPath, testConnection, handleFirestoreError, OperationType, sanitizeForFirestore 
+import {
+  auth, db, getUserCollectionPath, testConnection, handleFirestoreError, OperationType, sanitizeForFirestore
 } from './firebase';
-import { 
-  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendEmailVerification, applyActionCode 
+import {
+  onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendEmailVerification, applyActionCode
 } from 'firebase/auth';
-import { 
-  collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, getDoc, getDocs, serverTimestamp, query, where 
+import {
+  collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, getDoc, getDocs, serverTimestamp, query, where
 } from 'firebase/firestore';
 
 // Types & Custom Components
-import { Empresa, Contacto, Interaccion, Documento, Relacion, GrupoRelacion, UNSPSC_OPTIONS, UnspscCode, PasoInteraccion, AppUser } from './types';
+import { Empresa, EmpresaTipo, Contacto, Interaccion, Documento, Relacion, GrupoRelacion, UNSPSC_OPTIONS, UnspscCode, PasoInteraccion, AppUser } from './types';
 import { CompanyCard } from './components/CompanyCard';
 import { ContactCard } from './components/ContactCard';
 import { InteractionCard } from './components/InteractionCard';
@@ -38,7 +38,8 @@ import { TagManager } from './components/TagManager';
 import { TagFilterDropdown } from './components/TagFilterDropdown';
 import { Logo } from './components/Logo';
 import { WipeDatabaseModal } from './components/modals/WipeDatabaseModal';
-import { ImportAgendaModal } from './components/modals/ImportAgendaModal';
+import { ImportAgendaModal, ImportAgendaResult } from './components/modals/ImportAgendaModal';
+import { DataQualityPanel } from './components/DataQualityPanel';
 import { Pagination } from './components/Pagination';
 import { PendingApprovalView } from './components/PendingApprovalView';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
@@ -82,7 +83,7 @@ export default function App() {
 
   // App Navigation & Filters
   const [currentTab, setCurrentTab] = useState<'empresas' | 'contactos' | 'interacciones' | 'mapa' | 'etiquetas' | 'configuracion' | 'supervision'>('empresas');
-  
+
   // Superadmin & Approval States
   const [appUser, setAppUser] = useState<AppUser | null>(null);
   const [allAppUsers, setAllAppUsers] = useState<AppUser[]>([]);
@@ -162,7 +163,7 @@ export default function App() {
     isOpen: false,
     title: '',
     message: '',
-    onConfirm: () => {},
+    onConfirm: () => { },
   });
 
   const requestGuardedAction = (action: () => void, options?: { skipGuard?: boolean }) => {
@@ -452,7 +453,7 @@ export default function App() {
   // Navegación con el botón "Atrás" del móvil / navegador (cierra la última ventana abierta)
   const pushedHistoryCountRef = useRef(0);
   const ignoringPopstateCountRef = useRef(0);
-  const closeTopmostModalRef = useRef<() => void>(() => {});
+  const closeTopmostModalRef = useRef<() => void>(() => { });
 
   closeTopmostModalRef.current = () => {
     if (unsavedDialogState.isOpen) {
@@ -545,9 +546,9 @@ export default function App() {
         .then(async () => {
           window.history.replaceState({}, document.title, window.location.pathname);
           if (auth.currentUser) {
-            await auth.currentUser.reload().catch(() => {});
+            await auth.currentUser.reload().catch(() => { });
             const uid = auth.currentUser.uid;
-            await setDoc(doc(db, 'app_users', uid), { emailVerified: true }, { merge: true }).catch(() => {});
+            await setDoc(doc(db, 'app_users', uid), { emailVerified: true }, { merge: true }).catch(() => { });
             setAppUser((prev) => (prev ? { ...prev, emailVerified: true } : prev));
           }
           setEmailVerificationState({
@@ -578,7 +579,7 @@ export default function App() {
 
       if (u) {
         // Recargar siempre desde el servidor de Firebase Auth para obtener emailVerified actualizado
-        await u.reload().catch(() => {});
+        await u.reload().catch(() => { });
         const liveUser = auth.currentUser || u;
         const isLiveEmailVerified = Boolean(liveUser.emailVerified);
         const isTargetSuperadmin = isDesignatedSuperadmin(liveUser.email);
@@ -607,7 +608,7 @@ export default function App() {
                 if (preSnap.exists()) {
                   preAuthorized = preSnap.data() as Partial<AppUser>;
                 }
-              } catch {}
+              } catch { }
             }
 
             const newProfile: AppUser = {
@@ -619,9 +620,9 @@ export default function App() {
               emailVerified: isLiveEmailVerified,
             };
 
-            await setDoc(userDocRef, sanitizeForFirestore(newProfile), { merge: true }).catch(() => {});
+            await setDoc(userDocRef, sanitizeForFirestore(newProfile), { merge: true }).catch(() => { });
             setAppUser(newProfile);
-            seedDemoDataForUser(liveUser.uid).catch(() => {});
+            seedDemoDataForUser(liveUser.uid).catch(() => { });
           } else {
             const currentProfile = userDocSnap.data() as AppUser;
             const mergedEmailVerified = Boolean(currentProfile.emailVerified || isLiveEmailVerified);
@@ -634,12 +635,12 @@ export default function App() {
                 status: 'approved',
                 emailVerified: true,
               };
-              await setDoc(userDocRef, sanitizeForFirestore(upgraded), { merge: true }).catch(() => {});
+              await setDoc(userDocRef, sanitizeForFirestore(upgraded), { merge: true }).catch(() => { });
               setAppUser(upgraded);
             } else {
               // Si Firebase Auth confirma emailVerified=true pero Firestore tenía false, sincronizarlo
               if (isLiveEmailVerified && !currentProfile.emailVerified) {
-                await setDoc(userDocRef, { emailVerified: true }, { merge: true }).catch(() => {});
+                await setDoc(userDocRef, { emailVerified: true }, { merge: true }).catch(() => { });
               }
               setAppUser({
                 ...currentProfile,
@@ -671,7 +672,7 @@ export default function App() {
         const data = snap.data() as AppUser;
         const liveVerified = Boolean(auth.currentUser?.emailVerified);
         if (liveVerified && !data.emailVerified) {
-          setDoc(doc(db, 'app_users', user.uid), { emailVerified: true }, { merge: true }).catch(() => {});
+          setDoc(doc(db, 'app_users', user.uid), { emailVerified: true }, { merge: true }).catch(() => { });
         }
         setAppUser({
           ...data,
@@ -747,12 +748,12 @@ export default function App() {
         let alreadyUnblocked = false;
         try {
           alreadyUnblocked = localStorage.getItem('srm_unblock_all_v1') === 'done';
-        } catch {}
+        } catch { }
         if (!alreadyUnblocked) {
           const flagSnap = await getDoc(doc(db, 'app_config', 'unblock_all_v1')).catch(() => null);
           if (flagSnap && flagSnap.exists()) {
             alreadyUnblocked = true;
-            try { localStorage.setItem('srm_unblock_all_v1', 'done'); } catch {}
+            try { localStorage.setItem('srm_unblock_all_v1', 'done'); } catch { }
           }
         }
 
@@ -761,9 +762,9 @@ export default function App() {
           try {
             const blockedSnap = await getDocs(collection(db, 'blocked_users'));
             for (const bDoc of blockedSnap.docs) {
-              await deleteDoc(bDoc.ref).catch(() => {});
+              await deleteDoc(bDoc.ref).catch(() => { });
             }
-          } catch {}
+          } catch { }
 
           // 2. Rehabilitar todos los usuarios en estado 'rejected' a 'pending' (limpiando marcas de borrado)
           try {
@@ -774,16 +775,16 @@ export default function App() {
                 rDoc.ref,
                 { status: 'pending', deletedAt: null, deletedBy: null },
                 { merge: true }
-              ).catch(() => {});
+              ).catch(() => { });
             }
-          } catch {}
+          } catch { }
 
           await setDoc(
             doc(db, 'app_config', 'unblock_all_v1'),
             { completedAt: new Date().toISOString(), by: user.email || user.uid },
             { merge: true }
-          ).catch(() => {});
-          try { localStorage.setItem('srm_unblock_all_v1', 'done'); } catch {}
+          ).catch(() => { });
+          try { localStorage.setItem('srm_unblock_all_v1', 'done'); } catch { }
         }
       } catch (e) {
         console.warn('Notice running automatic unblock cleanup:', e);
@@ -907,7 +908,7 @@ export default function App() {
           if (preSnap.exists()) {
             preAuthorized = preSnap.data() as Partial<AppUser>;
           }
-        } catch {}
+        } catch { }
 
         const newProfile: AppUser = {
           uid: cred.user.uid,
@@ -926,7 +927,7 @@ export default function App() {
           console.warn('Notice saving new user profile in app_users:', profileErr);
         }
         setAppUser(newProfile);
-        seedDemoDataForUser(cred.user.uid).catch(() => {});
+        seedDemoDataForUser(cred.user.uid).catch(() => { });
 
         // Enviar correo real con código de 6 dígitos vía Google Apps Script (Gmail)
         if (!isTargetSuperadmin) {
@@ -956,9 +957,9 @@ export default function App() {
             userUid: cred.user.uid,
             createdAt: new Date().toISOString(),
             read: false,
-          })).catch(() => {});
+          })).catch(() => { });
 
-          sendNewUserAdminAlert(cleanEmail, cred.user.uid).catch(() => {});
+          sendNewUserAdminAlert(cleanEmail, cred.user.uid).catch(() => { });
         }
       }
     } catch (err: any) {
@@ -1008,7 +1009,7 @@ export default function App() {
         // Si se aprueba, eliminar cualquier bloqueo previo en blocked_users
         if (newStatus === 'approved' && targetUser?.email) {
           const blockedDocId = `blocked_${targetUser.email.trim().toLowerCase().replace(/[@.]/g, '_')}`;
-          await deleteDoc(doc(db, 'blocked_users', blockedDocId)).catch(() => {});
+          await deleteDoc(doc(db, 'blocked_users', blockedDocId)).catch(() => { });
         }
       } catch (firestoreErr: any) {
         console.warn('Notice writing user status to Firestore app_users (offline or restricted permissions):', firestoreErr);
@@ -1088,7 +1089,7 @@ export default function App() {
       try {
         await setDoc(doc(db, 'app_users', docId), sanitizeForFirestore(newUserProfile), { merge: true });
         const blockedDocId = `blocked_${cleanEmail.replace(/[@.]/g, '_')}`;
-        await deleteDoc(doc(db, 'blocked_users', blockedDocId)).catch(() => {});
+        await deleteDoc(doc(db, 'blocked_users', blockedDocId)).catch(() => { });
       } catch (firestoreErr: any) {
         console.warn('Notice writing new user to Firestore app_users (offline or restricted permissions):', firestoreErr);
       }
@@ -1115,7 +1116,7 @@ export default function App() {
       try {
         const blockedSnap = await getDocs(collection(db, 'blocked_users'));
         for (const bDoc of blockedSnap.docs) {
-          await deleteDoc(bDoc.ref).catch(() => {});
+          await deleteDoc(bDoc.ref).catch(() => { });
           unblockedCount++;
         }
       } catch (e) {
@@ -1132,7 +1133,7 @@ export default function App() {
               d.ref,
               { status: 'pending', deletedAt: null, deletedBy: null },
               { merge: true }
-            ).catch(() => {});
+            ).catch(() => { });
             unblockedCount++;
           }
         }
@@ -1174,16 +1175,16 @@ export default function App() {
       }
 
       // Eliminar limpiamente los documentos del usuario en app_users (sin dejar el correo bloqueado permanentemente)
-      await deleteDoc(doc(db, 'app_users', targetUid)).catch(() => {});
+      await deleteDoc(doc(db, 'app_users', targetUid)).catch(() => { });
       if (targetUser?.email) {
         const lowerEmail = targetUser.email.toLowerCase();
         const blockedDocId = `blocked_${lowerEmail.replace(/[@.]/g, '_')}`;
-        await deleteDoc(doc(db, 'blocked_users', blockedDocId)).catch(() => {});
+        await deleteDoc(doc(db, 'blocked_users', blockedDocId)).catch(() => { });
 
         const q = query(collection(db, 'app_users'), where('email', '==', lowerEmail));
         const snap = await getDocs(q);
         for (const d of snap.docs) {
-          await deleteDoc(d.ref).catch(() => {});
+          await deleteDoc(d.ref).catch(() => { });
         }
       }
 
@@ -1522,12 +1523,12 @@ export default function App() {
     const queryStr = quickFilter.toLowerCase().trim();
     if (queryStr) {
       const queryDigits = queryStr.replace(/\D/g, '');
-      list = list.filter(e => 
-        e.nombre.toLowerCase().includes(queryStr) || 
+      list = list.filter(e =>
+        e.nombre.toLowerCase().includes(queryStr) ||
         (e.nit && e.nit.toLowerCase().includes(queryStr)) ||
         (e.duns && (e.duns.toLowerCase().includes(queryStr) || (queryDigits.length >= 3 && e.duns.replace(/\D/g, '').includes(queryDigits)))) ||
-        (e.unspscCodes || []).some(u => 
-          u.code.toLowerCase().includes(queryStr) || 
+        (e.unspscCodes || []).some(u =>
+          u.code.toLowerCase().includes(queryStr) ||
           u.name.toLowerCase().includes(queryStr) ||
           (u.segment && u.segment.toLowerCase().includes(queryStr))
         )
@@ -1546,13 +1547,13 @@ export default function App() {
     if (selectedUnspsc) {
       list = list.filter(e => e.unspscCodes?.some(u => u.code === selectedUnspsc));
     }
-    
+
     // Sort
     if (sortBy === 'nombre_asc') list.sort((a, b) => a.nombre.localeCompare(b.nombre));
     if (sortBy === 'nombre_desc') list.sort((a, b) => b.nombre.localeCompare(a.nombre));
     if (sortBy === 'fecha_asc') list.sort((a, b) => a.fecha_creacion.localeCompare(b.fecha_creacion));
     if (sortBy === 'fecha_desc') list.sort((a, b) => b.fecha_creacion.localeCompare(a.fecha_creacion));
-    
+
     return list;
   }, [empresas, quickFilter, selectedEmpresaTags, empresaTagMatchMode, selectedUnspsc, sortBy]);
 
@@ -1560,8 +1561,8 @@ export default function App() {
     let list = [...contactos];
     const queryStr = quickFilter.toLowerCase().trim();
     if (queryStr) {
-      list = list.filter(c => 
-        (c.nombre || '').toLowerCase().includes(queryStr) || 
+      list = list.filter(c =>
+        (c.nombre || '').toLowerCase().includes(queryStr) ||
         (c.cargo || '').toLowerCase().includes(queryStr) ||
         (c.telefono || '').toLowerCase().includes(queryStr) ||
         (c.email || '').toLowerCase().includes(queryStr) ||
@@ -1585,19 +1586,19 @@ export default function App() {
         }
       });
     }
-    
+
     if (sortBy === 'nombre_asc') list.sort((a, b) => a.nombre.localeCompare(b.nombre));
     if (sortBy === 'nombre_desc') list.sort((a, b) => b.nombre.localeCompare(a.nombre));
     if (sortBy === 'fecha_asc') list.sort((a, b) => a.fecha_creacion.localeCompare(b.fecha_creacion));
     if (sortBy === 'fecha_desc') list.sort((a, b) => b.fecha_creacion.localeCompare(a.fecha_creacion));
-    
+
     return list;
   }, [contactos, quickFilter, selectedContactoTags, contactoTagMatchMode, sortBy]);
 
   const filteredInteracciones = useMemo(() => {
     let list = [...interacciones];
     const queryStr = quickFilter.toLowerCase().trim();
-    
+
     if (queryStr) {
       list = list.filter(i => {
         // 1. Check in Subject or Description
@@ -1649,11 +1650,11 @@ export default function App() {
         }
       });
     }
-    
+
     if (filtroTipoInteraccion !== 'todos') {
       list = list.filter(i => i.tipo === filtroTipoInteraccion);
     }
-    
+
     if (filtroEstadoInteraccion !== 'todos') {
       list = list.filter(i => i.estado === filtroEstadoInteraccion);
     }
@@ -1680,12 +1681,12 @@ export default function App() {
         return false;
       });
     }
-    
+
     if (sortBy === 'nombre_asc') list.sort((a, b) => a.asunto.localeCompare(b.asunto));
     if (sortBy === 'nombre_desc') list.sort((a, b) => b.asunto.localeCompare(a.asunto));
     if (sortBy === 'fecha_asc') list.sort((a, b) => a.fecha.localeCompare(b.fecha));
     if (sortBy === 'fecha_desc') list.sort((a, b) => b.fecha.localeCompare(a.fecha));
-    
+
     return list;
   }, [interacciones, quickFilter, selectedInteraccionTags, interaccionTagMatchMode, sortBy, filtroTipoInteraccion, filtroEstadoInteraccion, filtroEmpresaInteraccion, empresas, contactos]);
 
@@ -1716,13 +1717,13 @@ export default function App() {
     const term = globalSearch.toLowerCase().trim();
     const termDigits = term.replace(/\D/g, '');
 
-    const matchedEmpresas = empresas.filter(e => 
-      e.nombre.toLowerCase().includes(term) || 
+    const matchedEmpresas = empresas.filter(e =>
+      e.nombre.toLowerCase().includes(term) ||
       (e.nit && e.nit.toLowerCase().includes(term)) ||
       (e.duns && (e.duns.toLowerCase().includes(term) || (termDigits.length >= 3 && e.duns.replace(/\D/g, '').includes(termDigits)))) ||
       e.tags?.some(t => t.toLowerCase().includes(term)) ||
-      (e.unspscCodes || []).some(u => 
-        u.code.toLowerCase().includes(term) || 
+      (e.unspscCodes || []).some(u =>
+        u.code.toLowerCase().includes(term) ||
         u.name.toLowerCase().includes(term) ||
         (u.segment && u.segment.toLowerCase().includes(term))
       )
@@ -1730,30 +1731,30 @@ export default function App() {
     const matchedEmpresaIds = new Set(matchedEmpresas.map(e => e.id));
 
     const matchedContactos = contactos.filter(c => {
-      const directMatch = (c.nombre || '').toLowerCase().includes(term) || 
-                          (c.cargo && c.cargo.toLowerCase().includes(term)) ||
-                          (c.motivoInactivo && c.motivoInactivo.toLowerCase().includes(term)) ||
-                          (c.email && c.email.toLowerCase().includes(term)) ||
-                          (c.emailsAdicionales || []).some(e => (e.valor || '').toLowerCase().includes(term)) ||
-                          (c.telefono && c.telefono.toLowerCase().includes(term)) ||
-                          (c.telefonosAdicionales || []).some(t => (t.valor || '').toLowerCase().includes(term)) ||
-                          (c.relacionesPersonales || []).some(r =>
-                            (r.nombre || '').toLowerCase().includes(term) ||
-                            (r.notas || '').toLowerCase().includes(term) ||
-                            (r.etiquetaPersonalizada || '').toLowerCase().includes(term)
-                          );
+      const directMatch = (c.nombre || '').toLowerCase().includes(term) ||
+        (c.cargo && c.cargo.toLowerCase().includes(term)) ||
+        (c.motivoInactivo && c.motivoInactivo.toLowerCase().includes(term)) ||
+        (c.email && c.email.toLowerCase().includes(term)) ||
+        (c.emailsAdicionales || []).some(e => (e.valor || '').toLowerCase().includes(term)) ||
+        (c.telefono && c.telefono.toLowerCase().includes(term)) ||
+        (c.telefonosAdicionales || []).some(t => (t.valor || '').toLowerCase().includes(term)) ||
+        (c.relacionesPersonales || []).some(r =>
+          (r.nombre || '').toLowerCase().includes(term) ||
+          (r.notas || '').toLowerCase().includes(term) ||
+          (r.etiquetaPersonalizada || '').toLowerCase().includes(term)
+        );
       if (directMatch) return true;
 
       // Indirect match: contact belongs to a matched company
       const belongsToMatchedCompany = (c.empresaId && matchedEmpresaIds.has(c.empresaId)) ||
-                                     c.empresaIds?.some(id => matchedEmpresaIds.has(id));
+        c.empresaIds?.some(id => matchedEmpresaIds.has(id));
       return !!belongsToMatchedCompany;
     });
     const matchedContactIds = new Set(matchedContactos.map(c => c.id));
 
     const matchedInteracciones = interacciones.filter(i => {
-      const directMatch = i.asunto.toLowerCase().includes(term) || 
-                          (i.descripcion && i.descripcion.toLowerCase().includes(term));
+      const directMatch = i.asunto.toLowerCase().includes(term) ||
+        (i.descripcion && i.descripcion.toLowerCase().includes(term));
       if (directMatch) return true;
 
       // Indirect match: interaction associated with matched company
@@ -1762,7 +1763,7 @@ export default function App() {
 
       // Indirect match: interaction associated with matched contact
       const associatedWithMatchedContact = (i.contactoId && matchedContactIds.has(i.contactoId)) ||
-                                           i.contactoIds?.some(id => matchedContactIds.has(id));
+        i.contactoIds?.some(id => matchedContactIds.has(id));
       return !!associatedWithMatchedContact;
     });
 
@@ -1885,7 +1886,7 @@ export default function App() {
     return newId as string | undefined;
   };
 
-  const handleQuickAddEmpresa = async (nombre: string, tipo: 'fabricante' | 'distribuidor') => {
+  const handleQuickAddEmpresa = async (nombre: string, tipo: EmpresaTipo) => {
     const cleanName = (nombre || '').trim().toLowerCase();
     const existing = empresas.find(e => e.nombre.trim().toLowerCase() === cleanName);
     if (existing) {
@@ -1937,20 +1938,31 @@ export default function App() {
     }
   };
 
-  const handleImportAgendaContacts = async (newContactos: Omit<Contacto, 'id'>[]) => {
+  const handleImportAgendaContacts = async ({ toCreate, toUpdate }: ImportAgendaResult) => {
     setSyncing(true);
-    let successCount = 0;
+    let createdCount = 0;
+    let updatedCount = 0;
     try {
-      for (const cont of newContactos) {
+      for (const cont of toCreate) {
         await saveDocument('contactos', cont, undefined, true);
-        successCount++;
+        createdCount++;
       }
+      for (const cont of toUpdate) {
+        if (cont.id) {
+          const { id, ...rest } = cont;
+          await saveDocument('contactos', rest, id, true);
+          updatedCount++;
+        }
+      }
+      const parts: string[] = [];
+      if (createdCount > 0) parts.push(`${createdCount} añadido${createdCount !== 1 ? 's' : ''}`);
+      if (updatedCount > 0) parts.push(`${updatedCount} actualizado${updatedCount !== 1 ? 's' : ''}`);
       setExportNotice({
-        message: `✅ ¡Importación con éxito! Se han añadido ${successCount} contactos desde la agenda.`,
+        message: `✅ ¡Importación completada! ${parts.join(' y ')}.`,
       });
       setTimeout(() => setExportNotice(null), 6000);
     } catch (err: any) {
-      console.error('Error al guardar contactos de la agenda:', err);
+      console.error('Error al guardar contactos importados:', err);
       setExportNotice({
         message: `❌ Error al importar contactos: ${err.message || 'Error desconocido'}`,
         isError: true,
@@ -2091,8 +2103,8 @@ export default function App() {
             ...(empRow._lat !== undefined && empRow._lon !== undefined
               ? { _lat: empRow._lat, _lon: empRow._lon, _manual: true, _geoAddr: empRow.direccion || empRow.ciudad || existing._geoAddr }
               : existing._lat !== undefined && existing._lon !== undefined
-              ? { _lat: existing._lat, _lon: existing._lon, _geoAddr: existing._geoAddr }
-              : {}),
+                ? { _lat: existing._lat, _lon: existing._lon, _geoAddr: existing._geoAddr }
+                : {}),
           };
 
           await saveDocument('empresas', updatedData, existing.id, true);
@@ -2111,8 +2123,8 @@ export default function App() {
             ciudad: empRow.ciudad || '',
             provincia: empRow.provincia || '',
             pais: empRow.pais || 'España',
-            ...(empRow._lat !== undefined && empRow._lon !== undefined 
-              ? { _lat: empRow._lat, _lon: empRow._lon, _manual: true, _geoAddr: empRow.direccion || empRow.ciudad } 
+            ...(empRow._lat !== undefined && empRow._lon !== undefined
+              ? { _lat: empRow._lat, _lon: empRow._lon, _manual: true, _geoAddr: empRow.direccion || empRow.ciudad }
               : {}),
             telefono: empRow.telefono || '',
             email: empRow.email || '',
@@ -2206,44 +2218,44 @@ export default function App() {
             telefono: contRow.telefono || existingContact.telefono || '',
             ...(contRow.telefonosAdicionales?.length
               ? {
-                  telefonosAdicionales: (() => {
-                    const merged = [...(existingContact.telefonosAdicionales || [])];
-                    const seen = new Set(
-                      [existingContact.telefono, ...merged.map((t) => t.valor)]
-                        .filter(Boolean)
-                        .map((v) => v!.replace(/\D/g, '') || v!.trim().toLowerCase())
-                    );
-                    for (const t of contRow.telefonosAdicionales!) {
-                      const key = t.valor.replace(/\D/g, '') || t.valor.trim().toLowerCase();
-                      if (key && !seen.has(key)) {
-                        seen.add(key);
-                        merged.push(t);
-                      }
+                telefonosAdicionales: (() => {
+                  const merged = [...(existingContact.telefonosAdicionales || [])];
+                  const seen = new Set(
+                    [existingContact.telefono, ...merged.map((t) => t.valor)]
+                      .filter(Boolean)
+                      .map((v) => v!.replace(/\D/g, '') || v!.trim().toLowerCase())
+                  );
+                  for (const t of contRow.telefonosAdicionales!) {
+                    const key = t.valor.replace(/\D/g, '') || t.valor.trim().toLowerCase();
+                    if (key && !seen.has(key)) {
+                      seen.add(key);
+                      merged.push(t);
                     }
-                    return merged;
-                  })(),
-                }
+                  }
+                  return merged;
+                })(),
+              }
               : {}),
             email: contRow.email || existingContact.email || '',
             ...(contRow.emailsAdicionales?.length
               ? {
-                  emailsAdicionales: (() => {
-                    const merged = [...(existingContact.emailsAdicionales || [])];
-                    const seen = new Set(
-                      [existingContact.email, ...merged.map((e) => e.valor)]
-                        .filter(Boolean)
-                        .map((v) => v!.trim().toLowerCase())
-                    );
-                    for (const e of contRow.emailsAdicionales!) {
-                      const key = e.valor.trim().toLowerCase();
-                      if (key && !seen.has(key)) {
-                        seen.add(key);
-                        merged.push(e);
-                      }
+                emailsAdicionales: (() => {
+                  const merged = [...(existingContact.emailsAdicionales || [])];
+                  const seen = new Set(
+                    [existingContact.email, ...merged.map((e) => e.valor)]
+                      .filter(Boolean)
+                      .map((v) => v!.trim().toLowerCase())
+                  );
+                  for (const e of contRow.emailsAdicionales!) {
+                    const key = e.valor.trim().toLowerCase();
+                    if (key && !seen.has(key)) {
+                      seen.add(key);
+                      merged.push(e);
                     }
-                    return merged;
-                  })(),
-                }
+                  }
+                  return merged;
+                })(),
+              }
               : {}),
             linkedin: contRow.linkedin || existingContact.linkedin || '',
             ...(contRow.cumpleanos ? { cumpleanos: contRow.cumpleanos } : {}),
@@ -2254,21 +2266,21 @@ export default function App() {
             intereses: [...new Set([...(existingContact.intereses || []), ...(contRow.intereses || [])])],
             ...(contRow.relacionesPersonales?.length
               ? {
-                  relacionesPersonales: (() => {
-                    const merged = [...(existingContact.relacionesPersonales || [])];
-                    const seen = new Set(
-                      merged.map((r) => `${r.tipo}|${(r.nombre || '').trim().toLowerCase()}`)
-                    );
-                    for (const rel of contRow.relacionesPersonales!) {
-                      const key = `${rel.tipo}|${(rel.nombre || '').trim().toLowerCase()}`;
-                      if (!seen.has(key)) {
-                        seen.add(key);
-                        merged.push(rel);
-                      }
+                relacionesPersonales: (() => {
+                  const merged = [...(existingContact.relacionesPersonales || [])];
+                  const seen = new Set(
+                    merged.map((r) => `${r.tipo}|${(r.nombre || '').trim().toLowerCase()}`)
+                  );
+                  for (const rel of contRow.relacionesPersonales!) {
+                    const key = `${rel.tipo}|${(rel.nombre || '').trim().toLowerCase()}`;
+                    if (!seen.has(key)) {
+                      seen.add(key);
+                      merged.push(rel);
                     }
-                    return merged;
-                  })(),
-                }
+                  }
+                  return merged;
+                })(),
+              }
               : {}),
             empresasAnteriores: [...new Set([...(existingContact.empresasAnteriores || []), ...(contRow.empresasAnteriores || [])])],
             empresaConocido: [...new Set([...(existingContact.empresaConocido || []), ...(contRow.dondeSeConocio || [])])],
@@ -2404,8 +2416,8 @@ export default function App() {
             const hasEmpFilter = matchedEmpresaIds.length > 0 && existingEmpIds.length > 0;
             const empOverlap = hasEmpFilter && existingEmpIds.some(id => matchedEmpresaIds.includes(id));
 
-            const existingContIds = existing.contactoIds?.length 
-              ? existing.contactoIds 
+            const existingContIds = existing.contactoIds?.length
+              ? existing.contactoIds
               : (existing.contactoId ? [existing.contactoId] : []);
             const hasContFilter = matchedContactoIds.length > 0 && existingContIds.length > 0;
             const contOverlap = hasContFilter && existingContIds.some(id => matchedContactoIds.includes(id));
@@ -2435,8 +2447,8 @@ export default function App() {
             // If Excel row had no steps column/value, check existing steps for any legacy un-split string
             const rawExisting = existingInter.pasos || [];
             if (rawExisting.length === 1 && rawExisting[0].texto && (
-              rawExisting[0].texto.includes(';') || 
-              rawExisting[0].texto.includes('\n') || 
+              rawExisting[0].texto.includes(';') ||
+              rawExisting[0].texto.includes('\n') ||
               rawExisting[0].texto.includes('•') ||
               (rawExisting[0].texto.includes('[') && rawExisting[0].texto.includes(']'))
             )) {
@@ -2456,8 +2468,8 @@ export default function App() {
             empresaIds: mergedEmpresaIds,
             descripcion: interRow.descripcion
               ? (existingInter.descripcion && existingInter.descripcion !== interRow.descripcion
-                  ? `${existingInter.descripcion}\n${interRow.descripcion}`
-                  : (existingInter.descripcion || interRow.descripcion))
+                ? `${existingInter.descripcion}\n${interRow.descripcion}`
+                : (existingInter.descripcion || interRow.descripcion))
               : (existingInter.descripcion || ''),
             resolucion: interRow.resolucion || existingInter.resolucion || '',
             archivo: interRow.archivo || existingInter.archivo || null,
@@ -2666,8 +2678,8 @@ export default function App() {
           <form onSubmit={isRegistering ? handleRegister : handleLogin} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Email</label>
-              <input 
-                type="email" 
+              <input
+                type="email"
                 required
                 placeholder="email@proveedor.com"
                 value={authEmail}
@@ -2677,8 +2689,8 @@ export default function App() {
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Contraseña</label>
-              <input 
-                type="password" 
+              <input
+                type="password"
                 required
                 placeholder="••••••••"
                 value={authPassword}
@@ -2693,7 +2705,7 @@ export default function App() {
               </p>
             )}
 
-            <button 
+            <button
               type="submit"
               className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg shadow-indigo-150 transition-all text-sm cursor-pointer"
             >
@@ -2702,7 +2714,7 @@ export default function App() {
           </form>
 
           <div className="mt-6 text-center border-t border-slate-100 pt-5">
-            <button 
+            <button
               onClick={() => setIsRegistering(!isRegistering)}
               className="text-xs font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
             >
@@ -2754,7 +2766,7 @@ export default function App() {
               if (data.verificationCode) expectedCode = data.verificationCode;
               if (data.verificationCodeExpiresAt) expiresAt = data.verificationCodeExpiresAt;
             }
-          } catch {}
+          } catch { }
 
           if (!expectedCode) {
             return {
@@ -2785,19 +2797,19 @@ export default function App() {
               verificationCodeExpiresAt: null,
             },
             { merge: true }
-          ).catch(() => {});
+          ).catch(() => { });
 
           setAppUser((prev) =>
             prev
               ? { ...prev, emailVerified: true, verificationCode: undefined, verificationCodeExpiresAt: undefined }
               : {
-                  uid: user.uid,
-                  email: user.email || '',
-                  role: 'user',
-                  status: 'pending',
-                  createdAt: new Date().toISOString(),
-                  emailVerified: true,
-                }
+                uid: user.uid,
+                email: user.email || '',
+                role: 'user',
+                status: 'pending',
+                createdAt: new Date().toISOString(),
+                emailVerified: true,
+              }
           );
 
           setEmailVerificationState({
@@ -2823,21 +2835,21 @@ export default function App() {
               verificationSentAt: new Date().toISOString(),
             },
             { merge: true }
-          ).catch(() => {});
+          ).catch(() => { });
 
           setAppUser((prev) =>
             prev
               ? { ...prev, verificationCode: freshCode, verificationCodeExpiresAt: expiresAt }
               : {
-                  uid: user.uid,
-                  email: targetEmail,
-                  role: 'user',
-                  status: 'pending',
-                  createdAt: new Date().toISOString(),
-                  emailVerified: false,
-                  verificationCode: freshCode,
-                  verificationCodeExpiresAt: expiresAt,
-                }
+                uid: user.uid,
+                email: targetEmail,
+                role: 'user',
+                status: 'pending',
+                createdAt: new Date().toISOString(),
+                emailVerified: false,
+                verificationCode: freshCode,
+                verificationCodeExpiresAt: expiresAt,
+              }
           );
 
           const res = await sendVerificationCodeEmail(targetEmail, freshCode);
@@ -2862,7 +2874,7 @@ export default function App() {
             const liveVerified = Boolean((auth.currentUser || user)?.emailVerified);
 
             if (liveVerified) {
-              await setDoc(doc(db, 'app_users', user.uid), { emailVerified: true }, { merge: true }).catch(() => {});
+              await setDoc(doc(db, 'app_users', user.uid), { emailVerified: true }, { merge: true }).catch(() => { });
               setEmailVerificationState({
                 status: 'verified',
                 message: '✓ ¡Correo electrónico validado correctamente!',
@@ -2875,7 +2887,7 @@ export default function App() {
               if (snap.exists()) {
                 latestProfile = snap.data() as AppUser;
               }
-            } catch {}
+            } catch { }
 
             if (latestProfile) {
               setAppUser({
@@ -2919,7 +2931,7 @@ export default function App() {
         {/* Top: Logo & Main Navigation */}
         <div className="flex flex-col items-center gap-1.5 w-full">
           {/* Logo */}
-          <div 
+          <div
             onClick={() => handleNavClick('empresas')}
             className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center p-1.5 shadow-md shadow-indigo-950/60 text-white shrink-0 cursor-pointer hover:scale-105 transition-all"
             title="SRM Aura v1.0 — Proveedores"
@@ -2941,11 +2953,10 @@ export default function App() {
           {/* Primary Nav Icons */}
           <button
             onClick={() => handleNavClick('empresas')}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'empresas' && !showCalendarModal && !showAlertsModal
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${currentTab === 'empresas' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
+              }`}
             title={`Proveedores (${empresas.length})`}
           >
             <Building2 className="w-5 h-5" />
@@ -2959,11 +2970,10 @@ export default function App() {
 
           <button
             onClick={() => handleNavClick('contactos')}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'contactos' && !showCalendarModal && !showAlertsModal
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${currentTab === 'contactos' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
+              }`}
             title={`Contactos (${contactos.length})`}
           >
             <Users className="w-5 h-5" />
@@ -2977,11 +2987,10 @@ export default function App() {
 
           <button
             onClick={() => handleNavClick('interacciones')}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'interacciones' && !showCalendarModal && !showAlertsModal
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${currentTab === 'interacciones' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
+              }`}
             title={`Interacciones (${interacciones.length})`}
           >
             <MessageSquare className="w-5 h-5" />
@@ -2995,11 +3004,10 @@ export default function App() {
 
           <button
             onClick={() => handleNavClick('mapa')}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'mapa' && !showCalendarModal && !showAlertsModal
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${currentTab === 'mapa' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
+              }`}
             title={`Mapa de Sedes (${totalEmpresasConMapa})`}
           >
             <MapPin className="w-5 h-5" />
@@ -3015,11 +3023,10 @@ export default function App() {
 
           <button
             onClick={() => handleNavClick('etiquetas')}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${
-              currentTab === 'etiquetas' && !showCalendarModal && !showAlertsModal
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer group ${currentTab === 'etiquetas' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
+              }`}
             title={`Gestión de Etiquetas (${totalEtiquetas})`}
           >
             <Tag className="w-5 h-5" />
@@ -3038,11 +3045,10 @@ export default function App() {
           {/* Tools */}
           <button
             onClick={handleOpenCalendarNav}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-              showCalendarModal
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${showCalendarModal
                 ? 'bg-indigo-600/30 text-indigo-300 font-bold ring-1 ring-indigo-500/50'
                 : 'text-slate-400 hover:text-indigo-300 hover:bg-slate-900'
-            }`}
+              }`}
             title="Calendario Mensual"
           >
             <Calendar className="w-5 h-5" />
@@ -3053,11 +3059,10 @@ export default function App() {
 
           <button
             onClick={handleOpenAlertsNav}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-              showAlertsModal
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${showAlertsModal
                 ? 'bg-amber-600/30 text-amber-300 font-bold ring-1 ring-amber-500/50'
                 : 'text-slate-400 hover:text-amber-400 hover:bg-slate-900'
-            }`}
+              }`}
             title={`Alertas de atención (${totalAlertas})`}
           >
             <AlertTriangle className="w-5 h-5" />
@@ -3073,11 +3078,10 @@ export default function App() {
 
           <button
             onClick={() => handleNavClick('configuracion')}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-              currentTab === 'configuracion' && !showCalendarModal && !showAlertsModal
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${currentTab === 'configuracion' && !showCalendarModal && !showAlertsModal
                 ? 'bg-indigo-600/25 text-indigo-400 font-bold'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-            }`}
+              }`}
             title="Configuración"
           >
             <Settings className="w-5 h-5" />
@@ -3090,11 +3094,10 @@ export default function App() {
           {isSuperadminUser && (
             <button
               onClick={() => handleNavClick('supervision')}
-              className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-                currentTab === 'supervision' && !showCalendarModal && !showAlertsModal
+              className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${currentTab === 'supervision' && !showCalendarModal && !showAlertsModal
                   ? 'bg-purple-600/30 text-purple-300 font-bold ring-1 ring-purple-500/50'
                   : 'text-slate-400 hover:text-purple-300 hover:bg-slate-900'
-              }`}
+                }`}
               title={`Supervisión y Usuarios ${allAppUsers.filter(u => u.status === 'pending').length > 0 ? `(${allAppUsers.filter(u => u.status === 'pending').length} pendientes)` : ''}`}
             >
               <ShieldCheck className="w-5 h-5" />
@@ -3112,8 +3115,8 @@ export default function App() {
 
         {/* Bottom: Sync dot & Logout */}
         <div className="flex flex-col items-center gap-1.5 w-full pt-2 border-t border-slate-800/80">
-          <div 
-            className="w-10 h-8 flex items-center justify-center text-emerald-400 cursor-default" 
+          <div
+            className="w-10 h-8 flex items-center justify-center text-emerald-400 cursor-default"
             title="Sincronizado en tiempo real con Firebase"
           >
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -3130,7 +3133,7 @@ export default function App() {
 
       {/* ─── 2. MOBILE TOPBAR (Solo en teléfonos < md) ─── */}
       <header className="md:hidden bg-slate-950 border-b border-slate-800 text-white px-3 py-2 flex items-center justify-between sticky top-0 z-40">
-        <div 
+        <div
           onClick={() => handleNavClick('empresas')}
           className="flex items-center gap-2 cursor-pointer"
         >
@@ -3143,9 +3146,8 @@ export default function App() {
           {isSuperadminUser && (
             <button
               onClick={() => handleNavClick('supervision')}
-              className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${
-                currentTab === 'supervision' ? 'bg-purple-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
-              }`}
+              className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${currentTab === 'supervision' ? 'bg-purple-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+                }`}
               title="Supervisión"
             >
               <ShieldCheck className="w-4 h-4" />
@@ -3156,18 +3158,16 @@ export default function App() {
           )}
           <button
             onClick={handleOpenCalendarNav}
-            className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
-              showCalendarModal ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
+            className={`p-1.5 rounded-lg cursor-pointer transition-colors ${showCalendarModal ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
             title="Calendario"
           >
             <Calendar className="w-4 h-4" />
           </button>
           <button
             onClick={handleOpenAlertsNav}
-            className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${
-              showAlertsModal ? 'bg-amber-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
-            }`}
+            className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${showAlertsModal ? 'bg-amber-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
             title="Alertas"
           >
             <AlertTriangle className="w-4 h-4" />
@@ -3192,8 +3192,8 @@ export default function App() {
           {/* Quick Search */}
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
-            <input 
-              type="text" 
+            <input
+              type="text"
               placeholder="Buscador global rápido... (Ctrl+K)"
               value={globalSearch}
               onChange={(e) => setGlobalSearch(e.target.value)}
@@ -3263,128 +3263,150 @@ export default function App() {
         <main className="flex-1 w-full max-w-7xl 2xl:max-w-full px-3 sm:px-6 py-4 space-y-4">
           {/* Main List & Content Section */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-          {/* Action Sub-Toolbar */}
-          {currentTab !== 'configuracion' && currentTab !== 'mapa' && currentTab !== 'etiquetas' && currentTab !== 'supervision' && (
-            <div className="p-3 sm:p-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
-              <div className="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
-                <button 
-                  onClick={() => {
-                    if (currentTab === 'empresas') handleOpenCreateEmpresa();
-                    if (currentTab === 'contactos') handleOpenCreateContacto();
-                    if (currentTab === 'interacciones') handleOpenCreateInteraccion();
-                  }}
-                  className="hidden md:flex bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md shadow-indigo-100 items-center gap-1.5 transition-all cursor-pointer flex-shrink-0"
-                >
-                  <Plus className="w-4 h-4 shrink-0" /> 
-                  <span>Nuevo<span className="hidden sm:inline"> {currentTab === 'empresas' ? 'Proveedor' : currentTab === 'contactos' ? 'Contacto' : 'Registro'}</span></span>
-                </button>
-                <div className="relative flex-1 sm:w-60">
-                  <Filter className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-slate-400" />
-                  <input 
-                    type="text" 
-                    placeholder={`Filtrar ${currentTab}...`}
-                    value={quickFilter}
-                    onChange={(e) => setQuickFilter(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 pl-8 pr-3 text-xs text-slate-700 outline-none focus:bg-white focus:border-indigo-500 transition-all font-semibold"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-start sm:justify-end">
-                {currentTab === 'contactos' && (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setShowImportAgendaModal(true)}
-                      title="Importar contactos desde la agenda del teléfono o archivo vCard (.vcf)"
-                      className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                    >
-                      <Smartphone className="w-3.5 h-3.5 text-indigo-600" />
-                      <span><span className="hidden sm:inline">Importar </span>Agenda</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleExportAgendaVCards}
-                      title="Exportar contactos a la agenda del teléfono (.vcf / vCard)"
-                      className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span><span className="hidden sm:inline">Exportar </span>.vcf</span>
-                    </button>
+            {/* Action Sub-Toolbar */}
+            {currentTab !== 'configuracion' && currentTab !== 'mapa' && currentTab !== 'etiquetas' && currentTab !== 'supervision' && (
+              <div className="p-3 sm:p-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4">
+                <div className="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
+                  <button
+                    onClick={() => {
+                      if (currentTab === 'empresas') handleOpenCreateEmpresa();
+                      if (currentTab === 'contactos') handleOpenCreateContacto();
+                      if (currentTab === 'interacciones') handleOpenCreateInteraccion();
+                    }}
+                    className="hidden md:flex bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-md shadow-indigo-100 items-center gap-1.5 transition-all cursor-pointer flex-shrink-0"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    <span>Nuevo<span className="hidden sm:inline"> {currentTab === 'empresas' ? 'Proveedor' : currentTab === 'contactos' ? 'Contacto' : 'Registro'}</span></span>
+                  </button>
+                  <div className="relative flex-1 sm:w-60">
+                    <Filter className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder={`Filtrar ${currentTab}...`}
+                      value={quickFilter}
+                      onChange={(e) => setQuickFilter(e.target.value)}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 pl-8 pr-3 text-xs text-slate-700 outline-none focus:bg-white focus:border-indigo-500 transition-all font-semibold"
+                    />
                   </div>
-                )}
-                {currentTab === 'empresas' && (
-                  <div className="relative flex-1 sm:flex-none min-w-[130px] sm:min-w-[190px] sm:max-w-[260px]" ref={mainUnspscDropdownRef}>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        placeholder="📋 UNSPSC..."
-                        value={selectedUnspsc ? `Filtro: ${selectedUnspsc}` : mainUnspscSearch}
-                        onFocus={() => {
-                          setShowMainUnspscDropdown(true);
-                          if (selectedUnspsc) {
-                            setSelectedUnspsc(null);
-                            setMainUnspscSearch('');
-                          }
-                        }}
-                        onChange={(e) => {
-                          setMainUnspscSearch(e.target.value);
-                          setShowMainUnspscDropdown(true);
-                        }}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 pl-3 pr-8 text-xs text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
-                      />
-                      {selectedUnspsc ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedUnspsc(null);
-                            setMainUnspscSearch('');
-                          }}
-                          className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 font-bold text-xs"
-                        >
-                          ✕
-                        </button>
-                      ) : (
-                        <ChevronRight className="absolute right-2.5 top-2.5 w-4 h-4 text-slate-400 pointer-events-none rotate-90" />
-                      )}
-                    </div>
+                </div>
 
-                    {showMainUnspscDropdown && (
-                      <div className="fixed inset-x-3 sm:inset-x-auto sm:right-0 sm:absolute z-50 mt-1 sm:w-80 max-w-[calc(100vw-1.5rem)] max-h-72 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-y-auto divide-y divide-slate-100">
-                        <div className="p-2 bg-slate-50 flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase">
-                          <span>Resultados Catálogo UNSPSC</span>
+                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-start sm:justify-end">
+                  {currentTab === 'contactos' && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowImportAgendaModal(true)}
+                        title="Importar contactos desde vCard (.vcf), LinkedIn (.csv) o agenda del teléfono"
+                        className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                      >
+                        <Smartphone className="w-3.5 h-3.5 text-indigo-600" />
+                        <span><span className="hidden sm:inline">Importar </span>vCard / LinkedIn</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportAgendaVCards}
+                        title="Exportar contactos a la agenda del teléfono (.vcf / vCard)"
+                        className="px-2.5 py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 border border-slate-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span><span className="hidden sm:inline">Exportar </span>.vcf</span>
+                      </button>
+                    </div>
+                  )}
+                  {currentTab === 'empresas' && (
+                    <div className="relative flex-1 sm:flex-none min-w-[130px] sm:min-w-[190px] sm:max-w-[260px]" ref={mainUnspscDropdownRef}>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          placeholder="📋 UNSPSC..."
+                          value={selectedUnspsc ? `Filtro: ${selectedUnspsc}` : mainUnspscSearch}
+                          onFocus={() => {
+                            setShowMainUnspscDropdown(true);
+                            if (selectedUnspsc) {
+                              setSelectedUnspsc(null);
+                              setMainUnspscSearch('');
+                            }
+                          }}
+                          onChange={(e) => {
+                            setMainUnspscSearch(e.target.value);
+                            setShowMainUnspscDropdown(true);
+                          }}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 pl-3 pr-8 text-xs text-slate-700 font-semibold focus:outline-none focus:bg-white focus:border-indigo-500 cursor-pointer"
+                        />
+                        {selectedUnspsc ? (
                           <button
                             type="button"
-                            onClick={() => setShowMainUnspscDropdown(false)}
-                            className="text-slate-400 hover:text-slate-600 font-bold"
+                            onClick={() => {
+                              setSelectedUnspsc(null);
+                              setMainUnspscSearch('');
+                            }}
+                            className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 font-bold text-xs"
                           >
-                            Cerrar ✕
+                            ✕
                           </button>
-                        </div>
-                        
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedUnspsc(null);
-                            setMainUnspscSearch('');
-                            setShowMainUnspscDropdown(false);
-                          }}
-                          className="w-full text-left px-3 py-2 hover:bg-indigo-50/50 text-xs font-semibold text-indigo-600 transition-colors"
-                        >
-                          📋 Mostrar Todos los Códigos
-                        </button>
-
-                        {isSearchingMainUnspsc && (
-                          <div className="p-3 text-xs text-slate-500 text-center flex items-center justify-center gap-2">
-                            <span className="w-3.5 h-3.5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
-                            <span>Buscando en catálogo global...</span>
-                          </div>
+                        ) : (
+                          <ChevronRight className="absolute right-2.5 top-2.5 w-4 h-4 text-slate-400 pointer-events-none rotate-90" />
                         )}
+                      </div>
 
-                        {!isSearchingMainUnspsc && !mainUnspscSearch.trim() && (
-                          <div className="p-1">
-                            <p className="px-3 py-1.5 text-[10px] font-medium text-slate-400">Official Segments:</p>
-                            {mainUnspscResults.slice(0, 12).map((item) => (
+                      {showMainUnspscDropdown && (
+                        <div className="fixed inset-x-3 sm:inset-x-auto sm:right-0 sm:absolute z-50 mt-1 sm:w-80 max-w-[calc(100vw-1.5rem)] max-h-72 bg-white border border-slate-200 rounded-xl shadow-2xl overflow-y-auto divide-y divide-slate-100">
+                          <div className="p-2 bg-slate-50 flex justify-between items-center text-[10px] font-bold text-slate-500 uppercase">
+                            <span>Resultados Catálogo UNSPSC</span>
+                            <button
+                              type="button"
+                              onClick={() => setShowMainUnspscDropdown(false)}
+                              className="text-slate-400 hover:text-slate-600 font-bold"
+                            >
+                              Cerrar ✕
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedUnspsc(null);
+                              setMainUnspscSearch('');
+                              setShowMainUnspscDropdown(false);
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-indigo-50/50 text-xs font-semibold text-indigo-600 transition-colors"
+                          >
+                            📋 Mostrar Todos los Códigos
+                          </button>
+
+                          {isSearchingMainUnspsc && (
+                            <div className="p-3 text-xs text-slate-500 text-center flex items-center justify-center gap-2">
+                              <span className="w-3.5 h-3.5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>
+                              <span>Buscando en catálogo global...</span>
+                            </div>
+                          )}
+
+                          {!isSearchingMainUnspsc && !mainUnspscSearch.trim() && (
+                            <div className="p-1">
+                              <p className="px-3 py-1.5 text-[10px] font-medium text-slate-400">Official Segments:</p>
+                              {mainUnspscResults.slice(0, 12).map((item) => (
+                                <button
+                                  key={item.code}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedUnspsc(item.code);
+                                    setShowMainUnspscDropdown(false);
+                                  }}
+                                  className="w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors flex items-center text-xs text-slate-700"
+                                >
+                                  <span className="font-mono text-[9px] font-bold bg-slate-100 text-slate-600 px-1 rounded mr-2 border border-slate-200 shrink-0">{item.code}</span>
+                                  <span className="truncate">{item.name}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {!isSearchingMainUnspsc && mainUnspscSearch.trim() && mainUnspscResults.length === 0 ? (
+                            <div className="p-3 text-xs text-slate-400 text-center">
+                              No se encontraron códigos. Intente otro término.
+                            </div>
+                          ) : (
+                            !isSearchingMainUnspsc && mainUnspscSearch.trim() && mainUnspscResults.map((item) => (
                               <button
                                 key={item.code}
                                 type="button"
@@ -3397,991 +3419,977 @@ export default function App() {
                                 <span className="font-mono text-[9px] font-bold bg-slate-100 text-slate-600 px-1 rounded mr-2 border border-slate-200 shrink-0">{item.code}</span>
                                 <span className="truncate">{item.name}</span>
                               </button>
-                            ))}
-                          </div>
-                        )}
-
-                        {!isSearchingMainUnspsc && mainUnspscSearch.trim() && mainUnspscResults.length === 0 ? (
-                          <div className="p-3 text-xs text-slate-400 text-center">
-                            No se encontraron códigos. Intente otro término.
-                          </div>
-                        ) : (
-                          !isSearchingMainUnspsc && mainUnspscSearch.trim() && mainUnspscResults.map((item) => (
-                            <button
-                              key={item.code}
-                              type="button"
-                              onClick={() => {
-                                setSelectedUnspsc(item.code);
-                                setShowMainUnspscDropdown(false);
-                              }}
-                              className="w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors flex items-center text-xs text-slate-700"
-                            >
-                              <span className="font-mono text-[9px] font-bold bg-slate-100 text-slate-600 px-1 rounded mr-2 border border-slate-200 shrink-0">{item.code}</span>
-                              <span className="truncate">{item.name}</span>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {currentTab === 'interacciones' && (
-                  <div className="flex bg-slate-100 rounded-xl p-0.5 gap-0.5 border border-slate-200">
-                    <button
-                      type="button"
-                      onClick={() => setInteraccionesViewMode('timeline')}
-                      className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                        interaccionesViewMode === 'timeline'
-                          ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50 font-extrabold'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                      title="Vista de Línea de Tiempo"
-                    >
-                      <List className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Cronología</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setInteraccionesViewMode('grid')}
-                      className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                        interaccionesViewMode === 'grid'
-                          ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50 font-extrabold'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                      title="Vista de Tarjetas"
-                    >
-                      <LayoutGrid className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Tarjetas</span>
-                    </button>
-                  </div>
-                )}
-                {currentTab === 'empresas' && (
-                  <TagFilterDropdown
-                    availableTags={availableEmpresaTags}
-                    selectedTags={selectedEmpresaTags}
-                    onChangeTags={setSelectedEmpresaTags}
-                    matchMode={empresaTagMatchMode}
-                    onChangeMatchMode={setEmpresaTagMatchMode}
-                  />
-                )}
-                {currentTab === 'contactos' && (
-                  <TagFilterDropdown
-                    availableTags={availableContactoTags}
-                    selectedTags={selectedContactoTags}
-                    onChangeTags={setSelectedContactoTags}
-                    matchMode={contactoTagMatchMode}
-                    onChangeMatchMode={setContactoTagMatchMode}
-                  />
-                )}
-                {currentTab === 'interacciones' && (
-                  <TagFilterDropdown
-                    availableTags={availableInteraccionTags}
-                    selectedTags={selectedInteraccionTags}
-                    onChangeTags={setSelectedInteraccionTags}
-                    matchMode={interaccionTagMatchMode}
-                    onChangeMatchMode={setInteraccionTagMatchMode}
-                  />
-                )}
-                <select 
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value)}
-                  className="bg-slate-50 border border-slate-200 rounded-lg py-1.5 sm:py-2 px-2 sm:px-3 text-xs text-slate-600 font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer"
-                >
-                  <option value="nombre_asc">📝 Nombre (A-Z)</option>
-                  <option value="nombre_desc">📝 Nombre (Z-A)</option>
-                  <option value="fecha_asc">📅 Antiguos primero</option>
-                  <option value="fecha_desc">📅 Recientes primero</option>
-                </select>
-              </div>
-            </div>
-          )}
-
-          {currentTab === 'mapa' && (
-            <div className="p-3 sm:p-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
-              <div className="flex flex-wrap items-center gap-2 sm:gap-4">
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider">Tipo:</span>
-                  <div className="flex flex-wrap bg-slate-100 p-0.5 sm:p-1 rounded-xl gap-0.5 sm:gap-1">
-                    {(['todos', 'fabricante', 'distribuidor'] as const).map(tipo => (
-                      <button
-                        key={tipo}
-                        onClick={() => setMapTipoFilter(tipo)}
-                        className={`px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                          mapTipoFilter === tipo ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        {tipo === 'todos' ? 'Todos' : tipo === 'fabricante' ? '🏭 Fabricantes' : '🚚 Distribuidores'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider">Estado:</span>
-                  <div className="flex flex-wrap bg-slate-100 p-0.5 sm:p-1 rounded-xl gap-0.5 sm:gap-1">
-                    {(['todos', 'activo', 'prospecto', 'inactivo'] as const).map(estado => (
-                      <button
-                        key={estado}
-                        onClick={() => setMapEstadoFilter(estado)}
-                        className={`px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
-                          mapEstadoFilter === estado ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        {estado === 'todos' ? 'Todos' : estado.charAt(0).toUpperCase() + estado.slice(1)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="text-xs text-slate-500 font-semibold flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200/60 self-start sm:self-auto">
-                <MapPin className="w-3.5 h-3.5 text-indigo-500" />
-                <span>{empresas.length} empresas registradas</span>
-              </div>
-            </div>
-          )}
- 
-          {/* List/Grid Container */}
-          <div className="p-3 sm:p-6">
-            {currentTab === 'empresas' && (selectedEmpresaTags.length > 0 || selectedUnspsc) && (
-              <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
-                <span>Filtros Activos:</span>
-                {selectedUnspsc && (
-                  <span className="inline-flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-full font-bold">
-                    📋 UNSPSC: {selectedUnspsc}
-                    <button onClick={() => setSelectedUnspsc(null)} className="hover:text-rose-600 font-bold ml-1">✕</button>
-                  </span>
-                )}
-                {selectedEmpresaTags.map(tag => (
-                  <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
-                    🏷️ {tag}
-                    <button onClick={() => setSelectedEmpresaTags(prev => prev.filter(t => t !== tag))} className="hover:text-rose-600 font-bold ml-1">✕</button>
-                  </span>
-                ))}
-                <button
-                  onClick={() => {
-                    setSelectedEmpresaTags([]);
-                    setSelectedUnspsc(null);
-                  }}
-                  className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
-                >
-                  Limpiar filtros
-                </button>
-              </div>
-            )}
-
-            {currentTab === 'contactos' && selectedContactoTags.length > 0 && (
-              <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
-                <span>Filtros Activos:</span>
-                {selectedContactoTags.map(tag => (
-                  <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
-                    🏷️ {tag}
-                    <button onClick={() => setSelectedContactoTags(prev => prev.filter(t => t !== tag))} className="hover:text-rose-600 font-bold ml-1">✕</button>
-                  </span>
-                ))}
-                <button
-                  onClick={() => setSelectedContactoTags([])}
-                  className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
-                >
-                  Limpiar filtros
-                </button>
-              </div>
-            )}
-
-            {currentTab === 'interacciones' && (selectedInteraccionTags.length > 0 || filtroEmpresaInteraccion !== 'todos') && (
-              <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
-                <span>Filtros Activos:</span>
-                {filtroEmpresaInteraccion !== 'todos' && (
-                  <span className="inline-flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-full font-bold">
-                    🏢 Empresa: {empresas.find(e => e.id === filtroEmpresaInteraccion)?.nombre || 'Seleccionada'}
-                    <button onClick={() => setFiltroEmpresaInteraccion('todos')} className="hover:text-rose-600 font-bold ml-1" title="Quitar filtro de empresa">✕</button>
-                  </span>
-                )}
-                {selectedInteraccionTags.map(tag => (
-                  <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
-                    🏷️ {tag}
-                    <button onClick={() => setSelectedInteraccionTags(prev => prev.filter(t => t !== tag))} className="hover:text-rose-600 font-bold ml-1">✕</button>
-                  </span>
-                ))}
-                <button
-                  onClick={() => {
-                    setSelectedInteraccionTags([]);
-                    setFiltroEmpresaInteraccion('todos');
-                  }}
-                  className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
-                >
-                  Limpiar filtros
-                </button>
-              </div>
-            )}
-
-            {currentTab === 'empresas' && (
-              <div className="space-y-6">
-                {filteredEmpresas.length === 0 ? (
-                  <div className="text-center py-12 bg-slate-50 border border-slate-150 rounded-2xl">
-                    <Building2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-sm font-semibold text-slate-500">No se encontraron empresas con los filtros aplicados.</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                    {paginatedEmpresas.map(emp => (
-                      <CompanyCard 
-                        key={emp.id}
-                        empresa={emp}
-                        contactCount={contactos.filter(c => c.empresaId === emp.id || c.empresaIds?.includes(emp.id!)).length}
-                        score={scores[emp.id!] || { nivel: 'gris', label: 'Sin datos', dias: null }}
-                        selectedTags={selectedEmpresaTags}
-                        onTagClick={(tag) => setSelectedEmpresaTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
-                        onClick={() => handleOpenEmpresa(emp.id!)}
-                      />
-                    ))}
-                  </div>
-                )}
-                {filteredEmpresas.length > 0 && (
-                  <Pagination
-                    currentPage={empresaPage}
-                    totalItems={filteredEmpresas.length}
-                    itemsPerPage={empresaItemsPerPage}
-                    onPageChange={setEmpresaPage}
-                    onItemsPerPageChange={(val) => {
-                      setEmpresaItemsPerPage(val);
-                      setEmpresaPage(1);
-                    }}
-                  />
-                )}
-              </div>
-            )}
-
-            {currentTab === 'contactos' && (
-              <div className="space-y-6">
-                {filteredContactos.length === 0 ? (
-                  <div className="text-center py-12 bg-slate-50 border border-slate-150 rounded-2xl">
-                    <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-sm font-semibold text-slate-500">No se encontraron contactos con los filtros aplicados.</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                    {paginatedContactos.map(cont => {
-                      const empName = empresas.find(e => e.id === cont.empresaId)?.nombre || 'Sin empresa';
-                      const pend = interacciones.filter(i => {
-                        const ids = i.contactoIds?.length ? i.contactoIds : (i.contactoId ? [i.contactoId] : []);
-                        return ids.includes(cont.id!) && i.estado === 'pendiente';
-                      }).length;
-                      const superiorName = cont.reportaA 
-                        ? contactos.find(c => c.id === cont.reportaA)?.nombre || null 
-                        : null;
-                      return (
-                        <ContactCard 
-                          key={cont.id}
-                          contacto={cont}
-                          empresaNombre={empName}
-                          pendingCount={pend}
-                          superiorNombre={superiorName}
-                          selectedTags={selectedContactoTags}
-                          onTagClick={(tag) => setSelectedContactoTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
-                          onClick={() => handleOpenContacto(cont.id!)}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-                {filteredContactos.length > 0 && (
-                  <Pagination
-                    currentPage={contactoPage}
-                    totalItems={filteredContactos.length}
-                    itemsPerPage={contactoItemsPerPage}
-                    onPageChange={setContactoPage}
-                    onItemsPerPageChange={(val) => {
-                      setContactoItemsPerPage(val);
-                      setContactoPage(1);
-                    }}
-                  />
-                )}
-              </div>
-            )}
-
-            {currentTab === 'interacciones' && (
-              <div className="space-y-3.5">
-                {/* Banner de interacciones duplicadas detectadas */}
-                {duplicateInteraccionesIds.length > 0 && (
-                  <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs animate-fade-in">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xl flex-shrink-0">⚠️</span>
-                      <div>
-                        <p className="text-xs font-bold text-amber-950">
-                          Se han detectado {duplicateInteraccionesIds.length} interacciones duplicadas
-                        </p>
-                        <p className="text-[11px] text-amber-800">
-                          Puedes limpiarlas automáticamente conservando la versión con más información.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isCleaningDuplicates}
-                      onClick={handleCleanDuplicateInteracciones}
-                      className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap self-start sm:self-auto"
-                    >
-                      {isCleaningDuplicates ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                          <span>Limpiando...</span>
-                        </>
-                      ) : (
-                        <span>🧹 Limpiar duplicados ({duplicateInteraccionesIds.length})</span>
+                            ))
+                          )}
+                        </div>
                       )}
-                    </button>
-                  </div>
-                )}
-
-                {/* Quick Filters Compact Bar */}
-                <div className="bg-slate-50/90 border border-slate-200 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    {/* Canal / Tipo */}
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-bold text-slate-500 shrink-0">Canal:</span>
-                      <select
-                        value={filtroTipoInteraccion}
-                        onChange={(e) => setFiltroTipoInteraccion(e.target.value)}
-                        className="bg-white border border-slate-200 rounded-lg py-1 px-2.5 text-xs font-semibold text-slate-700 outline-none hover:border-slate-300 focus:border-indigo-500 transition-all cursor-pointer shadow-2xs"
+                    </div>
+                  )}
+                  {currentTab === 'interacciones' && (
+                    <div className="flex bg-slate-100 rounded-xl p-0.5 gap-0.5 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setInteraccionesViewMode('timeline')}
+                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${interaccionesViewMode === 'timeline'
+                            ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50 font-extrabold'
+                            : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        title="Vista de Línea de Tiempo"
                       >
-                        <option value="todos">📢 Todos los canales</option>
-                        <option value="reunion">🤝 Reuniones</option>
-                        <option value="videollamada">📹 Videollamadas</option>
-                        <option value="llamada">📞 Llamadas</option>
-                        <option value="email">✉️ Correos</option>
-                        <option value="visita">🚶 Visitas</option>
-                        <option value="feria">🏢 Ferias</option>
-                        <option value="otro">📌 Otros</option>
-                      </select>
+                        <List className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Cronología</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInteraccionesViewMode('grid')}
+                        className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${interaccionesViewMode === 'grid'
+                            ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50 font-extrabold'
+                            : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        title="Vista de Tarjetas"
+                      >
+                        <LayoutGrid className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Tarjetas</span>
+                      </button>
                     </div>
+                  )}
+                  {currentTab === 'empresas' && (
+                    <TagFilterDropdown
+                      availableTags={availableEmpresaTags}
+                      selectedTags={selectedEmpresaTags}
+                      onChangeTags={setSelectedEmpresaTags}
+                      matchMode={empresaTagMatchMode}
+                      onChangeMatchMode={setEmpresaTagMatchMode}
+                    />
+                  )}
+                  {currentTab === 'contactos' && (
+                    <TagFilterDropdown
+                      availableTags={availableContactoTags}
+                      selectedTags={selectedContactoTags}
+                      onChangeTags={setSelectedContactoTags}
+                      matchMode={contactoTagMatchMode}
+                      onChangeMatchMode={setContactoTagMatchMode}
+                    />
+                  )}
+                  {currentTab === 'interacciones' && (
+                    <TagFilterDropdown
+                      availableTags={availableInteraccionTags}
+                      selectedTags={selectedInteraccionTags}
+                      onChangeTags={setSelectedInteraccionTags}
+                      matchMode={interaccionTagMatchMode}
+                      onChangeMatchMode={setInteraccionTagMatchMode}
+                    />
+                  )}
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="bg-slate-50 border border-slate-200 rounded-lg py-1.5 sm:py-2 px-2 sm:px-3 text-xs text-slate-600 font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer"
+                  >
+                    <option value="nombre_asc">📝 Nombre (A-Z)</option>
+                    <option value="nombre_desc">📝 Nombre (Z-A)</option>
+                    <option value="fecha_asc">📅 Antiguos primero</option>
+                    <option value="fecha_desc">📅 Recientes primero</option>
+                  </select>
+                </div>
+              </div>
+            )}
 
-                    {/* Estado */}
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-bold text-slate-500 shrink-0">Estado:</span>
-                      <div className="flex bg-slate-200/70 p-0.5 rounded-lg border border-slate-200 gap-0.5">
-                        {[
-                          { key: 'todos', label: 'Todos' },
-                          { key: 'pendiente', label: '⏳ Pendientes' },
-                          { key: 'completada', label: '✅ Completadas' }
-                        ].map(btn => (
-                          <button
-                            key={btn.key}
-                            type="button"
-                            onClick={() => setFiltroEstadoInteraccion(btn.key)}
-                            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                              filtroEstadoInteraccion === btn.key
-                                ? 'bg-white text-indigo-700 shadow-2xs'
-                                : 'text-slate-500 hover:text-slate-800'
+            {currentTab === 'mapa' && (
+              <div className="p-3 sm:p-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-4">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider">Tipo:</span>
+                    <div className="flex flex-wrap bg-slate-100 p-0.5 sm:p-1 rounded-xl gap-0.5 sm:gap-1">
+                      {(['todos', 'fabricante', 'distribuidor'] as const).map(tipo => (
+                        <button
+                          key={tipo}
+                          onClick={() => setMapTipoFilter(tipo)}
+                          className={`px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${mapTipoFilter === tipo ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
                             }`}
-                          >
-                            {btn.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Empresa / Proveedor */}
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-bold text-slate-500 shrink-0">Empresa:</span>
-                      <SearchableEmpresaFilter
-                        empresas={empresas}
-                        selectedEmpresaId={filtroEmpresaInteraccion}
-                        onSelectEmpresa={setFiltroEmpresaInteraccion}
-                      />
+                        >
+                          {tipo === 'todos' ? 'Todos' : tipo === 'fabricante' ? '🏭 Fabricantes' : '🚚 Distribuidores'}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
-                  {/* Contador de resultados */}
-                  <div className="text-[11px] font-bold text-slate-400 shrink-0 ml-auto flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 inline-block" />
-                    <span>{filteredInteracciones.length} {filteredInteracciones.length === 1 ? 'registro' : 'registros'}</span>
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <span className="text-[10px] sm:text-[11px] font-bold text-slate-500 uppercase tracking-wider">Estado:</span>
+                    <div className="flex flex-wrap bg-slate-100 p-0.5 sm:p-1 rounded-xl gap-0.5 sm:gap-1">
+                      {(['todos', 'activo', 'prospecto', 'inactivo'] as const).map(estado => (
+                        <button
+                          key={estado}
+                          onClick={() => setMapEstadoFilter(estado)}
+                          className={`px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${mapEstadoFilter === estado ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                        >
+                          {estado === 'todos' ? 'Todos' : estado.charAt(0).toUpperCase() + estado.slice(1)}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                {/* Main Content Area: Timeline vs Grid */}
-                {interaccionesViewMode === 'grid' ? (
-                  filteredInteracciones.length === 0 ? (
+                <div className="text-xs text-slate-500 font-semibold flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200/60 self-start sm:self-auto">
+                  <MapPin className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>{empresas.length} empresas registradas</span>
+                </div>
+              </div>
+            )}
+
+            {/* List/Grid Container */}
+            <div className="p-3 sm:p-6">
+              {currentTab === 'empresas' && (selectedEmpresaTags.length > 0 || selectedUnspsc) && (
+                <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
+                  <span>Filtros Activos:</span>
+                  {selectedUnspsc && (
+                    <span className="inline-flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-full font-bold">
+                      📋 UNSPSC: {selectedUnspsc}
+                      <button onClick={() => setSelectedUnspsc(null)} className="hover:text-rose-600 font-bold ml-1">✕</button>
+                    </span>
+                  )}
+                  {selectedEmpresaTags.map(tag => (
+                    <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
+                      🏷️ {tag}
+                      <button onClick={() => setSelectedEmpresaTags(prev => prev.filter(t => t !== tag))} className="hover:text-rose-600 font-bold ml-1">✕</button>
+                    </span>
+                  ))}
+                  <button
+                    onClick={() => {
+                      setSelectedEmpresaTags([]);
+                      setSelectedUnspsc(null);
+                    }}
+                    className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
+                  >
+                    Limpiar filtros
+                  </button>
+                </div>
+              )}
+
+              {currentTab === 'contactos' && selectedContactoTags.length > 0 && (
+                <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
+                  <span>Filtros Activos:</span>
+                  {selectedContactoTags.map(tag => (
+                    <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
+                      🏷️ {tag}
+                      <button onClick={() => setSelectedContactoTags(prev => prev.filter(t => t !== tag))} className="hover:text-rose-600 font-bold ml-1">✕</button>
+                    </span>
+                  ))}
+                  <button
+                    onClick={() => setSelectedContactoTags([])}
+                    className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
+                  >
+                    Limpiar filtros
+                  </button>
+                </div>
+              )}
+
+              {currentTab === 'interacciones' && (selectedInteraccionTags.length > 0 || filtroEmpresaInteraccion !== 'todos') && (
+                <div className="mb-4 flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs text-slate-600 font-semibold shadow-sm">
+                  <span>Filtros Activos:</span>
+                  {filtroEmpresaInteraccion !== 'todos' && (
+                    <span className="inline-flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-full font-bold">
+                      🏢 Empresa: {empresas.find(e => e.id === filtroEmpresaInteraccion)?.nombre || 'Seleccionada'}
+                      <button onClick={() => setFiltroEmpresaInteraccion('todos')} className="hover:text-rose-600 font-bold ml-1" title="Quitar filtro de empresa">✕</button>
+                    </span>
+                  )}
+                  {selectedInteraccionTags.map(tag => (
+                    <span key={tag} className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-700 px-2.5 py-1 rounded-full font-bold">
+                      🏷️ {tag}
+                      <button onClick={() => setSelectedInteraccionTags(prev => prev.filter(t => t !== tag))} className="hover:text-rose-600 font-bold ml-1">✕</button>
+                    </span>
+                  ))}
+                  <button
+                    onClick={() => {
+                      setSelectedInteraccionTags([]);
+                      setFiltroEmpresaInteraccion('todos');
+                    }}
+                    className="text-indigo-600 hover:text-indigo-800 underline font-bold ml-auto text-[11px]"
+                  >
+                    Limpiar filtros
+                  </button>
+                </div>
+              )}
+
+              {currentTab === 'empresas' && (
+                <div className="space-y-6">
+                  {filteredEmpresas.length === 0 ? (
                     <div className="text-center py-12 bg-slate-50 border border-slate-150 rounded-2xl">
-                      <p className="text-sm font-semibold text-slate-500">No se encontraron interacciones para los filtros seleccionados.</p>
+                      <Building2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                      <p className="text-sm font-semibold text-slate-500">No se encontraron empresas con los filtros aplicados.</p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {paginatedInteracciones.map(inter => {
-                        const ids = inter.contactoIds?.length ? inter.contactoIds : (inter.contactoId ? [inter.contactoId] : []);
-                        const conts = ids.map(cid => contactos.find(c => c.id === cid)).filter(Boolean);
-                        const empName = conts.length > 0 ? empresas.find(e => e.id === conts[0].empresaId)?.nombre || '' : '';
-                        const relativeHtml = `${inter.fecha}`;
-                        const isOverdue = inter.fechaLimite ? inter.estado === 'pendiente' && new Date(inter.fechaLimite) < new Date() : false;
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                      {paginatedEmpresas.map(emp => (
+                        <CompanyCard
+                          key={emp.id}
+                          empresa={emp}
+                          contactCount={contactos.filter(c => c.empresaId === emp.id || c.empresaIds?.includes(emp.id!)).length}
+                          score={scores[emp.id!] || { nivel: 'gris', label: 'Sin datos', dias: null }}
+                          selectedTags={selectedEmpresaTags}
+                          onTagClick={(tag) => setSelectedEmpresaTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
+                          onClick={() => handleOpenEmpresa(emp.id!)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  {filteredEmpresas.length > 0 && (
+                    <Pagination
+                      currentPage={empresaPage}
+                      totalItems={filteredEmpresas.length}
+                      itemsPerPage={empresaItemsPerPage}
+                      onPageChange={setEmpresaPage}
+                      onItemsPerPageChange={(val) => {
+                        setEmpresaItemsPerPage(val);
+                        setEmpresaPage(1);
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+
+              {currentTab === 'contactos' && (
+                <div className="space-y-6">
+                  {filteredContactos.length === 0 ? (
+                    <div className="text-center py-12 bg-slate-50 border border-slate-150 rounded-2xl">
+                      <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                      <p className="text-sm font-semibold text-slate-500">No se encontraron contactos con los filtros aplicados.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                      {paginatedContactos.map(cont => {
+                        const empName = empresas.find(e => e.id === cont.empresaId)?.nombre || 'Sin empresa';
+                        const pend = interacciones.filter(i => {
+                          const ids = i.contactoIds?.length ? i.contactoIds : (i.contactoId ? [i.contactoId] : []);
+                          return ids.includes(cont.id!) && i.estado === 'pendiente';
+                        }).length;
+                        const superiorName = cont.reportaA
+                          ? contactos.find(c => c.id === cont.reportaA)?.nombre || null
+                          : null;
                         return (
-                          <InteractionCard 
-                            key={inter.id}
-                            interaccion={inter}
-                            contactoNombres={conts.map(c => c.nombre).join(', ')}
+                          <ContactCard
+                            key={cont.id}
+                            contacto={cont}
                             empresaNombre={empName}
-                            fechaRelativaHtml={relativeHtml}
-                            isOverdue={isOverdue}
-                            selectedTags={selectedInteraccionTags}
-                            onTagClick={(tag) => setSelectedInteraccionTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
-                            onClick={() => handleOpenInteraccion(inter.id!)}
+                            pendingCount={pend}
+                            superiorNombre={superiorName}
+                            selectedTags={selectedContactoTags}
+                            onTagClick={(tag) => setSelectedContactoTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
+                            onClick={() => handleOpenContacto(cont.id!)}
                           />
                         );
                       })}
                     </div>
-                  )
-                ) : (
-                  /* Beautiful Timeline View */
-                  filteredInteracciones.length === 0 ? (
-                    <div className="text-center py-12 bg-slate-50 border border-slate-150 rounded-2xl">
-                      <p className="text-sm font-semibold text-slate-500">No se encontraron interacciones para los filtros seleccionados.</p>
-                    </div>
-                  ) : (
-                    <div className="relative border-l-2 border-indigo-100 ml-4 md:ml-8 pl-6 md:pl-10 space-y-8 py-2">
-                      {paginatedInteracciones.map((inter) => {
-                        const ids = inter.contactoIds?.length ? inter.contactoIds : (inter.contactoId ? [inter.contactoId] : []);
-                        const conts = ids.map(cid => contactos.find(c => c.id === cid)).filter(Boolean);
-                        const empName = conts.length > 0 ? empresas.find(e => e.id === conts[0].empresaId)?.nombre || '' : '';
-                        const isOverdue = inter.fechaLimite ? inter.estado === 'pendiente' && new Date(inter.fechaLimite) < new Date() : false;
-                        
-                        // Get Icon & Theme
-                        let iconColor = "bg-indigo-50 border-indigo-200 text-indigo-700";
-                        let iconText = "🤝";
-                        if (inter.tipo === 'videollamada') {
-                          iconColor = "bg-cyan-50 border-cyan-200 text-cyan-700";
-                          iconText = "📹";
-                        } else if (inter.tipo === 'llamada') {
-                          iconColor = "bg-emerald-50 border-emerald-200 text-emerald-700";
-                          iconText = "📞";
-                        } else if (inter.tipo === 'email') {
-                          iconColor = "bg-amber-50 border-amber-200 text-amber-700";
-                          iconText = "✉️";
-                        } else if (inter.tipo === 'visita') {
-                          iconColor = "bg-teal-50 border-teal-200 text-teal-700";
-                          iconText = "🚶";
-                        } else if (inter.tipo === 'feria') {
-                          iconColor = "bg-purple-50 border-purple-200 text-purple-700";
-                          iconText = "🏢";
-                        } else if (inter.tipo === 'otro') {
-                          iconColor = "bg-slate-50 border-slate-200 text-slate-700";
-                          iconText = "📌";
-                        }
-
-                        return (
-                          <div key={inter.id} className="relative group/item">
-                            {/* Timeline Node Point (Icon Circle) */}
-                            <div className={`absolute -left-[45px] md:-left-[53px] top-1.5 w-9 h-9 rounded-full flex items-center justify-center border shadow-sm transition-all duration-300 bg-white group-hover/item:scale-110 group-hover/item:shadow-md z-10 border-slate-200`}>
-                              <span className="text-sm">{iconText}</span>
-                            </div>
-
-                            {/* Timeline Card */}
-                            <div className={`bg-white rounded-2xl border p-5 transition-all duration-300 hover:shadow-lg hover:border-slate-300 ${
-                              isOverdue ? 'border-rose-300 shadow-sm shadow-rose-50 bg-rose-50/5' : 'border-slate-200'
-                            }`}>
-                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
-                                {/* Header Details */}
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-[10px] font-bold text-slate-500 bg-slate-100 rounded-md px-2 py-0.5 uppercase tracking-wider">
-                                    {inter.tipo}
-                                  </span>
-                                  
-                                  {inter.estado === 'completada' ? (
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                      <CheckCircle2 className="w-3 h-3" /> Completada
-                                    </span>
-                                  ) : (
-                                    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                                      isOverdue ? 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse' : 'bg-amber-50 text-amber-700 border-amber-200'
-                                    }`}>
-                                      <AlertCircle className="w-3 h-3" /> {isOverdue ? 'Vencida' : 'Pendiente'}
-                                    </span>
-                                  )}
-
-                                  {inter.archivo && (
-                                    <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 border border-indigo-150 rounded-full px-2 py-0.5 text-[10px] font-bold">
-                                      <Paperclip className="w-2.5 h-2.5" /> Adjunto
-                                    </span>
-                                  )}
-                                </div>
-
-                                {/* Date */}
-                                <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1">
-                                  <Clock className="w-3.5 h-3.5" />
-                                  {new Date(inter.fecha + 'T12:00:00').toLocaleDateString('es-ES', {
-                                    day: '2-digit',
-                                    month: 'long',
-                                    year: 'numeric'
-                                  })}
-                                </span>
-                              </div>
-
-                              {/* Title / Asunto */}
-                              <h4 className="font-extrabold text-slate-800 text-base group-hover/item:text-indigo-600 transition-colors cursor-pointer mb-2" onClick={() => handleOpenInteraccion(inter.id!)}>
-                                {inter.asunto}
-                              </h4>
-
-                              {/* Sub-details (Asistentes & Empresa) */}
-                              <div className="flex flex-wrap items-center gap-y-1.5 gap-x-4 text-xs font-semibold text-slate-500 mb-4 bg-slate-50 rounded-xl p-3 border border-slate-100">
-                                <span className="flex items-center gap-1.5">
-                                  <span className="text-[10px] text-slate-400 font-bold uppercase">Asistentes:</span>
-                                  <span className="text-slate-800 font-bold">
-                                    {conts.length > 0 ? conts.map(c => c.nombre).join(', ') : 'Ninguno'}
-                                  </span>
-                                </span>
-                                {empName && (
-                                  <span className="flex items-center gap-1.5 border-l border-slate-200 pl-4">
-                                    <span className="text-[10px] text-slate-400 font-bold uppercase">Empresa:</span>
-                                    <span className="text-indigo-600 hover:underline cursor-pointer" onClick={() => {
-                                      const cont = conts[0];
-                                      if (cont && cont.empresaId) handleOpenEmpresa(cont.empresaId);
-                                    }}>
-                                      {empName}
-                                    </span>
-                                  </span>
-                                )}
-                                {inter.lugar && (
-                                  <span className="flex items-center gap-1.5 border-l border-slate-200 pl-4">
-                                    <span className="text-[10px] text-slate-400 font-bold uppercase">📍 Lugar:</span>
-                                    <span className="text-slate-700 font-semibold">{inter.lugar}</span>
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* Descripcion */}
-                              {inter.descripcion && (
-                                <p className="text-xs text-slate-600 leading-relaxed bg-white border border-slate-100 shadow-sm rounded-xl p-3.5 mb-4 whitespace-pre-line italic">
-                                  "{inter.descripcion}"
-                                </p>
-                              )}
-
-                              {/* Tags on timeline item */}
-                              {inter.tags && inter.tags.length > 0 && (
-                                <div className="flex flex-wrap gap-1.5 mb-4">
-                                  {inter.tags.map((tag, tIdx) => (
-                                    <button
-                                      key={tIdx}
-                                      type="button"
-                                      onClick={() => setSelectedInteraccionTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
-                                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
-                                        selectedInteraccionTags.includes(tag)
-                                          ? 'bg-indigo-600 text-white border-indigo-700'
-                                          : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                                      }`}
-                                    >
-                                      <Tag className="w-3 h-3" />
-                                      {tag}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-
-                              {/* Resolucion (if completed) */}
-                              {inter.estado === 'completada' && inter.resolucion && (
-                                <div className="bg-emerald-50/40 border border-emerald-100 rounded-xl p-3.5 text-xs mb-4">
-                                  <h5 className="font-bold text-emerald-900 uppercase tracking-wide text-[9px] mb-1">✓ Resolución y Notas de Seguimiento</h5>
-                                  <p className="text-slate-700 leading-relaxed">{inter.resolucion}</p>
-                                </div>
-                              )}
-
-                              {/* Pasos de Interacción (Checklist) if they exist */}
-                              {inter.pasos && inter.pasos.length > 0 && (
-                                <div className="mt-4 border-t border-slate-100 pt-4">
-                                  <h5 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5 flex items-center gap-1">
-                                    <CheckSquare className="w-3.5 h-3.5" /> Próximas Acciones ({inter.pasos.filter(p => p.completado).length}/{inter.pasos.length})
-                                  </h5>
-                                  <div className="space-y-2">
-                                    {inter.pasos.map((paso, pIdx) => (
-                                      <div key={pIdx} className="flex items-start gap-2.5 text-xs text-slate-600">
-                                        <button
-                                          type="button"
-                                          onClick={async (e) => {
-                                            e.stopPropagation();
-                                            const updatedPasos = [...(inter.pasos || [])];
-                                            updatedPasos[pIdx] = { ...paso, completado: !paso.completado };
-                                            await saveDocument('interacciones', { ...inter, pasos: updatedPasos }, inter.id);
-                                          }}
-                                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 mt-0.5 cursor-pointer transition-all ${
-                                            paso.completado ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 hover:border-indigo-400 bg-white'
-                                          }`}
-                                        >
-                                          {paso.completado && <Check className="w-3 h-3 stroke-[3]" />}
-                                        </button>
-                                        <span className={`leading-relaxed ${paso.completado ? 'line-through text-slate-400' : 'text-slate-700 font-medium'}`}>
-                                          {paso.texto}
-                                          {paso.fecha && (
-                                            <span className="text-[9px] font-bold text-slate-400 bg-slate-50 border border-slate-100 rounded-md px-1.5 py-0.5 ml-2 font-mono">
-                                              📅 {paso.fecha}
-                                            </span>
-                                          )}
-                                        </span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Quick action button to complete the interaction if pending */}
-                              {inter.estado === 'pendiente' && (
-                                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                                  {inter.fechaLimite && (
-                                    <div className={`text-[11px] font-bold flex items-center gap-1 ${isOverdue ? 'text-rose-600' : 'text-purple-600'}`}>
-                                      ⏰ Fecha límite: {new Date(inter.fechaLimite + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })}
-                                    </div>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleOpenInteraccion(inter.id!);
-                                    }}
-                                    className="inline-flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3.5 py-1.5 rounded-lg text-xs font-bold border border-indigo-150 transition-all cursor-pointer ml-auto"
-                                  >
-                                    <CheckCircle2 className="w-3.5 h-3.5" /> Completar interacción
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )
-                )}
-
-                {filteredInteracciones.length > 0 && (
-                  <div className="pt-2">
+                  )}
+                  {filteredContactos.length > 0 && (
                     <Pagination
-                      currentPage={interaccionPage}
-                      totalItems={filteredInteracciones.length}
-                      itemsPerPage={interaccionItemsPerPage}
-                      onPageChange={setInteraccionPage}
+                      currentPage={contactoPage}
+                      totalItems={filteredContactos.length}
+                      itemsPerPage={contactoItemsPerPage}
+                      onPageChange={setContactoPage}
                       onItemsPerPageChange={(val) => {
-                        setInteraccionItemsPerPage(val);
-                        setInteraccionPage(1);
+                        setContactoItemsPerPage(val);
+                        setContactoPage(1);
                       }}
                     />
+                  )}
+                </div>
+              )}
+
+              {currentTab === 'interacciones' && (
+                <div className="space-y-3.5">
+                  {/* Banner de interacciones duplicadas detectadas */}
+                  {duplicateInteraccionesIds.length > 0 && (
+                    <div className="bg-amber-50 border border-amber-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs animate-fade-in">
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-xl flex-shrink-0">⚠️</span>
+                        <div>
+                          <p className="text-xs font-bold text-amber-950">
+                            Se han detectado {duplicateInteraccionesIds.length} interacciones duplicadas
+                          </p>
+                          <p className="text-[11px] text-amber-800">
+                            Puedes limpiarlas automáticamente conservando la versión con más información.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isCleaningDuplicates}
+                        onClick={handleCleanDuplicateInteracciones}
+                        className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                      >
+                        {isCleaningDuplicates ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>Limpiando...</span>
+                          </>
+                        ) : (
+                          <span>🧹 Limpiar duplicados ({duplicateInteraccionesIds.length})</span>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Quick Filters Compact Bar */}
+                  <div className="bg-slate-50/90 border border-slate-200 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                      {/* Canal / Tipo */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-slate-500 shrink-0">Canal:</span>
+                        <select
+                          value={filtroTipoInteraccion}
+                          onChange={(e) => setFiltroTipoInteraccion(e.target.value)}
+                          className="bg-white border border-slate-200 rounded-lg py-1 px-2.5 text-xs font-semibold text-slate-700 outline-none hover:border-slate-300 focus:border-indigo-500 transition-all cursor-pointer shadow-2xs"
+                        >
+                          <option value="todos">📢 Todos los canales</option>
+                          <option value="reunion">🤝 Reuniones</option>
+                          <option value="videollamada">📹 Videollamadas</option>
+                          <option value="llamada">📞 Llamadas</option>
+                          <option value="email">✉️ Correos</option>
+                          <option value="visita">🚶 Visitas</option>
+                          <option value="feria">🏢 Ferias</option>
+                          <option value="otro">📌 Otros</option>
+                        </select>
+                      </div>
+
+                      {/* Estado */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-slate-500 shrink-0">Estado:</span>
+                        <div className="flex bg-slate-200/70 p-0.5 rounded-lg border border-slate-200 gap-0.5">
+                          {[
+                            { key: 'todos', label: 'Todos' },
+                            { key: 'pendiente', label: '⏳ Pendientes' },
+                            { key: 'completada', label: '✅ Completadas' }
+                          ].map(btn => (
+                            <button
+                              key={btn.key}
+                              type="button"
+                              onClick={() => setFiltroEstadoInteraccion(btn.key)}
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${filtroEstadoInteraccion === btn.key
+                                  ? 'bg-white text-indigo-700 shadow-2xs'
+                                  : 'text-slate-500 hover:text-slate-800'
+                                }`}
+                            >
+                              {btn.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Empresa / Proveedor */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-slate-500 shrink-0">Empresa:</span>
+                        <SearchableEmpresaFilter
+                          empresas={empresas}
+                          selectedEmpresaId={filtroEmpresaInteraccion}
+                          onSelectEmpresa={setFiltroEmpresaInteraccion}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Contador de resultados */}
+                    <div className="text-[11px] font-bold text-slate-400 shrink-0 ml-auto flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 inline-block" />
+                      <span>{filteredInteracciones.length} {filteredInteracciones.length === 1 ? 'registro' : 'registros'}</span>
+                    </div>
                   </div>
-                )}
-              </div>
-            )}
 
-            <div className={`space-y-4 ${currentTab === 'mapa' ? 'block' : 'hidden'}`}>
-              <LeafletMap 
-                empresas={empresas}
-                onOpenFicha={(id) => handleOpenEmpresa(id)}
-                selectedTipo={mapTipoFilter}
-                selectedEstado={mapEstadoFilter}
-                scores={scores}
-                isVisible={currentTab === 'mapa'}
-                onSaveCoordinates={async (empId, coords, geoAddr) => {
-                  await saveDocument('empresas', { _lat: coords.lat, _lon: coords.lon, _geoAddr: geoAddr }, empId);
-                }}
-                onGeocodeManual={(id) => {
-                  const emp = empresas.find(e => e.id === id);
-                  if (emp) setPinningEmpresa(emp);
-                }}
-              />
-            </div>
+                  {/* Main Content Area: Timeline vs Grid */}
+                  {interaccionesViewMode === 'grid' ? (
+                    filteredInteracciones.length === 0 ? (
+                      <div className="text-center py-12 bg-slate-50 border border-slate-150 rounded-2xl">
+                        <p className="text-sm font-semibold text-slate-500">No se encontraron interacciones para los filtros seleccionados.</p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {paginatedInteracciones.map(inter => {
+                          const ids = inter.contactoIds?.length ? inter.contactoIds : (inter.contactoId ? [inter.contactoId] : []);
+                          const conts = ids.map(cid => contactos.find(c => c.id === cid)).filter(Boolean);
+                          const empName = conts.length > 0 ? empresas.find(e => e.id === conts[0].empresaId)?.nombre || '' : '';
+                          const relativeHtml = `${inter.fecha}`;
+                          const isOverdue = inter.fechaLimite ? inter.estado === 'pendiente' && new Date(inter.fechaLimite) < new Date() : false;
+                          return (
+                            <InteractionCard
+                              key={inter.id}
+                              interaccion={inter}
+                              contactoNombres={conts.map(c => c.nombre).join(', ')}
+                              empresaNombre={empName}
+                              fechaRelativaHtml={relativeHtml}
+                              isOverdue={isOverdue}
+                              selectedTags={selectedInteraccionTags}
+                              onTagClick={(tag) => setSelectedInteraccionTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
+                              onClick={() => handleOpenInteraccion(inter.id!)}
+                            />
+                          );
+                        })}
+                      </div>
+                    )
+                  ) : (
+                    /* Beautiful Timeline View */
+                    filteredInteracciones.length === 0 ? (
+                      <div className="text-center py-12 bg-slate-50 border border-slate-150 rounded-2xl">
+                        <p className="text-sm font-semibold text-slate-500">No se encontraron interacciones para los filtros seleccionados.</p>
+                      </div>
+                    ) : (
+                      <div className="relative border-l-2 border-indigo-100 ml-4 md:ml-8 pl-6 md:pl-10 space-y-8 py-2">
+                        {paginatedInteracciones.map((inter) => {
+                          const ids = inter.contactoIds?.length ? inter.contactoIds : (inter.contactoId ? [inter.contactoId] : []);
+                          const conts = ids.map(cid => contactos.find(c => c.id === cid)).filter(Boolean);
+                          const empName = conts.length > 0 ? empresas.find(e => e.id === conts[0].empresaId)?.nombre || '' : '';
+                          const isOverdue = inter.fechaLimite ? inter.estado === 'pendiente' && new Date(inter.fechaLimite) < new Date() : false;
 
-            {currentTab === 'etiquetas' && (
-              <div className="space-y-6">
-                <TagManager 
+                          // Get Icon & Theme
+                          let iconColor = "bg-indigo-50 border-indigo-200 text-indigo-700";
+                          let iconText = "🤝";
+                          if (inter.tipo === 'videollamada') {
+                            iconColor = "bg-cyan-50 border-cyan-200 text-cyan-700";
+                            iconText = "📹";
+                          } else if (inter.tipo === 'llamada') {
+                            iconColor = "bg-emerald-50 border-emerald-200 text-emerald-700";
+                            iconText = "📞";
+                          } else if (inter.tipo === 'email') {
+                            iconColor = "bg-amber-50 border-amber-200 text-amber-700";
+                            iconText = "✉️";
+                          } else if (inter.tipo === 'visita') {
+                            iconColor = "bg-teal-50 border-teal-200 text-teal-700";
+                            iconText = "🚶";
+                          } else if (inter.tipo === 'feria') {
+                            iconColor = "bg-purple-50 border-purple-200 text-purple-700";
+                            iconText = "🏢";
+                          } else if (inter.tipo === 'otro') {
+                            iconColor = "bg-slate-50 border-slate-200 text-slate-700";
+                            iconText = "📌";
+                          }
+
+                          return (
+                            <div key={inter.id} className="relative group/item">
+                              {/* Timeline Node Point (Icon Circle) */}
+                              <div className={`absolute -left-[45px] md:-left-[53px] top-1.5 w-9 h-9 rounded-full flex items-center justify-center border shadow-sm transition-all duration-300 bg-white group-hover/item:scale-110 group-hover/item:shadow-md z-10 border-slate-200`}>
+                                <span className="text-sm">{iconText}</span>
+                              </div>
+
+                              {/* Timeline Card */}
+                              <div className={`bg-white rounded-2xl border p-5 transition-all duration-300 hover:shadow-lg hover:border-slate-300 ${isOverdue ? 'border-rose-300 shadow-sm shadow-rose-50 bg-rose-50/5' : 'border-slate-200'
+                                }`}>
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
+                                  {/* Header Details */}
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[10px] font-bold text-slate-500 bg-slate-100 rounded-md px-2 py-0.5 uppercase tracking-wider">
+                                      {inter.tipo}
+                                    </span>
+
+                                    {inter.estado === 'completada' ? (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <CheckCircle2 className="w-3 h-3" /> Completada
+                                      </span>
+                                    ) : (
+                                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${isOverdue ? 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse' : 'bg-amber-50 text-amber-700 border-amber-200'
+                                        }`}>
+                                        <AlertCircle className="w-3 h-3" /> {isOverdue ? 'Vencida' : 'Pendiente'}
+                                      </span>
+                                    )}
+
+                                    {inter.archivo && (
+                                      <span className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 border border-indigo-150 rounded-full px-2 py-0.5 text-[10px] font-bold">
+                                        <Paperclip className="w-2.5 h-2.5" /> Adjunto
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {/* Date */}
+                                  <span className="text-xs font-semibold text-slate-500 flex items-center gap-1.5 bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1">
+                                    <Clock className="w-3.5 h-3.5" />
+                                    {new Date(inter.fecha + 'T12:00:00').toLocaleDateString('es-ES', {
+                                      day: '2-digit',
+                                      month: 'long',
+                                      year: 'numeric'
+                                    })}
+                                  </span>
+                                </div>
+
+                                {/* Title / Asunto */}
+                                <h4 className="font-extrabold text-slate-800 text-base group-hover/item:text-indigo-600 transition-colors cursor-pointer mb-2" onClick={() => handleOpenInteraccion(inter.id!)}>
+                                  {inter.asunto}
+                                </h4>
+
+                                {/* Sub-details (Asistentes & Empresa) */}
+                                <div className="flex flex-wrap items-center gap-y-1.5 gap-x-4 text-xs font-semibold text-slate-500 mb-4 bg-slate-50 rounded-xl p-3 border border-slate-100">
+                                  <span className="flex items-center gap-1.5">
+                                    <span className="text-[10px] text-slate-400 font-bold uppercase">Asistentes:</span>
+                                    <span className="text-slate-800 font-bold">
+                                      {conts.length > 0 ? conts.map(c => c.nombre).join(', ') : 'Ninguno'}
+                                    </span>
+                                  </span>
+                                  {empName && (
+                                    <span className="flex items-center gap-1.5 border-l border-slate-200 pl-4">
+                                      <span className="text-[10px] text-slate-400 font-bold uppercase">Empresa:</span>
+                                      <span className="text-indigo-600 hover:underline cursor-pointer" onClick={() => {
+                                        const cont = conts[0];
+                                        if (cont && cont.empresaId) handleOpenEmpresa(cont.empresaId);
+                                      }}>
+                                        {empName}
+                                      </span>
+                                    </span>
+                                  )}
+                                  {inter.lugar && (
+                                    <span className="flex items-center gap-1.5 border-l border-slate-200 pl-4">
+                                      <span className="text-[10px] text-slate-400 font-bold uppercase">📍 Lugar:</span>
+                                      <span className="text-slate-700 font-semibold">{inter.lugar}</span>
+                                    </span>
+                                  )}
+                                </div>
+
+                                {/* Descripcion */}
+                                {inter.descripcion && (
+                                  <p className="text-xs text-slate-600 leading-relaxed bg-white border border-slate-100 shadow-sm rounded-xl p-3.5 mb-4 whitespace-pre-line italic">
+                                    "{inter.descripcion}"
+                                  </p>
+                                )}
+
+                                {/* Tags on timeline item */}
+                                {inter.tags && inter.tags.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5 mb-4">
+                                    {inter.tags.map((tag, tIdx) => (
+                                      <button
+                                        key={tIdx}
+                                        type="button"
+                                        onClick={() => setSelectedInteraccionTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
+                                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${selectedInteraccionTags.includes(tag)
+                                            ? 'bg-indigo-600 text-white border-indigo-700'
+                                            : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+                                          }`}
+                                      >
+                                        <Tag className="w-3 h-3" />
+                                        {tag}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+
+                                {/* Resolucion (if completed) */}
+                                {inter.estado === 'completada' && inter.resolucion && (
+                                  <div className="bg-emerald-50/40 border border-emerald-100 rounded-xl p-3.5 text-xs mb-4">
+                                    <h5 className="font-bold text-emerald-900 uppercase tracking-wide text-[9px] mb-1">✓ Resolución y Notas de Seguimiento</h5>
+                                    <p className="text-slate-700 leading-relaxed">{inter.resolucion}</p>
+                                  </div>
+                                )}
+
+                                {/* Pasos de Interacción (Checklist) if they exist */}
+                                {inter.pasos && inter.pasos.length > 0 && (
+                                  <div className="mt-4 border-t border-slate-100 pt-4">
+                                    <h5 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5 flex items-center gap-1">
+                                      <CheckSquare className="w-3.5 h-3.5" /> Próximas Acciones ({inter.pasos.filter(p => p.completado).length}/{inter.pasos.length})
+                                    </h5>
+                                    <div className="space-y-2">
+                                      {inter.pasos.map((paso, pIdx) => (
+                                        <div key={pIdx} className="flex items-start gap-2.5 text-xs text-slate-600">
+                                          <button
+                                            type="button"
+                                            onClick={async (e) => {
+                                              e.stopPropagation();
+                                              const updatedPasos = [...(inter.pasos || [])];
+                                              updatedPasos[pIdx] = { ...paso, completado: !paso.completado };
+                                              await saveDocument('interacciones', { ...inter, pasos: updatedPasos }, inter.id);
+                                            }}
+                                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 mt-0.5 cursor-pointer transition-all ${paso.completado ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 hover:border-indigo-400 bg-white'
+                                              }`}
+                                          >
+                                            {paso.completado && <Check className="w-3 h-3 stroke-[3]" />}
+                                          </button>
+                                          <span className={`leading-relaxed ${paso.completado ? 'line-through text-slate-400' : 'text-slate-700 font-medium'}`}>
+                                            {paso.texto}
+                                            {paso.fecha && (
+                                              <span className="text-[9px] font-bold text-slate-400 bg-slate-50 border border-slate-100 rounded-md px-1.5 py-0.5 ml-2 font-mono">
+                                                📅 {paso.fecha}
+                                              </span>
+                                            )}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* Quick action button to complete the interaction if pending */}
+                                {inter.estado === 'pendiente' && (
+                                  <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                                    {inter.fechaLimite && (
+                                      <div className={`text-[11px] font-bold flex items-center gap-1 ${isOverdue ? 'text-rose-600' : 'text-purple-600'}`}>
+                                        ⏰ Fecha límite: {new Date(inter.fechaLimite + 'T12:00:00').toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                      </div>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleOpenInteraccion(inter.id!);
+                                      }}
+                                      className="inline-flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3.5 py-1.5 rounded-lg text-xs font-bold border border-indigo-150 transition-all cursor-pointer ml-auto"
+                                    >
+                                      <CheckCircle2 className="w-3.5 h-3.5" /> Completar interacción
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  )}
+
+                  {filteredInteracciones.length > 0 && (
+                    <div className="pt-2">
+                      <Pagination
+                        currentPage={interaccionPage}
+                        totalItems={filteredInteracciones.length}
+                        itemsPerPage={interaccionItemsPerPage}
+                        onPageChange={setInteraccionPage}
+                        onItemsPerPageChange={(val) => {
+                          setInteraccionItemsPerPage(val);
+                          setInteraccionPage(1);
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className={`space-y-4 ${currentTab === 'mapa' ? 'block' : 'hidden'}`}>
+                <LeafletMap
                   empresas={empresas}
-                  contactos={contactos}
-                  interacciones={interacciones}
-                  onUpdateEmpresa={async (emp) => { await saveDocument('empresas', emp, emp.id); }}
-                  onUpdateContacto={async (cont) => { await saveDocument('contactos', cont, cont.id); }}
-                  onUpdateInteraccion={async (inter) => { await saveDocument('interacciones', inter, inter.id); }}
-                  onOpenEmpresa={(id) => handleOpenEmpresa(id)}
-                  onOpenContacto={(id) => handleOpenContacto(id)}
-                  onOpenInteraccion={(id) => handleOpenInteraccion(id)}
-                  onFilterByTag={(scope, tag) => {
-                    if (scope === 'empresas') {
-                      setSelectedEmpresaTags([tag]);
-                      setCurrentTab('empresas');
-                    } else if (scope === 'contactos') {
-                      setSelectedContactoTags([tag]);
-                      setCurrentTab('contactos');
-                    } else if (scope === 'interacciones') {
-                      setSelectedInteraccionTags([tag]);
-                      setCurrentTab('interacciones');
-                    }
+                  onOpenFicha={(id) => handleOpenEmpresa(id)}
+                  selectedTipo={mapTipoFilter}
+                  selectedEstado={mapEstadoFilter}
+                  scores={scores}
+                  isVisible={currentTab === 'mapa'}
+                  onSaveCoordinates={async (empId, coords, geoAddr) => {
+                    await saveDocument('empresas', { _lat: coords.lat, _lon: coords.lon, _geoAddr: geoAddr }, empId);
+                  }}
+                  onGeocodeManual={(id) => {
+                    const emp = empresas.find(e => e.id === id);
+                    if (emp) setPinningEmpresa(emp);
                   }}
                 />
               </div>
-            )}
 
-            {currentTab === 'configuracion' && (
-              <div className="space-y-6">
-                {/* Gemini AI Configuration Card */}
-                <div className="bg-white border border-indigo-200/80 rounded-xl p-6 shadow-sm">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5">
-                      <div className="p-3 bg-indigo-50 border border-indigo-200 text-indigo-600 rounded-2xl shrink-0 mt-0.5">
-                        <Sparkles className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
-                            IA Gratuita
-                          </span>
-                          <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                            hasGeminiKey
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
-                          }`}>
-                            {hasGeminiKey ? '✓ Clave personal configurada' : 'Motor local (sin clave)'}
-                          </span>
-                        </div>
-                        <h4 className="font-bold text-slate-800 text-base mt-1.5">
-                          Inteligencia Artificial (Google Gemini)
-                        </h4>
-                        <p className="text-slate-600 text-xs mt-1 max-w-2xl leading-relaxed">
-                          Cada usuario puede introducir su propia clave gratuita de <strong>Google AI Studio</strong> para usar su propia cuota en el autocompletado de fichas (textos, firmas de email y fotos de tarjetas), categorización UNSPSC e informes. La clave se guarda solo en tu navegador.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowAiConfigModal(true)}
-                      className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center gap-2 shrink-0 cursor-pointer self-start sm:self-center"
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      <span>{hasGeminiKey ? 'Gestionar clave Gemini' : 'Configurar clave Gemini'}</span>
-                    </button>
-                  </div>
+              {currentTab === 'etiquetas' && (
+                <div className="space-y-6">
+                  <TagManager
+                    empresas={empresas}
+                    contactos={contactos}
+                    interacciones={interacciones}
+                    onUpdateEmpresa={async (emp) => { await saveDocument('empresas', emp, emp.id); }}
+                    onUpdateContacto={async (cont) => { await saveDocument('contactos', cont, cont.id); }}
+                    onUpdateInteraccion={async (inter) => { await saveDocument('interacciones', inter, inter.id); }}
+                    onOpenEmpresa={(id) => handleOpenEmpresa(id)}
+                    onOpenContacto={(id) => handleOpenContacto(id)}
+                    onOpenInteraccion={(id) => handleOpenInteraccion(id)}
+                    onFilterByTag={(scope, tag) => {
+                      if (scope === 'empresas') {
+                        setSelectedEmpresaTags([tag]);
+                        setCurrentTab('empresas');
+                      } else if (scope === 'contactos') {
+                        setSelectedContactoTags([tag]);
+                        setCurrentTab('contactos');
+                      } else if (scope === 'interacciones') {
+                        setSelectedInteraccionTags([tag]);
+                        setCurrentTab('interacciones');
+                      }
+                    }}
+                  />
                 </div>
+              )}
 
-                {/* Import/Export Card */}
-                <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-                  <h4 className="font-bold text-slate-800 text-sm">Respaldo y Archivos</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-                    <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-lg flex flex-col justify-between">
-                      <div>
-                        <h5 className="font-semibold text-slate-700 text-xs">EXPORTAR DATOS</h5>
-                        <p className="text-slate-500 text-[11px] mt-1">Descarga el SRM de forma completa en un archivo Excel multi-hoja con proveedores, contactos, interacciones y relaciones.</p>
+              {currentTab === 'configuracion' && (
+                <div className="space-y-6">
+                  {/* Gemini AI Configuration Card */}
+                  <div className="bg-white border border-indigo-200/80 rounded-xl p-6 shadow-sm">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5">
+                        <div className="p-3 bg-indigo-50 border border-indigo-200 text-indigo-600 rounded-2xl shrink-0 mt-0.5">
+                          <Sparkles className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
+                              IA Gratuita
+                            </span>
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${hasGeminiKey
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                              }`}>
+                              {hasGeminiKey ? '✓ Clave personal configurada' : 'Motor local (sin clave)'}
+                            </span>
+                          </div>
+                          <h4 className="font-bold text-slate-800 text-base mt-1.5">
+                            Inteligencia Artificial (Google Gemini)
+                          </h4>
+                          <p className="text-slate-600 text-xs mt-1 max-w-2xl leading-relaxed">
+                            Cada usuario puede introducir su propia clave gratuita de <strong>Google AI Studio</strong> para usar su propia cuota en el autocompletado de fichas (textos, firmas de email y fotos de tarjetas), categorización UNSPSC e informes. La clave se guarda solo en tu navegador.
+                          </p>
+                        </div>
                       </div>
-                      <button 
-                        onClick={handleExportExcel}
-                        className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-lg shadow-sm transition-colors cursor-pointer w-fit"
+                      <button
+                        type="button"
+                        onClick={() => setShowAiConfigModal(true)}
+                        className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center gap-2 shrink-0 cursor-pointer self-start sm:self-center"
                       >
-                        <Download className="w-4 h-4" /> Descargar Excel
-                      </button>
-                    </div>
-
-                    <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-lg flex flex-col justify-between">
-                      <div>
-                        <h5 className="font-semibold text-slate-700 text-xs">IMPORTAR DATOS</h5>
-                        <p className="text-slate-500 text-[11px] mt-1">Carga masivamente proveedores y contactos desde Excel (.xlsx, .xls, .csv). Evita duplicados por CIF o nombre.</p>
-                      </div>
-                      <label className={`mt-3 inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs rounded-lg shadow-sm transition-colors cursor-pointer w-fit ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}>
-                        {isImporting ? <RefreshCw className="w-4 h-4 text-indigo-500 animate-spin" /> : <Upload className="w-4 h-4 text-indigo-500" />}
-                        <span>{isImporting ? 'Importando...' : 'Seleccionar Archivo'}</span>
-                        <input type="file" accept=".xlsx, .xls, .csv" onChange={handleImportExcel} disabled={isImporting} className="hidden" />
-                      </label>
-                    </div>
-
-                    <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-lg flex flex-col justify-between">
-                      <div>
-                        <h5 className="font-semibold text-slate-700 text-xs">PLANTILLA DE EJEMPLO</h5>
-                        <p className="text-slate-500 text-[11px] mt-1">Descarga una plantilla vacía con los encabezados adecuados, datos de ejemplo e instrucciones para rellenar fácilmente.</p>
-                      </div>
-                      <button 
-                        onClick={downloadExcelTemplate}
-                        className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg shadow-sm transition-colors cursor-pointer w-fit"
-                      >
-                        <FileText className="w-4 h-4 text-slate-600" /> Descargar Plantilla
+                        <Sparkles className="w-4 h-4" />
+                        <span>{hasGeminiKey ? 'Gestionar clave Gemini' : 'Configurar clave Gemini'}</span>
                       </button>
                     </div>
                   </div>
-                </div>
 
-                {/* Danger Zone: Wipe Database */}
-                <div className="bg-rose-50/40 border-2 border-rose-200/80 rounded-2xl p-6 shadow-sm">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5">
-                      <div className="p-3 bg-rose-100 border border-rose-200 text-rose-700 rounded-2xl shrink-0 mt-0.5">
-                        <Trash2 className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 bg-rose-100 px-2.5 py-0.5 rounded-full border border-rose-200">
-                            Zona Crítica
-                          </span>
+                  {/* Import/Export Card */}
+                  <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+                    <h4 className="font-bold text-slate-800 text-sm">Respaldo y Archivos</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+                      <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-lg flex flex-col justify-between">
+                        <div>
+                          <h5 className="font-semibold text-slate-700 text-xs">EXPORTAR DATOS</h5>
+                          <p className="text-slate-500 text-[11px] mt-1">Descarga el SRM de forma completa en un archivo Excel multi-hoja con proveedores, contactos, interacciones y relaciones.</p>
                         </div>
-                        <h4 className="font-black text-rose-950 text-base mt-1">
-                          Restablecer y Borrar Base de Datos Completa
-                        </h4>
-                        <p className="text-slate-600 text-xs mt-1 max-w-2xl leading-relaxed">
-                          Elimina de manera permanente todos los proveedores ({empresas.length}), contactos ({contactos.length}), interacciones ({interacciones.length}), relaciones ({relaciones.length}) y documentos ({documentos.length}) guardados en tu cuenta. Esta operación está protegida por un sistema de <strong>triple validación de seguridad</strong> para prevenir borrados accidentales.
-                        </p>
+                        <button
+                          onClick={handleExportExcel}
+                          className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-lg shadow-sm transition-colors cursor-pointer w-fit"
+                        >
+                          <Download className="w-4 h-4" /> Descargar Excel
+                        </button>
+                      </div>
+
+                      <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-lg flex flex-col justify-between">
+                        <div>
+                          <h5 className="font-semibold text-slate-700 text-xs">IMPORTAR EXCEL</h5>
+                          <p className="text-slate-500 text-[11px] mt-1">Carga masivamente proveedores y contactos desde Excel (.xlsx, .xls, .csv). Evita duplicados por CIF o nombre.</p>
+                        </div>
+                        <label className={`mt-3 inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs rounded-lg shadow-sm transition-colors cursor-pointer w-fit ${isImporting ? 'opacity-50 pointer-events-none' : ''}`}>
+                          {isImporting ? <RefreshCw className="w-4 h-4 text-indigo-500 animate-spin" /> : <Upload className="w-4 h-4 text-indigo-500" />}
+                          <span>{isImporting ? 'Importando...' : 'Seleccionar Archivo'}</span>
+                          <input type="file" accept=".xlsx, .xls, .csv" onChange={handleImportExcel} disabled={isImporting} className="hidden" />
+                        </label>
+                      </div>
+
+                      <div className="p-4 border border-indigo-100 bg-indigo-50/30 rounded-lg flex flex-col justify-between">
+                        <div>
+                          <h5 className="font-semibold text-indigo-900 text-xs">IMPORTAR VCARD / LINKEDIN</h5>
+                          <p className="text-slate-500 text-[11px] mt-1">Asistente interactivo para contactos (.vcf, Connections.csv de LinkedIn o agenda móvil) con edición y resolución de duplicados.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowImportAgendaModal(true)}
+                          className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 font-bold text-xs rounded-lg shadow-sm transition-colors cursor-pointer w-fit"
+                        >
+                          <Smartphone className="w-4 h-4 text-indigo-600" /> Abrir Importador
+                        </button>
+                      </div>
+
+                      <div className="p-4 border border-slate-100 bg-slate-50/50 rounded-lg flex flex-col justify-between">
+                        <div>
+                          <h5 className="font-semibold text-slate-700 text-xs">PLANTILLA DE EJEMPLO</h5>
+                          <p className="text-slate-500 text-[11px] mt-1">Descarga una plantilla vacía con los encabezados adecuados, datos de ejemplo e instrucciones para rellenar fácilmente.</p>
+                        </div>
+                        <button
+                          onClick={downloadExcelTemplate}
+                          className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-lg shadow-sm transition-colors cursor-pointer w-fit"
+                        >
+                          <FileText className="w-4 h-4 text-slate-600" /> Descargar Plantilla
+                        </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowWipeModal(true)}
-                      className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 active:scale-98 text-white font-bold text-xs rounded-xl shadow-md shadow-rose-900/10 hover:shadow-lg transition-all flex items-center gap-2 shrink-0 cursor-pointer self-start sm:self-center"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      <span>Borrar Base de Datos...</span>
-                    </button>
+                  </div>
+
+                  {/* Data Quality & Incomplete Records Audit */}
+                  <DataQualityPanel
+                    empresas={empresas}
+                    contactos={contactos}
+                    onOpenEmpresa={(id) => handleOpenEmpresa(id)}
+                    onOpenContacto={(id) => handleOpenContacto(id)}
+                  />
+
+                  {/* Danger Zone: Wipe Database */}
+                  <div className="bg-rose-50/40 border-2 border-rose-200/80 rounded-2xl p-6 shadow-sm">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5">
+                        <div className="p-3 bg-rose-100 border border-rose-200 text-rose-700 rounded-2xl shrink-0 mt-0.5">
+                          <Trash2 className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 bg-rose-100 px-2.5 py-0.5 rounded-full border border-rose-200">
+                              Zona Crítica
+                            </span>
+                          </div>
+                          <h4 className="font-black text-rose-950 text-base mt-1">
+                            Restablecer y Borrar Base de Datos Completa
+                          </h4>
+                          <p className="text-slate-600 text-xs mt-1 max-w-2xl leading-relaxed">
+                            Elimina de manera permanente todos los proveedores ({empresas.length}), contactos ({contactos.length}), interacciones ({interacciones.length}), relaciones ({relaciones.length}) y documentos ({documentos.length}) guardados en tu cuenta. Esta operación está protegida por un sistema de <strong>triple validación de seguridad</strong> para prevenir borrados accidentales.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowWipeModal(true)}
+                        className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 active:scale-98 text-white font-bold text-xs rounded-xl shadow-md shadow-rose-900/10 hover:shadow-lg transition-all flex items-center gap-2 shrink-0 cursor-pointer self-start sm:self-center"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>Borrar Base de Datos...</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {currentTab === 'supervision' && (
-              <SuperAdminPanel
-                currentUserId={user?.uid || ''}
-                currentAppUser={appUser || (user ? {
-                  uid: user.uid,
-                  email: user.email || '',
-                  role: isSuperadminUser ? 'superadmin' : 'user',
-                  status: 'approved',
-                  createdAt: new Date().toISOString()
-                } : null)}
-                users={allAppUsers.length > 0 ? allAppUsers : (user ? [{
-                  uid: user.uid,
-                  email: user.email || '',
-                  role: isSuperadminUser ? 'superadmin' : 'user',
-                  status: 'approved',
-                  createdAt: new Date().toISOString()
-                }] : [])}
-                allUsers={allAppUsers}
-                supervisedUid={supervisedUid}
-                onSetSupervisedUid={(targetUid) => {
-                  setSupervisedUid(targetUid);
-                  if (targetUid) setCurrentTab('empresas');
-                }}
-                onSuperviseUser={(targetUid) => {
-                  setSupervisedUid(targetUid);
-                  if (targetUid) setCurrentTab('empresas');
-                }}
-                onClearSupervision={() => setSupervisedUid(null)}
-                onUpdateUserStatus={handleUpdateUserStatus}
-                onUpdateStatus={handleUpdateUserStatus}
-                onUpdateUserRole={handleUpdateUserRole}
-                onUpdateRole={handleUpdateUserRole}
-                onAddUser={handleAddUser}
-                onDeleteUser={handleDeleteUser}
-                onUnblockAllEmails={handleUnblockAllEmails}
-                onRefreshUsers={async () => {
-                  try {
-                    const snap = await getDocs(collection(db, 'app_users'));
-                    const list = snap.docs.map(d => ({ ...d.data(), uid: d.id } as AppUser));
-                    setAllAppUsers(list);
-                  } catch (e) {
-                    console.warn('Notice refreshing app_users list:', e);
-                  }
-                }}
-                totalEmpresasCount={empresas.length}
-                totalContactosCount={contactos.length}
-                totalInteraccionesCount={interacciones.length}
-              />
-            )}
+              {currentTab === 'supervision' && (
+                <SuperAdminPanel
+                  currentUserId={user?.uid || ''}
+                  currentAppUser={appUser || (user ? {
+                    uid: user.uid,
+                    email: user.email || '',
+                    role: isSuperadminUser ? 'superadmin' : 'user',
+                    status: 'approved',
+                    createdAt: new Date().toISOString()
+                  } : null)}
+                  users={allAppUsers.length > 0 ? allAppUsers : (user ? [{
+                    uid: user.uid,
+                    email: user.email || '',
+                    role: isSuperadminUser ? 'superadmin' : 'user',
+                    status: 'approved',
+                    createdAt: new Date().toISOString()
+                  }] : [])}
+                  allUsers={allAppUsers}
+                  supervisedUid={supervisedUid}
+                  onSetSupervisedUid={(targetUid) => {
+                    setSupervisedUid(targetUid);
+                    if (targetUid) setCurrentTab('empresas');
+                  }}
+                  onSuperviseUser={(targetUid) => {
+                    setSupervisedUid(targetUid);
+                    if (targetUid) setCurrentTab('empresas');
+                  }}
+                  onClearSupervision={() => setSupervisedUid(null)}
+                  onUpdateUserStatus={handleUpdateUserStatus}
+                  onUpdateStatus={handleUpdateUserStatus}
+                  onUpdateUserRole={handleUpdateUserRole}
+                  onUpdateRole={handleUpdateUserRole}
+                  onAddUser={handleAddUser}
+                  onDeleteUser={handleDeleteUser}
+                  onUnblockAllEmails={handleUnblockAllEmails}
+                  onRefreshUsers={async () => {
+                    try {
+                      const snap = await getDocs(collection(db, 'app_users'));
+                      const list = snap.docs.map(d => ({ ...d.data(), uid: d.id } as AppUser));
+                      setAllAppUsers(list);
+                    } catch (e) {
+                      console.warn('Notice refreshing app_users list:', e);
+                    }
+                  }}
+                  totalEmpresasCount={empresas.length}
+                  totalContactosCount={contactos.length}
+                  totalInteraccionesCount={interacciones.length}
+                />
+              )}
+            </div>
           </div>
-        </div>
-      </main>
+        </main>
 
-      {/* ─── 4. MOBILE BOTTOM NAVIGATION (Solo en pantallas < md) ─── */}
-      <nav className="fixed bottom-0 inset-x-0 h-14 bg-slate-950/95 backdrop-blur-md border-t border-slate-800/80 flex items-center justify-around z-40 md:hidden px-2 shadow-2xl">
-        <button
-          onClick={() => handleNavClick('empresas')}
-          className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
-            currentTab === 'empresas' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <div className="relative">
-            <Building2 className="w-5 h-5 mb-0.5" />
-            <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
-              {empresas.length}
-            </span>
-          </div>
-          <span>Empresas</span>
-        </button>
-        <button
-          onClick={() => handleNavClick('contactos')}
-          className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
-            currentTab === 'contactos' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <div className="relative">
-            <Users className="w-5 h-5 mb-0.5" />
-            <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
-              {contactos.length}
-            </span>
-          </div>
-          <span>Contactos</span>
-        </button>
-        <button
-          onClick={handleCreateNav}
-          className="w-10 h-10 rounded-full bg-indigo-600 active:bg-indigo-700 text-white flex items-center justify-center shadow-lg shadow-indigo-900/50 -mt-4 shrink-0 cursor-pointer"
-          title="Nuevo Registro"
-        >
-          <Plus className="w-5 h-5" />
-        </button>
-        <button
-          onClick={() => handleNavClick('interacciones')}
-          className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
-            currentTab === 'interacciones' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <div className="relative">
-            <MessageSquare className="w-5 h-5 mb-0.5" />
-            <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
-              {interacciones.length}
-            </span>
-          </div>
-          <span>Interac.</span>
-        </button>
-        <button
-          onClick={() => handleNavClick('mapa')}
-          className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${
-            currentTab === 'mapa' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <div className="relative">
-            <MapPin className="w-5 h-5 mb-0.5" />
-            {totalEmpresasConMapa > 0 && (
+        {/* ─── 4. MOBILE BOTTOM NAVIGATION (Solo en pantallas < md) ─── */}
+        <nav className="fixed bottom-0 inset-x-0 h-14 bg-slate-950/95 backdrop-blur-md border-t border-slate-800/80 flex items-center justify-around z-40 md:hidden px-2 shadow-2xl">
+          <button
+            onClick={() => handleNavClick('empresas')}
+            className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${currentTab === 'empresas' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+              }`}
+          >
+            <div className="relative">
+              <Building2 className="w-5 h-5 mb-0.5" />
               <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
-                {totalEmpresasConMapa}
+                {empresas.length}
               </span>
-            )}
-          </div>
-          <span>Mapa</span>
-        </button>
-      </nav>
+            </div>
+            <span>Empresas</span>
+          </button>
+          <button
+            onClick={() => handleNavClick('contactos')}
+            className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${currentTab === 'contactos' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+              }`}
+          >
+            <div className="relative">
+              <Users className="w-5 h-5 mb-0.5" />
+              <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
+                {contactos.length}
+              </span>
+            </div>
+            <span>Contactos</span>
+          </button>
+          <button
+            onClick={handleCreateNav}
+            className="w-10 h-10 rounded-full bg-indigo-600 active:bg-indigo-700 text-white flex items-center justify-center shadow-lg shadow-indigo-900/50 -mt-4 shrink-0 cursor-pointer"
+            title="Nuevo Registro"
+          >
+            <Plus className="w-5 h-5" />
+          </button>
+          <button
+            onClick={() => handleNavClick('interacciones')}
+            className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${currentTab === 'interacciones' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+              }`}
+          >
+            <div className="relative">
+              <MessageSquare className="w-5 h-5 mb-0.5" />
+              <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
+                {interacciones.length}
+              </span>
+            </div>
+            <span>Interac.</span>
+          </button>
+          <button
+            onClick={() => handleNavClick('mapa')}
+            className={`flex flex-col items-center justify-center flex-1 h-full text-[10px] font-bold cursor-pointer transition-colors ${currentTab === 'mapa' && !showCalendarModal && !showAlertsModal ? 'text-indigo-400' : 'text-slate-400 hover:text-slate-200'
+              }`}
+          >
+            <div className="relative">
+              <MapPin className="w-5 h-5 mb-0.5" />
+              {totalEmpresasConMapa > 0 && (
+                <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-slate-800 text-[8px] font-extrabold text-slate-300 flex items-center justify-center border border-slate-700">
+                  {totalEmpresasConMapa}
+                </span>
+              )}
+            </div>
+            <span>Mapa</span>
+          </button>
+        </nav>
       </div>
 
       {/* Detail Overlay Modules */}
-      <FichasModales 
+      <FichasModales
         activeFichaGuardRef={activeFichaGuardRef}
         selectedEmpresa={
           isCreatingEmpresa
             ? (creatingEmpresaInitial as Empresa || {
-                id: '',
-                nombre: '',
-                tipo: 'fabricante',
-                estado: 'prospecto',
-                nit: '',
-                direccion: '',
-                cp: '',
-                ciudad: '',
-                provincia: '',
-                pais: 'España',
-                telefono: '',
-                email: '',
-                web: '',
-                grupo: '',
-                notas: '',
-                tags: [],
-                esTambien: [],
-                unspscCodes: [],
-                fecha_creacion: '',
-              })
+              id: '',
+              nombre: '',
+              tipo: 'fabricante',
+              estado: 'prospecto',
+              nit: '',
+              direccion: '',
+              cp: '',
+              ciudad: '',
+              provincia: '',
+              pais: 'España',
+              telefono: '',
+              email: '',
+              web: '',
+              grupo: '',
+              notas: '',
+              tags: [],
+              esTambien: [],
+              unspscCodes: [],
+              fecha_creacion: '',
+            })
             : (empresas.find(e => e.id === selectedEmpId) || null)
         }
         selectedContacto={
-          isCreatingContacto 
+          isCreatingContacto
             ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', telefonosAdicionales: [], email: '', emailsAdicionales: [], linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaConocido: [], empresasAnteriores: [], intereses: [], relacionesPersonales: [], empresaIds: [], fecha_creacion: '' })
             : (contactos.find(c => c.id === selectedContId) || null)
         }
@@ -4433,11 +4441,11 @@ export default function App() {
 
       {/* Calendar Modal Overlay */}
       {showCalendarModal && (
-        <div 
+        <div
           className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex overflow-hidden transition-opacity duration-300"
           onClick={() => setShowCalendarModal(false)}
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
           >
@@ -4452,8 +4460,8 @@ export default function App() {
                   <p className="text-[11px] text-indigo-100 font-medium">Reuniones, pasos y compromisos con tus proveedores</p>
                 </div>
               </div>
-              <button 
-                onClick={() => setShowCalendarModal(false)} 
+              <button
+                onClick={() => setShowCalendarModal(false)}
                 className="p-1.5 text-indigo-100 hover:text-white rounded-lg hover:bg-indigo-700 transition-colors cursor-pointer border-0 outline-none"
                 title="Cerrar calendario"
               >
@@ -4463,7 +4471,7 @@ export default function App() {
 
             {/* Content - full viewport height container without outer scrollbars */}
             <div className="p-2 sm:p-3 flex-1 flex flex-col min-h-0 overflow-hidden bg-slate-50/50">
-              <CustomCalendar 
+              <CustomCalendar
                 interacciones={interacciones}
                 contactos={contactos}
                 empresas={empresas}
@@ -4494,11 +4502,11 @@ export default function App() {
 
       {/* Alerts Modal Overlay */}
       {showAlertsModal && (
-        <div 
+        <div
           className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-50 flex overflow-hidden transition-opacity duration-300"
           onClick={() => setShowAlertsModal(false)}
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
           >
@@ -4513,8 +4521,8 @@ export default function App() {
                   <p className="text-xs text-amber-100 font-medium">Revisa las tareas vencidas, documentos próximos a caducar y proveedores inactivos</p>
                 </div>
               </div>
-              <button 
-                onClick={() => setShowAlertsModal(false)} 
+              <button
+                onClick={() => setShowAlertsModal(false)}
                 className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer border-0 outline-none"
                 title="Cerrar alertas"
               >
@@ -4547,9 +4555,9 @@ export default function App() {
                           const conts = ids.map(cid => contactos.find(c => c.id === cid)).filter(Boolean);
                           const empName = conts.length > 0 ? empresas.find(e => e.id === conts[0].empresaId)?.nombre || 'Empresa' : 'Empresa';
                           const contactNames = conts.map(c => c.nombre).join(', ') || 'Sin contactos';
-                          
+
                           return (
-                            <div 
+                            <div
                               key={inter.id}
                               className="bg-rose-50/40 border border-rose-100 hover:border-rose-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
                             >
@@ -4597,16 +4605,15 @@ export default function App() {
                         {expiringDocs.map(({ doc: d, companyName, dias }) => {
                           const isExpired = dias <= 0;
                           return (
-                            <div 
+                            <div
                               key={d.id}
                               className="bg-amber-50/40 border border-amber-100 hover:border-amber-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
                             >
                               <div className="space-y-1">
                                 <div className="flex items-center gap-2">
                                   <span className="text-xs font-bold text-amber-950">{d.nombre}</span>
-                                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded font-mono uppercase ${
-                                    isExpired ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'
-                                  }`}>
+                                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded font-mono uppercase ${isExpired ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'
+                                    }`}>
                                     {isExpired ? `Caducado hace ${Math.abs(dias)}d` : `Caduca en ${dias} días`}
                                   </span>
                                 </div>
@@ -4642,7 +4649,7 @@ export default function App() {
                       </h4>
                       <div className="space-y-2">
                         {inactiveCompanies.map(({ emp, dias }) => (
-                          <div 
+                          <div
                             key={emp.id}
                             className="bg-slate-50 border border-slate-200/85 hover:border-slate-300 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
                           >
@@ -4701,8 +4708,8 @@ export default function App() {
             {/* Search Header */}
             <div className="p-3.5 sm:p-4 bg-slate-50 border-b border-slate-100 flex items-center gap-2.5 sm:gap-3">
               <Search className="w-5 h-5 text-indigo-500 shrink-0" />
-              <input 
-                type="text" 
+              <input
+                type="text"
                 autoFocus
                 placeholder="Escribe para buscar proveedores, contactos o interacciones..."
                 value={globalSearch}
@@ -4710,14 +4717,14 @@ export default function App() {
                 className="w-full bg-transparent text-slate-800 outline-none placeholder-slate-400 text-xs sm:text-sm font-medium"
               />
               {globalSearch && (
-                <button 
+                <button
                   onClick={() => setGlobalSearch('')}
                   className="text-xs text-slate-400 hover:text-slate-600 bg-slate-200/50 hover:bg-slate-200 px-2 py-1 rounded cursor-pointer shrink-0"
                 >
                   Limpiar
                 </button>
               )}
-              <button 
+              <button
                 onClick={() => {
                   setShowSearchModal(false);
                   setGlobalSearch('');
@@ -4765,7 +4772,7 @@ export default function App() {
                           </h4>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {results.empresas.map(emp => (
-                              <div 
+                              <div
                                 key={emp.id}
                                 onClick={() => {
                                   handleOpenEmpresa(emp.id!, { clearHistory: true });
@@ -4806,7 +4813,7 @@ export default function App() {
                             {results.contactos.map(cont => {
                               const empName = empresas.find(e => e.id === cont.empresaId)?.nombre || 'Sin empresa';
                               return (
-                                <div 
+                                <div
                                   key={cont.id}
                                   onClick={() => {
                                     handleOpenContacto(cont.id!, { clearHistory: true });
@@ -4839,7 +4846,7 @@ export default function App() {
                           </h4>
                           <div className="space-y-1.5">
                             {results.interacciones.map(inter => (
-                              <div 
+                              <div
                                 key={inter.id}
                                 onClick={() => {
                                   handleOpenInteraccion(inter.id!, { clearHistory: true });
@@ -4998,9 +5005,8 @@ export default function App() {
 
       {/* Toast Notice for Export */}
       {exportNotice && (
-        <div className={`fixed bottom-4 right-4 left-4 sm:left-auto sm:right-6 sm:bottom-6 z-50 flex items-center justify-between gap-3 px-4 py-3 rounded-xl shadow-xl border text-xs font-bold transition-all animate-in slide-in-from-bottom duration-200 ${
-          exportNotice.isError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-slate-900 border-slate-800 text-white'
-        }`}>
+        <div className={`fixed bottom-4 right-4 left-4 sm:left-auto sm:right-6 sm:bottom-6 z-50 flex items-center justify-between gap-3 px-4 py-3 rounded-xl shadow-xl border text-xs font-bold transition-all animate-in slide-in-from-bottom duration-200 ${exportNotice.isError ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-slate-900 border-slate-800 text-white'
+          }`}>
           <div className="flex items-center gap-2.5 min-w-0">
             {exportNotice.isError ? <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" /> : <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
             <span className="truncate">{exportNotice.message}</span>

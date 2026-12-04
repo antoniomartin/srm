@@ -570,10 +570,6 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
       setCreateError('El nombre completo del contacto es obligatorio.');
       return false;
     }
-    if (!localEmpresaId) {
-      setCreateError('Debes seleccionar la empresa a la que pertenece el contacto.');
-      return false;
-    }
     if (duplicateContacto) {
       setCreateError(`Ya existe un contacto con estos datos: "${duplicateContacto.nombre}".`);
       return false;
@@ -967,10 +963,10 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
               <label className="block text-xs font-bold text-indigo-950 uppercase flex items-center justify-between mb-1">
                 <span className="flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5 text-indigo-600" />
-                  Empresa Principal *
+                  Empresa Principal
                 </span>
                 <span className="text-[10px] text-slate-400 font-medium">
-                  {isCreating ? 'Obligatorio' : 'Asignada'}
+                  {localEmpresaId ? 'Asignada' : 'Opcional'}
                 </span>
               </label>
               <SearchSelect
