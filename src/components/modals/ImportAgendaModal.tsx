@@ -29,6 +29,10 @@ import {
   Linkedin,
   Sparkles,
   Trash2,
+  List,
+  UserCheck,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Contacto, ContactoDatoAdicional, Empresa, EmpresaTipo } from '../../types';
 import {
@@ -99,10 +103,12 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
   const [isCreatingEmpresa, setIsCreatingEmpresa] = useState(false);
   const [targetContactIndexForNewEmpresa, setTargetContactIndexForNewEmpresa] = useState<number | null>(null);
 
-  // Filtros y edición inline
+  // Filtros, vista y edición inline
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMode, setFilterMode] = useState<'todos' | 'nuevos' | 'duplicados' | 'sin_empresa' | 'seleccionados'>('todos');
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [viewMode, setViewMode] = useState<'lista' | 'uno_a_uno'>('lista');
+  const [reviewIndex, setReviewIndex] = useState<number>(0);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const hasContactPicker = useMemo(() => isContactPickerSupported(), []);
@@ -160,10 +166,12 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
         assignedEmpresaId,
         companyMode,
         newCompanyTipo: 'otros',
-        selected: !dup,
+        selected: false,
       };
     });
     setEditingIndex(null);
+    setViewMode('lista');
+    setReviewIndex(0);
     setParsedContacts(enriched);
   };
 
@@ -256,22 +264,43 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
     });
   };
 
-  const toggleContactSelection = (index: number) => {
+  const syncDuplicateSelection = (
+    contact: ParsedPhoneContact,
+    select: boolean
+  ): ParsedPhoneContact => {
+    if (!contact.isDuplicate) return { ...contact, selected: select };
+    return {
+      ...contact,
+      selected: select,
+      duplicateAction: select
+        ? contact.duplicateAction === 'skip' || !contact.duplicateAction
+          ? 'merge'
+          : contact.duplicateAction
+        : 'skip',
+    };
+  };
+
+  const setContactSelection = (index: number, select: boolean) => {
     const current = parsedContacts[index];
     if (!current) return;
-    const nextSelected = !current.selected;
     if (current.isDuplicate) {
       updateContactAt(index, {
-        selected: nextSelected,
-        duplicateAction: nextSelected
+        selected: select,
+        duplicateAction: select
           ? current.duplicateAction === 'skip' || !current.duplicateAction
             ? 'merge'
             : current.duplicateAction
           : 'skip',
       });
     } else {
-      updateContactAt(index, { selected: nextSelected });
+      updateContactAt(index, { selected: select });
     }
+  };
+
+  const toggleContactSelection = (index: number) => {
+    const current = parsedContacts[index];
+    if (!current) return;
+    setContactSelection(index, !current.selected);
   };
 
   const handleDuplicateActionChange = (index: number, action: DuplicateResolutionAction) => {
@@ -305,19 +334,19 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
   };
 
   const handleSelectAll = (select: boolean) => {
+    setParsedContacts((prev) => prev.map((c) => syncDuplicateSelection(c, select)));
+  };
+
+  const handleToggleSelectIndices = (indices: number[], select: boolean) => {
+    const indexSet = new Set(indices);
     setParsedContacts((prev) =>
-      prev.map((c) => {
-        if (!c.isDuplicate) return { ...c, selected: select };
-        return {
-          ...c,
-          selected: select,
-          duplicateAction: select
-            ? c.duplicateAction === 'skip' || !c.duplicateAction
-              ? 'merge'
-              : c.duplicateAction
-            : 'skip',
-        };
-      })
+      prev.map((c, idx) => (indexSet.has(idx) ? syncDuplicateSelection(c, select) : c))
+    );
+  };
+
+  const handleSelectOnlyNew = () => {
+    setParsedContacts((prev) =>
+      prev.map((c) => (c.isDuplicate ? { ...c, selected: false, duplicateAction: 'skip' } : { ...c, selected: true }))
     );
   };
 
@@ -429,6 +458,355 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
         (contact.empresaNombre && contact.empresaNombre.toLowerCase().includes(q))
       );
     });
+
+  const visibleIndices = filteredContacts.map((f) => f.originalIndex);
+  const allVisibleSelected =
+    filteredContacts.length > 0 && filteredContacts.every(({ contact }) => !!contact.selected);
+  const someVisibleSelected = filteredContacts.some(({ contact }) => !!contact.selected);
+
+  const safeReviewIndex =
+    parsedContacts.length > 0 ? Math.min(reviewIndex, parsedContacts.length - 1) : 0;
+  const currentReviewContact = parsedContacts[safeReviewIndex];
+
+  const getCompanySelectValue = (contact: ParsedPhoneContact) =>
+    contact.companyMode === 'existing' && contact.assignedEmpresaId
+      ? contact.assignedEmpresaId
+      : contact.companyMode === 'auto_create' && contact.empresaNombre
+      ? '__auto_create__'
+      : '__none__';
+
+  const renderCompanyAndDuplicateControls = (
+    contact: ParsedPhoneContact,
+    targetIndex: number
+  ) => {
+    const companySelectValue = getCompanySelectValue(contact);
+    return (
+      <>
+        {contact.isDuplicate && (
+          <select
+            value={contact.duplicateAction || 'skip'}
+            onChange={(e) =>
+              handleDuplicateActionChange(
+                targetIndex,
+                e.target.value as DuplicateResolutionAction
+              )
+            }
+            title="Qué hacer con este contacto repetido"
+            className={`border rounded-lg px-2 py-1 text-[11px] font-bold focus:outline-none cursor-pointer ${
+              contact.duplicateAction === 'skip'
+                ? 'bg-slate-100 border-slate-200 text-slate-500'
+                : contact.duplicateAction === 'overwrite'
+                ? 'bg-amber-50 border-amber-300 text-amber-800'
+                : 'bg-indigo-50 border-indigo-300 text-indigo-800'
+            }`}
+          >
+            <option value="skip">Omitir duplicado</option>
+            <option value="merge">Fusionar (completar)</option>
+            <option value="overwrite">Sobrescribir</option>
+            <option value="create_new">Crear como nuevo</option>
+          </select>
+        )}
+
+        {!defaultEmpresaId && (
+          <div className="flex items-center gap-1">
+            <select
+              value={companySelectValue}
+              onChange={(e) => handleRowCompanySelect(targetIndex, e.target.value)}
+              title="Empresa asignada"
+              className={`bg-white border rounded-lg px-2 py-1 text-[11px] font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[210px] truncate ${
+                companySelectValue === '__auto_create__'
+                  ? 'border-emerald-300 bg-emerald-50/60 text-emerald-800'
+                  : companySelectValue === '__none__'
+                  ? 'border-slate-200 text-slate-500'
+                  : 'border-indigo-200 text-slate-800'
+              }`}
+            >
+              <option value="__none__">Sin empresa asignada</option>
+              {contact.empresaNombre && (
+                <option value="__auto_create__">
+                  ✨ Crear «{contact.empresaNombre}»
+                </option>
+              )}
+              {localEmpresas.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.nombre} ({emp.tipo})
+                </option>
+              ))}
+            </select>
+
+            {companySelectValue === '__auto_create__' && (
+              <select
+                value={contact.newCompanyTipo || 'otros'}
+                onChange={(e) =>
+                  updateContactAt(targetIndex, {
+                    newCompanyTipo: e.target.value as EmpresaTipo,
+                  })
+                }
+                title="Tipo para la nueva empresa"
+                className="bg-emerald-50 border border-emerald-200 rounded-lg px-1.5 py-1 text-[10px] font-bold text-emerald-800 cursor-pointer"
+              >
+                <option value="fabricante">Fabricante</option>
+                <option value="distribuidor">Distribuidor</option>
+                <option value="servicios">Servicios</option>
+                <option value="otros">Otros</option>
+              </select>
+            )}
+
+            {onAddEmpresaRapida && (
+              <button
+                type="button"
+                onClick={() => {
+                  setNewEmpresaNombre(contact.empresaNombre || '');
+                  setTargetContactIndexForNewEmpresa(targetIndex);
+                  setShowCreateEmpresaModal(true);
+                }}
+                title="Crear empresa manualmente ahora"
+                className="p-1 bg-white hover:bg-indigo-50 text-indigo-600 border border-slate-200 rounded-lg cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  const renderContactEditFields = (
+    contact: ParsedPhoneContact,
+    targetIndex: number,
+    showCloseButton: boolean
+  ) => {
+    const extraTels = contact.telefonosAdicionales || [];
+    const extraMails = contact.emailsAdicionales || [];
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+          <span className="text-[11px] font-bold text-indigo-900 uppercase flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+            Editar datos antes de importar
+          </span>
+          {showCloseButton && (
+            <button
+              type="button"
+              onClick={() => setEditingIndex(null)}
+              className="text-[11px] font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              Cerrar editor
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+              Nombre completo
+            </label>
+            <input
+              type="text"
+              value={contact.nombre}
+              onChange={(e) => updateContactAt(targetIndex, { nombre: e.target.value })}
+              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none font-semibold"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+              Cargo / Puesto
+            </label>
+            <input
+              type="text"
+              value={contact.cargo || ''}
+              onChange={(e) => updateContactAt(targetIndex, { cargo: e.target.value })}
+              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+              Nombre empresa detectada
+            </label>
+            <input
+              type="text"
+              value={contact.empresaNombre || ''}
+              onChange={(e) => updateContactAt(targetIndex, { empresaNombre: e.target.value })}
+              placeholder="Si no existe puedes crearla o dejar vacío"
+              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+              Teléfono principal
+            </label>
+            <input
+              type="text"
+              value={contact.telefono || ''}
+              onChange={(e) => updateContactAt(targetIndex, { telefono: e.target.value })}
+              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+              Email principal
+            </label>
+            <input
+              type="email"
+              value={contact.email || ''}
+              onChange={(e) => updateContactAt(targetIndex, { email: e.target.value })}
+              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+              Cumpleaños
+            </label>
+            <input
+              type="date"
+              value={contact.cumpleanos || ''}
+              onChange={(e) => updateContactAt(targetIndex, { cumpleanos: e.target.value })}
+              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+              Perfil de LinkedIn / URL
+            </label>
+            <input
+              type="text"
+              value={contact.linkedin || ''}
+              onChange={(e) => updateContactAt(targetIndex, { linkedin: e.target.value })}
+              placeholder="https://linkedin.com/in/..."
+              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+              Notas
+            </label>
+            <input
+              type="text"
+              value={contact.notas || ''}
+              onChange={(e) => updateContactAt(targetIndex, { notas: e.target.value })}
+              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Teléfonos y Emails adicionales editables */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold text-slate-500 uppercase">Teléfonos adicionales</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next: ContactoDatoAdicional[] = [
+                    ...extraTels,
+                    { id: `tel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, etiqueta: 'Oficina', valor: '' },
+                  ];
+                  updateContactAt(targetIndex, { telefonosAdicionales: next });
+                }}
+                className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+              >
+                + Añadir teléfono
+              </button>
+            </div>
+            {extraTels.map((t, tIdx) => (
+              <div key={t.id || tIdx} className="flex items-center gap-1">
+                <select
+                  value={TELEFONO_ETIQUETAS.includes(t.etiqueta) ? t.etiqueta : 'Otro'}
+                  onChange={(e) => {
+                    const next = extraTels.map((item, i) => (i === tIdx ? { ...item, etiqueta: e.target.value } : item));
+                    updateContactAt(targetIndex, { telefonosAdicionales: next });
+                  }}
+                  className="w-20 bg-slate-50 border border-slate-200 rounded-lg py-1 px-1 text-[11px]"
+                >
+                  {TELEFONO_ETIQUETAS.map((lbl) => (
+                    <option key={lbl} value={lbl}>{lbl}</option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={t.valor}
+                  onChange={(e) => {
+                    const next = extraTels.map((item, i) => (i === tIdx ? { ...item, valor: e.target.value } : item));
+                    updateContactAt(targetIndex, { telefonosAdicionales: next });
+                  }}
+                  placeholder="Número..."
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-lg py-1 px-2 text-[11px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = extraTels.filter((_, i) => i !== tIdx);
+                    updateContactAt(targetIndex, { telefonosAdicionales: next });
+                  }}
+                  className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold text-slate-500 uppercase">Emails adicionales</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next: ContactoDatoAdicional[] = [
+                    ...extraMails,
+                    { id: `mail_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, etiqueta: 'Personal', valor: '' },
+                  ];
+                  updateContactAt(targetIndex, { emailsAdicionales: next });
+                }}
+                className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+              >
+                + Añadir email
+              </button>
+            </div>
+            {extraMails.map((m, mIdx) => (
+              <div key={m.id || mIdx} className="flex items-center gap-1">
+                <select
+                  value={EMAIL_ETIQUETAS.includes(m.etiqueta) ? m.etiqueta : 'Otro'}
+                  onChange={(e) => {
+                    const next = extraMails.map((item, i) => (i === mIdx ? { ...item, etiqueta: e.target.value } : item));
+                    updateContactAt(targetIndex, { emailsAdicionales: next });
+                  }}
+                  className="w-20 bg-slate-50 border border-slate-200 rounded-lg py-1 px-1 text-[11px]"
+                >
+                  {EMAIL_ETIQUETAS.map((lbl) => (
+                    <option key={lbl} value={lbl}>{lbl}</option>
+                  ))}
+                </select>
+                <input
+                  type="email"
+                  value={m.valor}
+                  onChange={(e) => {
+                    const next = extraMails.map((item, i) => (i === mIdx ? { ...item, valor: e.target.value } : item));
+                    updateContactAt(targetIndex, { emailsAdicionales: next });
+                  }}
+                  placeholder="Correo..."
+                  className="flex-1 bg-slate-50 border border-slate-200 rounded-lg py-1 px-2 text-[11px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = extraMails.filter((_, i) => i !== mIdx);
+                    updateContactAt(targetIndex, { emailsAdicionales: next });
+                  }}
+                  className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   // Confirmar e importar al SRM
   const handleConfirmImport = async () => {
@@ -761,22 +1139,36 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                     )}
                   </div>
 
-                  {/* Selección masiva */}
-                  <div className="flex items-center gap-2 shrink-0 self-end">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectAll(activeTotalCount !== parsedContacts.length)}
-                      className="flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer text-xs shadow-2xs"
-                    >
-                      {activeTotalCount === parsedContacts.length ? (
-                        <CheckSquare className="w-3.5 h-3.5 text-indigo-600" />
-                      ) : (
-                        <Square className="w-3.5 h-3.5 text-slate-400" />
-                      )}
-                      <span>{activeTotalCount === parsedContacts.length ? 'Desmarcar todos' : 'Seleccionar todos'}</span>
-                    </button>
+                  {/* Selector de vista y resumen */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-end">
+                    <div className="inline-flex items-center bg-white border border-slate-200 p-0.5 rounded-xl shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('lista')}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          viewMode === 'lista'
+                            ? 'bg-indigo-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <List className="w-3.5 h-3.5" />
+                        <span>Vista lista</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setViewMode('uno_a_uno')}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          viewMode === 'uno_a_uno'
+                            ? 'bg-indigo-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <UserCheck className="w-3.5 h-3.5" />
+                        <span>Revisar uno a uno</span>
+                      </button>
+                    </div>
                     <span className="text-xs font-bold text-slate-700 bg-white px-2.5 py-2 border border-slate-200 rounded-xl">
-                      {activeTotalCount} / {parsedContacts.length}
+                      {activeTotalCount} / {parsedContacts.length} marcados
                     </span>
                   </div>
                 </div>
@@ -822,470 +1214,369 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                 )}
               </div>
 
-              {/* Filtros y buscador */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Filtrar por nombre, cargo, teléfono, email o empresa..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-indigo-500 font-medium"
-                  />
-                </div>
-                <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-[11px] font-bold">
-                  {(
-                    [
-                      { id: 'todos', label: `Todos (${parsedContacts.length})` },
-                      { id: 'nuevos', label: `Nuevos (${newCount})` },
-                      { id: 'duplicados', label: `Repetidos (${duplicateCount})` },
-                      { id: 'sin_empresa', label: `Sin empresa (${noCompanyCount})` },
-                      { id: 'seleccionados', label: `Activos (${activeTotalCount})` },
-                    ] as const
-                  ).map((mode) => (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => setFilterMode(mode.id)}
-                      className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
-                        filterMode === mode.id ? 'bg-white text-indigo-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Lista editable de contactos */}
-              <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-[420px] overflow-y-auto">
-                {filteredContacts.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-slate-400">
-                    No hay contactos que coincidan con el filtro.
-                  </div>
-                ) : (
-                  filteredContacts.map(({ contact, originalIndex }) => {
-                    const isEditing = editingIndex === originalIndex;
-                    const extraTels = contact.telefonosAdicionales || [];
-                    const extraMails = contact.emailsAdicionales || [];
-
-                    const companySelectValue =
-                      contact.companyMode === 'existing' && contact.assignedEmpresaId
-                        ? contact.assignedEmpresaId
-                        : contact.companyMode === 'auto_create' && contact.empresaNombre
-                        ? '__auto_create__'
-                        : '__none__';
-
-                    return (
-                      <div
-                        key={originalIndex}
-                        className={`p-3 text-xs transition-colors ${
-                          contact.selected ? 'bg-indigo-50/25' : 'bg-slate-50/40 opacity-85'
+              {viewMode === 'uno_a_uno' && currentReviewContact ? (
+                /* MODO REVISIÓN UNO A UNO */
+                <div className="border border-indigo-200 bg-indigo-50/20 rounded-2xl p-4 space-y-4">
+                  {/* Cabecera de progreso y navegación */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xs font-bold text-indigo-900 bg-indigo-100 px-2.5 py-1 rounded-lg">
+                        Contacto {safeReviewIndex + 1} de {parsedContacts.length}
+                      </span>
+                      <span
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                          currentReviewContact.selected
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-slate-100 text-slate-500 border-slate-200'
                         }`}
                       >
-                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-                          {/* Checkbox + Datos principales */}
-                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                            <input
-                              type="checkbox"
-                              checked={!!contact.selected}
-                              onChange={() => toggleContactSelection(originalIndex)}
-                              className="w-4 h-4 mt-0.5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer shrink-0"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span
-                                  onClick={() => toggleContactSelection(originalIndex)}
-                                  className="font-bold text-slate-900 cursor-pointer hover:text-indigo-700"
-                                >
-                                  {contact.nombre}
-                                </span>
-                                {contact.source && (
-                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
-                                    {contact.source === 'linkedin'
-                                      ? 'LinkedIn'
-                                      : contact.source === 'vcard'
-                                      ? 'vCard'
-                                      : contact.source === 'phone'
-                                      ? 'Móvil'
-                                      : 'CSV'}
-                                  </span>
-                                )}
-                                {contact.isDuplicate && contact.duplicateMatch && (
-                                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                    ⚠️ Coincide con «{contact.duplicateMatch.existingNombre}» ({contact.duplicateMatch.reason})
-                                  </span>
-                                )}
-                              </div>
+                        {currentReviewContact.selected ? 'Incluido para importar' : 'Omitido (no se importará)'}
+                      </span>
+                      {currentReviewContact.source && (
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white text-slate-500 border border-slate-200">
+                          {currentReviewContact.source === 'linkedin'
+                            ? 'LinkedIn'
+                            : currentReviewContact.source === 'vcard'
+                            ? 'vCard'
+                            : currentReviewContact.source === 'phone'
+                            ? 'Móvil'
+                            : 'CSV'}
+                        </span>
+                      )}
+                    </div>
 
-                              <div className="flex items-center gap-3 text-[11px] text-slate-500 mt-1 flex-wrap">
-                                {contact.cargo && (
-                                  <span className="flex items-center gap-1">
-                                    <Briefcase className="w-3 h-3 text-slate-400" />
-                                    {contact.cargo}
-                                  </span>
-                                )}
-                                {contact.empresaNombre && (
-                                  <span className="flex items-center gap-1 text-indigo-700 font-medium">
-                                    <Building2 className="w-3 h-3 text-indigo-400" />
-                                    {contact.empresaNombre}
-                                  </span>
-                                )}
-                                {contact.telefono && (
-                                  <span className="flex items-center gap-1">
-                                    <Phone className="w-3 h-3 text-slate-400" />
-                                    {contact.telefono}
-                                    {extraTels.length > 0 && (
-                                      <span className="text-[10px] font-bold text-indigo-600">+{extraTels.length}</span>
-                                    )}
-                                  </span>
-                                )}
-                                {contact.email && (
-                                  <span className="flex items-center gap-1 truncate max-w-[210px]">
-                                    <Mail className="w-3 h-3 text-slate-400" />
-                                    {contact.email}
-                                    {extraMails.length > 0 && (
-                                      <span className="text-[10px] font-bold text-indigo-600">+{extraMails.length}</span>
-                                    )}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setReviewIndex(Math.max(0, safeReviewIndex - 1))}
+                        disabled={safeReviewIndex === 0}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                          safeReviewIndex === 0
+                            ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 cursor-pointer'
+                        }`}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <span>Anterior</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReviewIndex(Math.min(parsedContacts.length - 1, safeReviewIndex + 1))
+                        }
+                        disabled={safeReviewIndex >= parsedContacts.length - 1}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                          safeReviewIndex >= parsedContacts.length - 1
+                            ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 cursor-pointer'
+                        }`}
+                      >
+                        <span>Siguiente</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
 
-                          {/* Controles por fila: duplicado, empresa, editar */}
-                          <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 lg:pl-0">
-                            {contact.isDuplicate && (
-                              <select
-                                value={contact.duplicateAction || 'skip'}
-                                onChange={(e) =>
-                                  handleDuplicateActionChange(originalIndex, e.target.value as DuplicateResolutionAction)
-                                }
-                                title="Qué hacer con este contacto repetido"
-                                className={`border rounded-lg px-2 py-1 text-[11px] font-bold focus:outline-none cursor-pointer ${
-                                  contact.duplicateAction === 'skip'
-                                    ? 'bg-slate-100 border-slate-200 text-slate-500'
-                                    : contact.duplicateAction === 'overwrite'
-                                    ? 'bg-amber-50 border-amber-300 text-amber-800'
-                                    : 'bg-indigo-50 border-indigo-300 text-indigo-800'
-                                }`}
-                              >
-                                <option value="skip">Omitir duplicado</option>
-                                <option value="merge">Fusionar (completar)</option>
-                                <option value="overwrite">Sobrescribir</option>
-                                <option value="create_new">Crear como nuevo</option>
-                              </select>
-                            )}
+                  {/* Barra de progreso visual */}
+                  <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-indigo-600 transition-all duration-200"
+                      style={{
+                        width: `${Math.round(((safeReviewIndex + 1) / parsedContacts.length) * 100)}%`,
+                      }}
+                    />
+                  </div>
 
-                            {!defaultEmpresaId && (
-                              <div className="flex items-center gap-1">
-                                <select
-                                  value={companySelectValue}
-                                  onChange={(e) => handleRowCompanySelect(originalIndex, e.target.value)}
-                                  title="Empresa asignada"
-                                  className={`bg-white border rounded-lg px-2 py-1 text-[11px] font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[200px] truncate ${
-                                    companySelectValue === '__auto_create__'
-                                      ? 'border-emerald-300 bg-emerald-50/60 text-emerald-800'
-                                      : companySelectValue === '__none__'
-                                      ? 'border-slate-200 text-slate-500'
-                                      : 'border-indigo-200 text-slate-800'
-                                  }`}
-                                >
-                                  <option value="__none__">Sin empresa asignada</option>
-                                  {contact.empresaNombre && (
-                                    <option value="__auto_create__">
-                                      ✨ Crear «{contact.empresaNombre}»
-                                    </option>
-                                  )}
-                                  {localEmpresas.map((emp) => (
-                                    <option key={emp.id} value={emp.id}>
-                                      {emp.nombre} ({emp.tipo})
-                                    </option>
-                                  ))}
-                                </select>
+                  {/* Aviso de duplicado + Controles de empresa/duplicado */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white p-3 rounded-xl border border-slate-200">
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={!!currentReviewContact.selected}
+                        onChange={() => toggleContactSelection(safeReviewIndex)}
+                        className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                      />
+                      <span className="text-xs font-bold text-slate-800">
+                        {currentReviewContact.nombre || 'Sin nombre'}
+                      </span>
+                      {currentReviewContact.isDuplicate && currentReviewContact.duplicateMatch && (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                          ⚠️ Coincide con «{currentReviewContact.duplicateMatch.existingNombre}» ({currentReviewContact.duplicateMatch.reason})
+                        </span>
+                      )}
+                    </label>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {renderCompanyAndDuplicateControls(currentReviewContact, safeReviewIndex)}
+                    </div>
+                  </div>
 
-                                {companySelectValue === '__auto_create__' && (
-                                  <select
-                                    value={contact.newCompanyTipo || 'otros'}
-                                    onChange={(e) =>
-                                      updateContactAt(originalIndex, {
-                                        newCompanyTipo: e.target.value as EmpresaTipo,
-                                      })
-                                    }
-                                    title="Tipo para la nueva empresa"
-                                    className="bg-emerald-50 border border-emerald-200 rounded-lg px-1.5 py-1 text-[10px] font-bold text-emerald-800 cursor-pointer"
-                                  >
-                                    <option value="fabricante">Fabricante</option>
-                                    <option value="distribuidor">Distribuidor</option>
-                                    <option value="servicios">Servicios</option>
-                                    <option value="otros">Otros</option>
-                                  </select>
-                                )}
+                  {/* Formulario completo editable */}
+                  <div className="p-3.5 bg-white border border-indigo-200 rounded-xl shadow-xs">
+                    {renderContactEditFields(currentReviewContact, safeReviewIndex, false)}
+                  </div>
 
-                                {onAddEmpresaRapida && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setNewEmpresaNombre(contact.empresaNombre || '');
-                                      setTargetContactIndexForNewEmpresa(originalIndex);
-                                      setShowCreateEmpresaModal(true);
-                                    }}
-                                    title="Crear empresa manualmente ahora"
-                                    className="p-1 bg-white hover:bg-indigo-50 text-indigo-600 border border-slate-200 rounded-lg cursor-pointer"
-                                  >
-                                    <Plus className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            )}
+                  {/* Acciones rápidas de revisión */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('lista')}
+                      className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      Volver a vista lista
+                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setContactSelection(safeReviewIndex, false);
+                          if (safeReviewIndex < parsedContacts.length - 1) {
+                            setReviewIndex(safeReviewIndex + 1);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-700 border border-slate-300 hover:border-rose-300 font-bold text-xs rounded-xl transition-colors cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>
+                          {safeReviewIndex < parsedContacts.length - 1
+                            ? 'Omitir y siguiente'
+                            : 'Omitir'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setContactSelection(safeReviewIndex, true);
+                          if (safeReviewIndex < parsedContacts.length - 1) {
+                            setReviewIndex(safeReviewIndex + 1);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition-colors cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>
+                          {safeReviewIndex < parsedContacts.length - 1
+                            ? 'Incluir y siguiente'
+                            : 'Incluir'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Filtros y buscador */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative flex-1 min-w-[200px]">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                      <input
+                        type="text"
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        placeholder="Filtrar por nombre, cargo, teléfono, email o empresa..."
+                        className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-indigo-500 font-medium"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-0.5 rounded-lg text-[11px] font-bold">
+                      {(
+                        [
+                          { id: 'todos', label: `Todos (${parsedContacts.length})` },
+                          { id: 'nuevos', label: `Nuevos (${newCount})` },
+                          { id: 'duplicados', label: `Repetidos (${duplicateCount})` },
+                          { id: 'sin_empresa', label: `Sin empresa (${noCompanyCount})` },
+                          { id: 'seleccionados', label: `Activos (${activeTotalCount})` },
+                        ] as const
+                      ).map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => setFilterMode(mode.id)}
+                          className={`px-2 py-1 rounded-md transition-all cursor-pointer ${
+                            filterMode === mode.id ? 'bg-white text-indigo-600 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                          }`}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
+                  {/* Lista editable de contactos */}
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    {/* Cabecera con casilla de selección masiva */}
+                    {filteredContacts.length > 0 && (
+                      <div className="bg-slate-50 border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={allVisibleSelected}
+                            ref={(el) => {
+                              if (el) {
+                                el.indeterminate = someVisibleSelected && !allVisibleSelected;
+                              }
+                            }}
+                            onChange={(e) =>
+                              handleToggleSelectIndices(visibleIndices, e.target.checked)
+                            }
+                            className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                          />
+                          <span className="font-bold text-slate-700">
+                            Seleccionar / deseleccionar todos{' '}
+                            {filteredContacts.length !== parsedContacts.length
+                              ? `(${filteredContacts.length} visibles)`
+                              : `(${parsedContacts.length})`}
+                          </span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                          {duplicateCount > 0 && newCount > 0 && (
                             <button
                               type="button"
-                              onClick={() => setEditingIndex(isEditing ? null : originalIndex)}
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                                isEditing
-                                  ? 'bg-indigo-600 text-white border-indigo-600'
-                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-indigo-600'
+                              onClick={handleSelectOnlyNew}
+                              className="px-2 py-1 rounded-md bg-white border border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 text-[11px] font-bold text-slate-600 transition-colors cursor-pointer"
+                            >
+                              Solo nuevos ({newCount})
+                            </button>
+                          )}
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            {activeTotalCount} seleccionados
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
+                      {filteredContacts.length === 0 ? (
+                        <div className="p-8 text-center text-xs text-slate-400">
+                          No hay contactos que coincidan con el filtro.
+                        </div>
+                      ) : (
+                        filteredContacts.map(({ contact, originalIndex }) => {
+                          const isEditing = editingIndex === originalIndex;
+                          const extraTels = contact.telefonosAdicionales || [];
+                          const extraMails = contact.emailsAdicionales || [];
+
+                          return (
+                            <div
+                              key={originalIndex}
+                              className={`p-3 text-xs transition-colors ${
+                                contact.selected ? 'bg-indigo-50/25' : 'bg-slate-50/40 opacity-85'
                               }`}
                             >
-                              <Pencil className="w-3 h-3" />
-                              <span>{isEditing ? 'Listo' : 'Editar'}</span>
-                            </button>
-                          </div>
-                        </div>
+                              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                                {/* Checkbox + Datos principales */}
+                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                  <input
+                                    type="checkbox"
+                                    checked={!!contact.selected}
+                                    onChange={() => toggleContactSelection(originalIndex)}
+                                    className="w-4 h-4 mt-0.5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer shrink-0"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span
+                                        onClick={() => toggleContactSelection(originalIndex)}
+                                        className="font-bold text-slate-900 cursor-pointer hover:text-indigo-700"
+                                      >
+                                        {contact.nombre}
+                                      </span>
+                                      {contact.source && (
+                                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200">
+                                          {contact.source === 'linkedin'
+                                            ? 'LinkedIn'
+                                            : contact.source === 'vcard'
+                                            ? 'vCard'
+                                            : contact.source === 'phone'
+                                            ? 'Móvil'
+                                            : 'CSV'}
+                                        </span>
+                                      )}
+                                      {contact.isDuplicate && contact.duplicateMatch && (
+                                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                          ⚠️ Coincide con «{contact.duplicateMatch.existingNombre}» ({contact.duplicateMatch.reason})
+                                        </span>
+                                      )}
+                                    </div>
 
-                        {/* Panel de edición completa inline */}
-                        {isEditing && (
-                          <div className="mt-3 ml-6 p-3.5 bg-white border border-indigo-200 rounded-xl shadow-xs space-y-3">
-                            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                              <span className="text-[11px] font-bold text-indigo-900 uppercase flex items-center gap-1.5">
-                                <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
-                                Editar datos antes de importar
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setEditingIndex(null)}
-                                className="text-[11px] font-bold text-slate-400 hover:text-slate-700 cursor-pointer"
-                              >
-                                Cerrar editor
-                              </button>
-                            </div>
+                                    <div className="flex items-center gap-3 text-[11px] text-slate-500 mt-1 flex-wrap">
+                                      {contact.cargo && (
+                                        <span className="flex items-center gap-1">
+                                          <Briefcase className="w-3 h-3 text-slate-400" />
+                                          {contact.cargo}
+                                        </span>
+                                      )}
+                                      {contact.empresaNombre && (
+                                        <span className="flex items-center gap-1 text-indigo-700 font-medium">
+                                          <Building2 className="w-3 h-3 text-indigo-400" />
+                                          {contact.empresaNombre}
+                                        </span>
+                                      )}
+                                      {contact.telefono && (
+                                        <span className="flex items-center gap-1">
+                                          <Phone className="w-3 h-3 text-slate-400" />
+                                          {contact.telefono}
+                                          {extraTels.length > 0 && (
+                                            <span className="text-[10px] font-bold text-indigo-600">+{extraTels.length}</span>
+                                          )}
+                                        </span>
+                                      )}
+                                      {contact.email && (
+                                        <span className="flex items-center gap-1 truncate max-w-[210px]">
+                                          <Mail className="w-3 h-3 text-slate-400" />
+                                          {contact.email}
+                                          {extraMails.length > 0 && (
+                                            <span className="text-[10px] font-bold text-indigo-600">+{extraMails.length}</span>
+                                          )}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                  Nombre completo
-                                </label>
-                                <input
-                                  type="text"
-                                  value={contact.nombre}
-                                  onChange={(e) => updateContactAt(originalIndex, { nombre: e.target.value })}
-                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none font-semibold"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                  Cargo / Puesto
-                                </label>
-                                <input
-                                  type="text"
-                                  value={contact.cargo || ''}
-                                  onChange={(e) => updateContactAt(originalIndex, { cargo: e.target.value })}
-                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                  Nombre empresa detectada
-                                </label>
-                                <input
-                                  type="text"
-                                  value={contact.empresaNombre || ''}
-                                  onChange={(e) => updateContactAt(originalIndex, { empresaNombre: e.target.value })}
-                                  placeholder="Si no existe puedes crearla o dejar vacío"
-                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
-                                />
-                              </div>
+                                {/* Controles por fila: duplicado, empresa, editar */}
+                                <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 lg:pl-0">
+                                  {renderCompanyAndDuplicateControls(contact, originalIndex)}
 
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                  Teléfono principal
-                                </label>
-                                <input
-                                  type="text"
-                                  value={contact.telefono || ''}
-                                  onChange={(e) => updateContactAt(originalIndex, { telefono: e.target.value })}
-                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                  Email principal
-                                </label>
-                                <input
-                                  type="email"
-                                  value={contact.email || ''}
-                                  onChange={(e) => updateContactAt(originalIndex, { email: e.target.value })}
-                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                  Cumpleaños
-                                </label>
-                                <input
-                                  type="date"
-                                  value={contact.cumpleanos || ''}
-                                  onChange={(e) => updateContactAt(originalIndex, { cumpleanos: e.target.value })}
-                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
-                                />
-                              </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingIndex(isEditing ? null : originalIndex)}
+                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                                      isEditing
+                                        ? 'bg-indigo-600 text-white border-indigo-600'
+                                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-indigo-600'
+                                    }`}
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                    <span>{isEditing ? 'Listo' : 'Editar'}</span>
+                                  </button>
 
-                              <div className="sm:col-span-2">
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                  Perfil de LinkedIn / URL
-                                </label>
-                                <input
-                                  type="text"
-                                  value={contact.linkedin || ''}
-                                  onChange={(e) => updateContactAt(originalIndex, { linkedin: e.target.value })}
-                                  placeholder="https://linkedin.com/in/..."
-                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
-                                  Notas
-                                </label>
-                                <input
-                                  type="text"
-                                  value={contact.notas || ''}
-                                  onChange={(e) => updateContactAt(originalIndex, { notas: e.target.value })}
-                                  className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:border-indigo-500 outline-none"
-                                />
-                              </div>
-                            </div>
-
-                            {/* Teléfonos y Emails adicionales editables */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase">Teléfonos adicionales</span>
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      const next: ContactoDatoAdicional[] = [
-                                        ...extraTels,
-                                        { id: `tel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, etiqueta: 'Oficina', valor: '' },
-                                      ];
-                                      updateContactAt(originalIndex, { telefonosAdicionales: next });
+                                      setReviewIndex(originalIndex);
+                                      setViewMode('uno_a_uno');
                                     }}
-                                    className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                                    title="Revisar este contacto uno a uno"
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border bg-white text-slate-600 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 transition-colors cursor-pointer"
                                   >
-                                    + Añadir teléfono
+                                    <UserCheck className="w-3 h-3" />
+                                    <span>Revisar</span>
                                   </button>
                                 </div>
-                                {extraTels.map((t, tIdx) => (
-                                  <div key={t.id || tIdx} className="flex items-center gap-1">
-                                    <select
-                                      value={TELEFONO_ETIQUETAS.includes(t.etiqueta) ? t.etiqueta : 'Otro'}
-                                      onChange={(e) => {
-                                        const next = extraTels.map((item, i) => (i === tIdx ? { ...item, etiqueta: e.target.value } : item));
-                                        updateContactAt(originalIndex, { telefonosAdicionales: next });
-                                      }}
-                                      className="w-20 bg-slate-50 border border-slate-200 rounded-lg py-1 px-1 text-[11px]"
-                                    >
-                                      {TELEFONO_ETIQUETAS.map((lbl) => (
-                                        <option key={lbl} value={lbl}>{lbl}</option>
-                                      ))}
-                                    </select>
-                                    <input
-                                      type="text"
-                                      value={t.valor}
-                                      onChange={(e) => {
-                                        const next = extraTels.map((item, i) => (i === tIdx ? { ...item, valor: e.target.value } : item));
-                                        updateContactAt(originalIndex, { telefonosAdicionales: next });
-                                      }}
-                                      placeholder="Número..."
-                                      className="flex-1 bg-slate-50 border border-slate-200 rounded-lg py-1 px-2 text-[11px]"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const next = extraTels.filter((_, i) => i !== tIdx);
-                                        updateContactAt(originalIndex, { telefonosAdicionales: next });
-                                      }}
-                                      className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-                                ))}
                               </div>
 
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[10px] font-bold text-slate-500 uppercase">Emails adicionales</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const next: ContactoDatoAdicional[] = [
-                                        ...extraMails,
-                                        { id: `mail_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, etiqueta: 'Personal', valor: '' },
-                                      ];
-                                      updateContactAt(originalIndex, { emailsAdicionales: next });
-                                    }}
-                                    className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
-                                  >
-                                    + Añadir email
-                                  </button>
+                              {/* Panel de edición completa inline */}
+                              {isEditing && (
+                                <div className="mt-3 ml-6 p-3.5 bg-white border border-indigo-200 rounded-xl shadow-xs">
+                                  {renderContactEditFields(contact, originalIndex, true)}
                                 </div>
-                                {extraMails.map((m, mIdx) => (
-                                  <div key={m.id || mIdx} className="flex items-center gap-1">
-                                    <select
-                                      value={EMAIL_ETIQUETAS.includes(m.etiqueta) ? m.etiqueta : 'Otro'}
-                                      onChange={(e) => {
-                                        const next = extraMails.map((item, i) => (i === mIdx ? { ...item, etiqueta: e.target.value } : item));
-                                        updateContactAt(originalIndex, { emailsAdicionales: next });
-                                      }}
-                                      className="w-20 bg-slate-50 border border-slate-200 rounded-lg py-1 px-1 text-[11px]"
-                                    >
-                                      {EMAIL_ETIQUETAS.map((lbl) => (
-                                        <option key={lbl} value={lbl}>{lbl}</option>
-                                      ))}
-                                    </select>
-                                    <input
-                                      type="email"
-                                      value={m.valor}
-                                      onChange={(e) => {
-                                        const next = extraMails.map((item, i) => (i === mIdx ? { ...item, valor: e.target.value } : item));
-                                        updateContactAt(originalIndex, { emailsAdicionales: next });
-                                      }}
-                                      placeholder="Correo..."
-                                      className="flex-1 bg-slate-50 border border-slate-200 rounded-lg py-1 px-2 text-[11px]"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const next = extraMails.filter((_, i) => i !== mIdx);
-                                        updateContactAt(originalIndex, { emailsAdicionales: next });
-                                      }}
-                                      className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
+                              )}
                             </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })
-                )}
-              </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -1299,6 +1590,8 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                 onClick={() => {
                   setParsedContacts([]);
                   setEditingIndex(null);
+                  setViewMode('lista');
+                  setReviewIndex(0);
                 }}
                 className="px-3 py-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer"
               >
