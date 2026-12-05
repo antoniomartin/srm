@@ -3142,11 +3142,11 @@ export default function App() {
           </div>
           <span className="font-extrabold text-sm text-white">SRM Aura</span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {isSuperadminUser && (
             <button
               onClick={() => handleNavClick('supervision')}
-              className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${currentTab === 'supervision' ? 'bg-purple-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${currentTab === 'supervision' && !showCalendarModal && !showAlertsModal ? 'bg-purple-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
                 }`}
               title="Supervisión"
             >
@@ -3156,6 +3156,14 @@ export default function App() {
               )}
             </button>
           )}
+          <button
+            onClick={() => handleNavClick('etiquetas')}
+            className={`p-1.5 rounded-lg relative cursor-pointer transition-colors ${currentTab === 'etiquetas' && !showCalendarModal && !showAlertsModal ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            title={`Gestión de Etiquetas (${totalEtiquetas})`}
+          >
+            <Tag className="w-4 h-4" />
+          </button>
           <button
             onClick={handleOpenCalendarNav}
             className={`p-1.5 rounded-lg cursor-pointer transition-colors ${showCalendarModal ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -3174,6 +3182,14 @@ export default function App() {
             {totalAlertas > 0 && (
               <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
             )}
+          </button>
+          <button
+            onClick={() => handleNavClick('configuracion')}
+            className={`p-1.5 rounded-lg cursor-pointer transition-colors ${currentTab === 'configuracion' && !showCalendarModal && !showAlertsModal ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+            title="Configuración"
+          >
+            <Settings className="w-4 h-4" />
           </button>
           <button
             onClick={handleLogout}
