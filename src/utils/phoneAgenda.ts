@@ -31,6 +31,8 @@ export interface ParsedPhoneContact {
   notas?: string;
   source?: 'phone' | 'vcard' | 'linkedin' | 'csv';
   selected?: boolean;
+  discarded?: boolean;
+  previouslyDiscarded?: boolean;
   isDuplicate?: boolean;
   duplicateMatch?: DuplicateMatchInfo | null;
   duplicateAction?: DuplicateResolutionAction;
@@ -776,3 +778,62 @@ export function exportBulkVCards(contactos: Contacto[], empresas: Empresa[], fil
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
+const DISCARDED_IMPORT_STORAGE_KEY = 'srm_discarded_import_contacts_v1';
+
+/**
+ * Genera una clave estable para recordar contactos descartados en futuras importaciones
+ * (especialmente útil al volver a exportar Connections.csv desde LinkedIn).
+ */
+export function getContactDiscardKey(contact: Pick<ParsedPhoneContact, 'linkedin' | 'email' | 'nombre' | 'empresaNombre'>): string {
+  const linkedinClean = (contact.linkedin || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\/(www\.)?/, '')
+    .replace(/\/+$/, '');
+  if (linkedinClean) return `li:${linkedinClean}`;
+
+  const emailClean = (contact.email || '').trim().toLowerCase();
+  if (emailClean) return `em:${emailClean}`;
+
+  const nameClean = (contact.nombre || '').trim().toLowerCase();
+  const compClean = (contact.empresaNombre || '').trim().toLowerCase();
+  if (nameClean) return `nm:${nameClean}|${compClean}`;
+
+  return '';
+}
+
+export function loadDiscardedImportKeys(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(DISCARDED_IMPORT_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter((x): x is string => typeof x === 'string' && x.length > 0));
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return new Set();
+}
+
+export function saveDiscardedImportKeys(keys: Iterable<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const unique = Array.from(new Set(Array.from(keys).filter(Boolean)));
+    window.localStorage.setItem(DISCARDED_IMPORT_STORAGE_KEY, JSON.stringify(unique));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearDiscardedImportKeys(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(DISCARDED_IMPORT_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
