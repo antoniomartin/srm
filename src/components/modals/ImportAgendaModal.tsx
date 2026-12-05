@@ -31,8 +31,6 @@ import {
   UserCheck,
   ChevronLeft,
   ChevronRight,
-  Maximize2,
-  Minimize2,
   ExternalLink,
   RotateCcw,
   Ban,
@@ -49,6 +47,7 @@ import {
   findContactDuplicate,
   findBestCompanyMatch,
   mergeImportedContact,
+  getImportSourceTag,
   getContactDiscardKey,
   loadDiscardedImportKeys,
   saveDiscardedImportKeys,
@@ -69,7 +68,7 @@ interface ImportAgendaModalProps {
   empresas: Empresa[];
   existingContactos: Contacto[];
   onImport: (payload: ImportAgendaResult) => Promise<void>;
-  onAddEmpresaRapida?: (nombre: string, tipo: EmpresaTipo) => Promise<string | undefined>;
+  onAddEmpresaRapida?: (nombre: string, tipo: EmpresaTipo, extraTags?: string[]) => Promise<string | undefined>;
 }
 
 type FilterTabMode =
@@ -119,7 +118,10 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Edición rápida del nombre de empresa agrupada en barra lateral
+  const [editingGroupKey, setEditingGroupKey] = useState<string | null>(null);
+  const [editingGroupValue, setEditingGroupValue] = useState<string>('');
 
   // Memoria de descartados entre importaciones
   const [rememberDiscards, setRememberDiscards] = useState(true);
@@ -165,17 +167,25 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const sortedLocalEmpresas = useMemo(
+    () =>
+      [...localEmpresas].sort((a, b) =>
+        (a.nombre || '').localeCompare(b.nombre || '', 'es', { sensitivity: 'base' })
+      ),
+    [localEmpresas]
+  );
+
   const filteredEmpresas = useMemo(() => {
     const q = empresaSearchQuery.toLowerCase().trim();
-    if (!q) return localEmpresas;
-    return localEmpresas.filter(
+    if (!q) return sortedLocalEmpresas;
+    return sortedLocalEmpresas.filter(
       (e) =>
         e.nombre.toLowerCase().includes(q) ||
         (e.tipo && e.tipo.toLowerCase().includes(q))
     );
-  }, [localEmpresas, empresaSearchQuery]);
+  }, [sortedLocalEmpresas, empresaSearchQuery]);
 
-  // Agrupación de empresas detectadas en el archivo importado (para descarte/inclusión masiva por empresa)
+  // Agrupación de empresas detectadas en el archivo importado (ordenadas alfabéticamente A-Z)
   const detectedCompanyGroups = useMemo(() => {
     const map = new Map<
       string,
@@ -213,8 +223,7 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
     const list = Array.from(map.values()).sort((a, b) => {
       if (a.key === NO_COMPANY_FILTER_KEY) return 1;
       if (b.key === NO_COMPANY_FILTER_KEY) return -1;
-      if (b.total !== a.total) return b.total - a.total;
-      return a.label.localeCompare(b.label);
+      return a.label.localeCompare(b.label, 'es', { sensitivity: 'base' });
     });
 
     const q = companySidebarSearch.trim().toLowerCase();
@@ -553,7 +562,47 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
     } else if (val === '__auto_create__') {
       updateContactAt(index, { companyMode: 'auto_create', assignedEmpresaId: '' });
     } else {
-      updateContactAt(index, { companyMode: 'existing', assignedEmpresaId: val });
+      const chosen = localEmpresas.find((e) => e.id === val);
+      updateContactAt(index, {
+        companyMode: 'existing',
+        assignedEmpresaId: val,
+        ...(chosen ? { empresaNombre: chosen.nombre } : {}),
+      });
+    }
+  };
+
+  const handleRenameCompanyGroup = (indices: number[], newRawName: string) => {
+    const trimmed = newRawName.trim();
+    const indexSet = new Set(indices);
+    const matchedEmp = trimmed
+      ? localEmpresas.find((e) => e.nombre.trim().toLowerCase() === trimmed.toLowerCase())
+      : undefined;
+
+    setParsedContacts((prev) =>
+      prev.map((c, idx) => {
+        if (!indexSet.has(idx)) return c;
+        if (!trimmed) {
+          return { ...c, empresaNombre: '', companyMode: 'none', assignedEmpresaId: '' };
+        }
+        if (matchedEmp?.id) {
+          return {
+            ...c,
+            empresaNombre: matchedEmp.nombre,
+            companyMode: 'existing',
+            assignedEmpresaId: matchedEmp.id,
+          };
+        }
+        return {
+          ...c,
+          empresaNombre: trimmed,
+          companyMode: 'auto_create',
+          assignedEmpresaId: '',
+        };
+      })
+    );
+    setEditingGroupKey(null);
+    if (companyFilterKey !== null) {
+      setCompanyFilterKey(trimmed ? trimmed.toLowerCase() : NO_COMPANY_FILTER_KEY);
     }
   };
 
@@ -592,8 +641,17 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
     setIsCreatingEmpresa(true);
     setErrorMsg(null);
 
+    const inferredSourceTag =
+      targetContactIndexForNewEmpresa !== null && parsedContacts[targetContactIndexForNewEmpresa]
+        ? getImportSourceTag(parsedContacts[targetContactIndexForNewEmpresa].source)
+        : parsedContacts.some((c) => c.source === 'linkedin')
+        ? 'LinkedIn'
+        : parsedContacts[0]
+        ? getImportSourceTag(parsedContacts[0].source)
+        : 'Agenda';
+
     try {
-      const newId = await onAddEmpresaRapida(name, tipo);
+      const newId = await onAddEmpresaRapida(name, tipo, [inferredSourceTag]);
       if (newId) {
         const createdEmpresa: Empresa = {
           id: newId,
@@ -609,8 +667,8 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
           telefono: '',
           email: '',
           web: '',
-          notas: 'Creada durante importación de contactos.',
-          tags: ['Importado'],
+          notas: '',
+          tags: [inferredSourceTag],
           esTambien: [],
           fecha_creacion: new Date().toISOString(),
         };
@@ -782,10 +840,13 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
       // Guardar memoria de descartados si está activado
       persistCurrentDiscardsIfEnabled();
 
-      // 1. Crear automáticamente empresas nuevas marcadas como 'auto_create' (agrupadas por nombre)
+      // 1. Crear automáticamente empresas nuevas marcadas como 'auto_create' (agrupadas por nombre, con etiqueta de origen y sin nota)
       const createdEmpMap = new Map<string, string>();
       if (onAddEmpresaRapida && !defaultEmpresaId) {
-        const pendingCompanies = new Map<string, { name: string; tipo: EmpresaTipo }>();
+        const pendingCompanies = new Map<
+          string,
+          { name: string; tipo: EmpresaTipo; tags: Set<string> }
+        >();
         for (const item of selectedItems) {
           if (item.companyMode === 'auto_create' && item.empresaNombre?.trim()) {
             const rawName = item.empresaNombre.trim();
@@ -793,14 +854,28 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
             const existing = localEmpresas.find((e) => e.nombre.trim().toLowerCase() === key);
             if (existing?.id) {
               createdEmpMap.set(key, existing.id);
-            } else if (!pendingCompanies.has(key)) {
-              pendingCompanies.set(key, { name: rawName, tipo: item.newCompanyTipo || 'otros' });
+            } else {
+              const itemTag = getImportSourceTag(item.source);
+              const current = pendingCompanies.get(key);
+              if (current) {
+                current.tags.add(itemTag);
+              } else {
+                pendingCompanies.set(key, {
+                  name: rawName,
+                  tipo: item.newCompanyTipo || 'otros',
+                  tags: new Set([itemTag]),
+                });
+              }
             }
           }
         }
 
         for (const [key, info] of pendingCompanies.entries()) {
-          const newEmpId = await onAddEmpresaRapida(info.name, info.tipo);
+          const newEmpId = await onAddEmpresaRapida(
+            info.name,
+            info.tipo,
+            Array.from(info.tags)
+          );
           if (newEmpId) {
             createdEmpMap.set(key, newEmpId);
           }
@@ -839,19 +914,7 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
           }
         }
 
-        const sourceTag =
-          item.source === 'linkedin'
-            ? 'LinkedIn'
-            : item.source === 'vcard'
-            ? 'vCard'
-            : item.source === 'csv'
-            ? 'CSV'
-            : 'Agenda';
-
-        const defaultNote =
-          item.empresaNombre && !resolvedEmpId
-            ? `Empresa indicada al importar: ${item.empresaNombre}`
-            : `Importado desde ${sourceTag}.`;
+        const sourceTag = getImportSourceTag(item.source);
 
         toCreate.push({
           nombre: (item.nombre || 'Contacto Importado').trim(),
@@ -865,7 +928,7 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
           linkedin: (item.linkedin || '').trim(),
           ...(item.cumpleanos ? { cumpleanos: item.cumpleanos } : {}),
           foto: '',
-          notas: (item.notas || '').trim() || defaultNote,
+          notas: (item.notas || '').trim(),
           notasHistorial: [],
           tags: [sourceTag],
           estado: 'activo',
@@ -885,7 +948,7 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
   const getCompanySelectValue = (contact: ParsedPhoneContact) =>
     contact.companyMode === 'existing' && contact.assignedEmpresaId
       ? contact.assignedEmpresaId
-      : contact.companyMode === 'auto_create' && contact.empresaNombre
+      : contact.companyMode === 'auto_create'
       ? '__auto_create__'
       : '__none__';
 
@@ -894,6 +957,14 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
     targetIndex: number
   ) => {
     const companySelectValue = getCompanySelectValue(contact);
+    const trimmedManualName = (contact.empresaNombre || '').trim();
+    const matchedExistingByManual =
+      companySelectValue === '__auto_create__' && trimmedManualName
+        ? sortedLocalEmpresas.find(
+            (e) => e.nombre.trim().toLowerCase() === trimmedManualName.toLowerCase()
+          )
+        : undefined;
+
     return (
       <>
         {contact.isDuplicate && !contact.discarded && (
@@ -922,11 +993,11 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
         )}
 
         {!defaultEmpresaId && !contact.discarded && (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <select
               value={companySelectValue}
               onChange={(e) => handleRowCompanySelect(targetIndex, e.target.value)}
-              title="Empresa asignada en el SRM"
+              title="Empresa asignada en el SRM (ordenadas A-Z)"
               className={`bg-white border rounded-lg px-2 py-1 text-[11px] font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[220px] truncate ${
                 companySelectValue === '__auto_create__'
                   ? 'border-emerald-300 bg-emerald-50/60 text-emerald-800'
@@ -936,34 +1007,90 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
               }`}
             >
               <option value="__none__">Sin empresa asignada</option>
-              {contact.empresaNombre && (
-                <option value="__auto_create__">
-                  ✨ Crear «{contact.empresaNombre}»
-                </option>
-              )}
-              {localEmpresas.map((emp) => (
+              <option value="__auto_create__">
+                {trimmedManualName
+                  ? `✨ Crear / editar «${trimmedManualName}»`
+                  : '✨ Escribir empresa a mano...'}
+              </option>
+              {sortedLocalEmpresas.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.nombre} ({emp.tipo})
                 </option>
               ))}
             </select>
 
-            {companySelectValue === '__auto_create__' && (
-              <select
-                value={contact.newCompanyTipo || 'otros'}
-                onChange={(e) =>
+            {companySelectValue !== '__auto_create__' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const currentEmpName =
+                    companySelectValue !== '__none__'
+                      ? sortedLocalEmpresas.find((e) => e.id === companySelectValue)?.nombre ||
+                        contact.empresaNombre ||
+                        ''
+                      : contact.empresaNombre || '';
                   updateContactAt(targetIndex, {
-                    newCompanyTipo: e.target.value as EmpresaTipo,
-                  })
-                }
-                title="Tipo para la nueva empresa"
-                className="bg-emerald-50 border border-emerald-200 rounded-lg px-1.5 py-1 text-[10px] font-bold text-emerald-800 cursor-pointer"
+                    companyMode: 'auto_create',
+                    assignedEmpresaId: '',
+                    empresaNombre: currentEmpName,
+                  });
+                }}
+                title="Escribir o editar el nombre de la empresa a mano"
+                className="p-1 bg-white hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 border border-slate-200 rounded-lg cursor-pointer"
               >
-                <option value="fabricante">Fabricante</option>
-                <option value="distribuidor">Distribuidor</option>
-                <option value="servicios">Servicios</option>
-                <option value="otros">Otros</option>
-              </select>
+                <Pencil className="w-3 h-3" />
+              </button>
+            )}
+
+            {companySelectValue === '__auto_create__' && (
+              <>
+                <input
+                  type="text"
+                  list="srm-import-empresas-datalist"
+                  value={contact.empresaNombre || ''}
+                  onChange={(e) =>
+                    updateContactAt(targetIndex, {
+                      empresaNombre: e.target.value,
+                    })
+                  }
+                  placeholder="Escribe nombre de empresa..."
+                  title="Edita a mano el nombre de la empresa"
+                  className="bg-white border border-emerald-300 focus:border-indigo-500 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-800 w-44 outline-none"
+                />
+
+                {matchedExistingByManual ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateContactAt(targetIndex, {
+                        companyMode: 'existing',
+                        assignedEmpresaId: matchedExistingByManual.id || '',
+                        empresaNombre: matchedExistingByManual.nombre,
+                      })
+                    }
+                    className="px-1.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold cursor-pointer"
+                    title="Vincular a la empresa ya existente en el SRM"
+                  >
+                    Vincular SRM
+                  </button>
+                ) : (
+                  <select
+                    value={contact.newCompanyTipo || 'otros'}
+                    onChange={(e) =>
+                      updateContactAt(targetIndex, {
+                        newCompanyTipo: e.target.value as EmpresaTipo,
+                      })
+                    }
+                    title="Tipo para la nueva empresa"
+                    className="bg-emerald-50 border border-emerald-200 rounded-lg px-1.5 py-1 text-[10px] font-bold text-emerald-800 cursor-pointer"
+                  >
+                    <option value="fabricante">Fabricante</option>
+                    <option value="distribuidor">Distribuidor</option>
+                    <option value="servicios">Servicios</option>
+                    <option value="otros">Otros</option>
+                  </select>
+                )}
+              </>
             )}
 
             {onAddEmpresaRapida && (
@@ -974,7 +1101,7 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                   setTargetContactIndexForNewEmpresa(targetIndex);
                   setShowCreateEmpresaModal(true);
                 }}
-                title="Crear empresa manualmente ahora"
+                title="Crear empresa inmediatamente en el SRM"
                 className="p-1 bg-white hover:bg-indigo-50 text-indigo-600 border border-slate-200 rounded-lg cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1253,29 +1380,27 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/65 backdrop-blur-sm animate-fadeIn ${
-        isFullscreen ? 'p-0' : 'p-1.5 sm:p-3'
-      }`}
+      className="fixed inset-0 md:left-16 bg-slate-900/35 backdrop-blur-[2px] z-[60] flex overflow-hidden transition-opacity duration-300"
       onClick={onClose}
     >
+      <datalist id="srm-import-empresas-datalist">
+        {sortedLocalEmpresas.map((emp) => (
+          <option key={emp.id} value={emp.nombre} />
+        ))}
+      </datalist>
+
       <div
-        className={`bg-white shadow-2xl border border-slate-200 flex flex-col overflow-hidden text-slate-800 animate-scaleUp transition-all ${
-          isFullscreen
-            ? 'w-screen h-screen max-w-none max-h-none rounded-none'
-            : parsedContacts.length > 0
-            ? 'w-[98vw] max-w-[1680px] h-[95vh] rounded-2xl'
-            : 'w-[95vw] max-w-5xl max-h-[94vh] rounded-2xl'
-        }`}
+        className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300 text-slate-800"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Cabecera */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200 bg-slate-50/90 shrink-0">
+        {/* Cabecera a pantalla completa estilo Empresa / Contacto */}
+        <div className="flex items-center justify-between px-5 py-3 bg-slate-900 text-white shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`p-2 rounded-xl shrink-0 ${
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                 linkedinDetectedCount > 0
-                  ? 'bg-[#0A66C2]/10 text-[#0A66C2]'
-                  : 'bg-indigo-50 text-indigo-600'
+                  ? 'bg-[#0A66C2] text-white'
+                  : 'bg-indigo-600 text-white'
               }`}
             >
               {linkedinDetectedCount > 0 ? (
@@ -1286,18 +1411,18 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-extrabold text-slate-900 text-base truncate">
+                <h3 className="font-extrabold text-white text-sm sm:text-base truncate">
                   {linkedinDetectedCount > 0
-                    ? ' Selección y Limpieza de Contactos de LinkedIn'
+                    ? 'Selección y Limpieza de Contactos de LinkedIn'
                     : 'Importador de Contactos (LinkedIn, vCard, Agenda)'}
                 </h3>
                 {parsedContacts.length > 0 && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-700">
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700">
                     {parsedContacts.length} cargados
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 truncate">
+              <p className="text-[11px] text-slate-300 truncate">
                 {parsedContacts.length > 0
                   ? `${pendingCount} pendientes de revisar · ${activeTotalCount} marcados para subir · ${discardedCount} descartados${
                       previouslyDiscardedCount > 0
@@ -1312,16 +1437,8 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setIsFullscreen((prev) => !prev)}
-              className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"
-              title={isFullscreen ? 'Salir de pantalla completa' : 'Ampliar a pantalla completa'}
-            >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-            <button
-              type="button"
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"
+              className="p-2 text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
               title="Cerrar"
             >
               <X className="w-5 h-5" />
@@ -2137,11 +2254,12 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                         const isSelectedFilter = companyFilterKey === group.key;
                         const allGroupDiscarded = group.discarded === group.total;
                         const allGroupIncluded = group.selected === group.total;
+                        const isEditingGroup = editingGroupKey === group.key;
 
                         return (
                           <div
                             key={group.key}
-                            className={`px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors ${
+                            className={`px-3 py-2 text-xs transition-colors ${
                               isSelectedFilter
                                 ? 'bg-indigo-50/90 border-l-4 border-indigo-600'
                                 : allGroupDiscarded
@@ -2149,61 +2267,116 @@ export const ImportAgendaModal: React.FC<ImportAgendaModalProps> = ({
                                 : 'bg-white hover:bg-slate-50'
                             }`}
                           >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCompanyFilterKey(isSelectedFilter ? null : group.key)
-                              }
-                              className="min-w-0 flex-1 text-left cursor-pointer"
-                            >
-                              <p
-                                className={`font-bold truncate ${
-                                  allGroupDiscarded
-                                    ? 'line-through text-slate-400'
-                                    : 'text-slate-800'
-                                }`}
-                                title={group.label}
-                              >
-                                {group.label}
-                              </p>
-                              <p className="text-[10px] text-slate-500">
-                                {group.total} contacto{group.total !== 1 ? 's' : ''}
-                                {group.selected > 0 ? ` · ${group.selected} subir` : ''}
-                                {group.discarded > 0 ? ` · ${group.discarded} desc.` : ''}
-                              </p>
-                            </button>
-
-                            <div className="flex items-center gap-1 shrink-0">
-                              {!allGroupIncluded && (
+                            {isEditingGroup ? (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="text"
+                                  list="srm-import-empresas-datalist"
+                                  value={editingGroupValue}
+                                  onChange={(e) => setEditingGroupValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleRenameCompanyGroup(group.indices, editingGroupValue);
+                                    } else if (e.key === 'Escape') {
+                                      setEditingGroupKey(null);
+                                    }
+                                  }}
+                                  autoFocus
+                                  placeholder="Nombre de empresa..."
+                                  className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-indigo-400 rounded-lg outline-none font-semibold"
+                                />
                                 <button
                                   type="button"
-                                  onClick={() => setBulkTriageByIndices(group.indices, 'include')}
-                                  title={`Marcar para subir los ${group.total} contactos de ${group.label}`}
-                                  className="p-1 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 transition-colors cursor-pointer"
+                                  onClick={() =>
+                                    handleRenameCompanyGroup(group.indices, editingGroupValue)
+                                  }
+                                  title="Guardar nombre de empresa"
+                                  className="p-1 rounded-md bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
                                 >
                                   <Check className="w-3 h-3" />
                                 </button>
-                              )}
-                              {allGroupDiscarded ? (
                                 <button
                                   type="button"
-                                  onClick={() => setBulkTriageByIndices(group.indices, 'pending')}
-                                  title={`Restaurar contactos de ${group.label}`}
-                                  className="p-1 rounded-md bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 transition-colors cursor-pointer"
-                                >
-                                  <RotateCcw className="w-3 h-3" />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => setBulkTriageByIndices(group.indices, 'discard')}
-                                  title={`Descartar todos los contactos de ${group.label}`}
-                                  className="p-1 rounded-md bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer"
+                                  onClick={() => setEditingGroupKey(null)}
+                                  title="Cancelar"
+                                  className="p-1 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
                                 >
                                   <X className="w-3 h-3" />
                                 </button>
-                              )}
-                            </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCompanyFilterKey(isSelectedFilter ? null : group.key)
+                                  }
+                                  className="min-w-0 flex-1 text-left cursor-pointer"
+                                >
+                                  <p
+                                    className={`font-bold truncate ${
+                                      allGroupDiscarded
+                                        ? 'line-through text-slate-400'
+                                        : 'text-slate-800'
+                                    }`}
+                                    title={group.label}
+                                  >
+                                    {group.label}
+                                  </p>
+                                  <p className="text-[10px] text-slate-500">
+                                    {group.total} contacto{group.total !== 1 ? 's' : ''}
+                                    {group.selected > 0 ? ` · ${group.selected} subir` : ''}
+                                    {group.discarded > 0 ? ` · ${group.discarded} desc.` : ''}
+                                  </p>
+                                </button>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingGroupKey(group.key);
+                                      setEditingGroupValue(
+                                        group.key === NO_COMPANY_FILTER_KEY ? '' : group.label
+                                      );
+                                    }}
+                                    title={`Editar a mano el nombre de empresa para estos ${group.total} contactos`}
+                                    className="p-1 rounded-md bg-white hover:bg-indigo-50 text-slate-500 hover:text-indigo-700 border border-slate-200 transition-colors cursor-pointer"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                  </button>
+                                  {!allGroupIncluded && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setBulkTriageByIndices(group.indices, 'include')}
+                                      title={`Marcar para subir los ${group.total} contactos de ${group.label}`}
+                                      className="p-1 rounded-md bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 transition-colors cursor-pointer"
+                                    >
+                                      <Check className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                  {allGroupDiscarded ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setBulkTriageByIndices(group.indices, 'pending')}
+                                      title={`Restaurar contactos de ${group.label}`}
+                                      className="p-1 rounded-md bg-white hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 transition-colors cursor-pointer"
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setBulkTriageByIndices(group.indices, 'discard')}
+                                      title={`Descartar todos los contactos de ${group.label}`}
+                                      className="p-1 rounded-md bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 transition-colors cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                           </div>
                         );
                       })}

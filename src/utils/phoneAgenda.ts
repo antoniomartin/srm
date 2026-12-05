@@ -60,6 +60,13 @@ const FREE_EMAIL_DOMAINS = new Set([
 const makeDatoId = (prefix: string) =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
+export function getImportSourceTag(source?: ParsedPhoneContact['source']): string {
+  if (source === 'linkedin') return 'LinkedIn';
+  if (source === 'vcard') return 'vCard';
+  if (source === 'csv') return 'CSV';
+  return 'Agenda';
+}
+
 /**
  * Comprueba si el navegador actual soporta la Contact Picker API nativa (disponible en Android Chrome/Edge/Samsung).
  */
@@ -424,7 +431,6 @@ export function parseContactsCsv(csvText: string): ParsedPhoneContact[] {
   const idxUrl = findColIdx(['url', 'linkedin', 'profileurl', 'website1value', 'website']);
   const idxBirthday = findColIdx(['birthday', 'cumpleanos', 'fechanacimiento']);
   const idxNotes = findColIdx(['notes', 'notas', 'observaciones']);
-  const idxConnectedOn = findColIdx(['connectedon']);
 
   const contacts: ParsedPhoneContact[] = [];
 
@@ -445,7 +451,6 @@ export function parseContactsCsv(csvText: string): ParsedPhoneContact[] {
     const url = get(idxUrl);
     const birthdayRaw = get(idxBirthday);
     const notesRaw = get(idxNotes);
-    const connectedOn = get(idxConnectedOn);
 
     if (!fullName && !email1 && !phone1) continue;
 
@@ -478,10 +483,6 @@ export function parseContactsCsv(csvText: string): ParsedPhoneContact[] {
       cumpleanos = birthdayRaw.slice(0, 10);
     }
 
-    const notasParts: string[] = [];
-    if (notesRaw) notasParts.push(notesRaw);
-    if (connectedOn) notasParts.push(`Conectado en LinkedIn el ${connectedOn}`);
-
     const source: ParsedPhoneContact['source'] =
       isLinkedInFormat || url.toLowerCase().includes('linkedin.com') ? 'linkedin' : 'csv';
 
@@ -495,7 +496,7 @@ export function parseContactsCsv(csvText: string): ParsedPhoneContact[] {
       ...(emailsAdicionales.length > 0 ? { emailsAdicionales } : {}),
       linkedin: url,
       ...(cumpleanos ? { cumpleanos } : {}),
-      notas: notasParts.join('\n'),
+      notas: notesRaw.trim(),
       source,
       selected: true,
     });
@@ -728,6 +729,12 @@ export function mergeImportedContact(
       ? incoming.cumpleanos?.trim() || existing.cumpleanos
       : existing.cumpleanos || incoming.cumpleanos?.trim();
 
+  const sourceTag = getImportSourceTag(incoming.source);
+  const existingTags = Array.isArray(existing.tags) ? existing.tags : [];
+  const finalTags = existingTags.some((t) => t.toLowerCase() === sourceTag.toLowerCase())
+    ? existingTags
+    : [...existingTags, sourceTag];
+
   return {
     ...existing,
     nombre: mode === 'overwrite' && incoming.nombre?.trim() ? incoming.nombre.trim() : existing.nombre,
@@ -746,6 +753,7 @@ export function mergeImportedContact(
         : existing.linkedin || incoming.linkedin?.trim() || '',
     ...(finalCumple ? { cumpleanos: finalCumple } : {}),
     notas: finalNotas,
+    tags: finalTags,
   };
 }
 

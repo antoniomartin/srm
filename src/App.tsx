@@ -1886,12 +1886,15 @@ export default function App() {
     return newId as string | undefined;
   };
 
-  const handleQuickAddEmpresa = async (nombre: string, tipo: EmpresaTipo) => {
+  const handleQuickAddEmpresa = async (nombre: string, tipo: EmpresaTipo, extraTags?: string[]) => {
     const cleanName = (nombre || '').trim().toLowerCase();
     const existing = empresas.find(e => e.nombre.trim().toLowerCase() === cleanName);
     if (existing) {
       return existing.id;
     }
+    const cleanTags = Array.isArray(extraTags)
+      ? Array.from(new Set(extraTags.map(t => t.trim()).filter(Boolean)))
+      : [];
     const newId = await saveDocument('empresas', {
       nombre: nombre.trim(),
       tipo,
@@ -1906,7 +1909,7 @@ export default function App() {
       email: '',
       web: '',
       notas: '',
-      tags: [],
+      tags: cleanTags,
       esTambien: [],
     });
     return newId;
