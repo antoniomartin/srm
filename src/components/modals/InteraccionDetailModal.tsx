@@ -6,7 +6,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Trash2, Pencil, Plus, ArrowLeft, AlertCircle } from 'lucide-react';
 import { Interaccion, Contacto, Empresa, PasoInteraccion } from '../../types';
-import { parsePasosFromExcel } from '../../utils/excel';
+import { normalizePasosArray, deduplicateRepeatedTextBlock } from '../../utils/excel';
 import { SearchSelect } from '../SearchSelect';
 import { TagInput } from '../TagInput';
 import type { ActiveFichaGuard } from '../FichasModales';
@@ -104,8 +104,8 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
       setLocalDescripcion('');
       setLocalResolucion('');
     } else if (selectedInteraccion) {
-      setLocalDescripcion(selectedInteraccion.descripcion || '');
-      setLocalResolucion(selectedInteraccion.resolucion || '');
+      setLocalDescripcion(deduplicateRepeatedTextBlock(selectedInteraccion.descripcion || ''));
+      setLocalResolucion(deduplicateRepeatedTextBlock(selectedInteraccion.resolucion || ''));
       setNewStepText('');
       setEditingPasoIndex(null);
       setEditingPasoText('');
@@ -118,20 +118,10 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
     }
   }, [isCreating, selectedInteraccion?.id]);
 
-  // Cleanly decompose single-line concatenated steps for display if present
+  // Cleanly decompose any single-line concatenated steps for display and editing
   const displayedPasos = useMemo(() => {
     if (!selectedInteraccion) return [];
-    const rawPasos = selectedInteraccion.pasos || [];
-    if (rawPasos.length === 1 && rawPasos[0].texto) {
-      const txt = rawPasos[0].texto;
-      if (txt.includes(';') || txt.includes('\n') || (txt.includes('[') && txt.includes(']')) || txt.includes('•')) {
-        const decomposed = parsePasosFromExcel(txt, selectedInteraccion.fecha);
-        if (decomposed.length > 1) {
-          return decomposed;
-        }
-      }
-    }
-    return rawPasos;
+    return normalizePasosArray(selectedInteraccion.pasos, selectedInteraccion.fecha);
   }, [selectedInteraccion?.pasos, selectedInteraccion?.fecha]);
 
   const handleCreate = async (): Promise<boolean> => {
@@ -164,7 +154,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
         asunto: draftAsunto.trim(),
         tipo: draftTipo as any,
         fecha: draftFecha,
-        fechaLimite: draftFechaLimite || null,
+        fechaLimite: draftFechaLimite || obtenerFechaLimiteDefecto(finalPasos) || null,
         lugar: draftLugar.trim() || undefined,
         descripcion: localDescripcion,
         estado: draftEstado as any,
@@ -174,7 +164,6 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
         empresaIds,
         pasos: finalPasos,
         tags: draftTags,
-        fecha_creacion: new Date().toISOString(),
       });
       return true;
     } catch (err: any) {

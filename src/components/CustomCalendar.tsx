@@ -21,6 +21,7 @@ import {
   Cake,
 } from 'lucide-react';
 import { Interaccion, Contacto, Empresa } from '../types';
+import { normalizePasosArray } from '../utils/excel';
 
 export type CalendarViewMode = 'mes' | 'semana' | 'dia';
 
@@ -129,8 +130,9 @@ export const CustomCalendar: React.FC<CustomCalendarProps> = ({
       }
 
       // 2. Pasos intermedios
-      if (inter.pasos && inter.pasos.length > 0) {
-        inter.pasos.forEach((paso, idx) => {
+      const normalizedPasos = normalizePasosArray(inter.pasos, inter.fecha);
+      if (normalizedPasos.length > 0) {
+        normalizedPasos.forEach((paso, idx) => {
           if (paso.fecha && paso.fecha === dateStr) {
             const pasoCompleted = paso.completado || false;
             const pasoOverdue = !pasoCompleted && paso.fecha < todayStr;

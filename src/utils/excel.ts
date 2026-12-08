@@ -162,14 +162,159 @@ export const parseCoordinate = (val: any): number | undefined => {
   return undefined;
 };
 
+export const normalizeMultilineText = (val?: string | null): string => {
+  if (!val) return '';
+  return String(val)
+    .replace(/_x000D_\n?/g, '\n')
+    .replace(/\r\n?/g, '\n')
+    .trim();
+};
+
 /**
- * Formats interaction steps into an elegant multi-line Excel string
+ * Collapses accidental exact repeated blocks (e.g. "Minuta A\nMinuta A") produced by legacy imports
+ */
+export const deduplicateRepeatedTextBlock = (val?: string | null): string => {
+  let text = normalizeMultilineText(val);
+  if (!text) return '';
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const lines = text.split('\n');
+    if (lines.length >= 2 && lines.length % 2 === 0) {
+      const half = lines.length / 2;
+      const firstHalf = lines.slice(0, half).map((l) => l.trim()).join('\n');
+      const secondHalf = lines.slice(half).map((l) => l.trim()).join('\n');
+      if (firstHalf && firstHalf === secondHalf) {
+        text = lines.slice(0, half).join('\n').trim();
+        changed = true;
+      }
+    }
+  }
+  return text;
+};
+
+export const getMaxPasoDate = (pasos?: PasoInteraccion[]): string => {
+  if (!Array.isArray(pasos) || pasos.length === 0) return '';
+  const validDates = pasos
+    .map((p) => parseOptionalExcelDate(p.fecha))
+    .filter((d): d is string => Boolean(d));
+  if (validDates.length === 0) return '';
+  return validDates.reduce((max, cur) => (cur > max ? cur : max), validDates[0]);
+};
+
+const splitStepLineIntoChunks = (line: string): string[] => {
+  const trimmed = line.trim();
+  if (!trimmed) return [];
+
+  // 1. Split before repeated [YYYY-MM-DD] / [DD-MM-YYYY] OR repeated [HECHO]/[PENDIENTE]/[COMPLETADO] markers
+  const bracketSplit = trimmed
+    .split(
+      /(?:;|\s*\||\s+)?(?=\[\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\]|\[\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\]|\[(?:HECHO|PENDIENTE|COMPLETAD[OA]|FINALIZAD[OA]|DONE|PENDING)\](?:\s|$))/i
+    )
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (bracketSplit.length > 1) {
+    return bracketSplit.flatMap(splitStepLineIntoChunks);
+  }
+
+  // 2. Split on semicolons, pipes, or bullet characters (•)
+  if (trimmed.includes(';') || trimmed.includes('|') || trimmed.includes('•')) {
+    const parts = trimmed
+      .split(/[;|•]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 1) return parts;
+  }
+
+  // 3. Split inline numbered list on a single line: "1. Paso uno 2. Paso dos" or "1) Paso uno 2) Paso dos"
+  if (/(?:^|\s)1[.)]\s+.+\s+2[.)]\s+/.test(trimmed)) {
+    const parts = trimmed
+      .split(/(?:^|\s+)(?=\d{1,2}[.)]\s+)/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 1) return parts;
+  }
+
+  return [trimmed];
+};
+
+/**
+ * Ensures any PasoInteraccion[] has properly separated individual actions (auto-splitting legacy joined lines)
+ */
+export const normalizePasosArray = (
+  pasos?: PasoInteraccion[],
+  defaultDate?: string
+): PasoInteraccion[] => {
+  if (!Array.isArray(pasos) || pasos.length === 0) return [];
+
+  const result: PasoInteraccion[] = [];
+  for (let i = 0; i < pasos.length; i++) {
+    const rawPaso = pasos[i];
+    if (!rawPaso) continue;
+    const rawTexto = normalizeMultilineText(rawPaso.texto);
+    if (!rawTexto) continue;
+
+    const cleanPasoDate = parseOptionalExcelDate(rawPaso.fecha) || '';
+    const hasEmbeddedMultiSteps =
+      rawTexto.includes('\n') ||
+      rawTexto.includes(';') ||
+      rawTexto.includes('•') ||
+      /\[\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\]|\[\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\]/.test(rawTexto) ||
+      /\[(?:HECHO|PENDIENTE|COMPLETAD[OA]|FINALIZAD[OA]|DONE|PENDING)\]/i.test(rawTexto) ||
+      /(?:^|\s)1[.)]\s+.+\s+2[.)]\s+/.test(rawTexto);
+
+    if (hasEmbeddedMultiSteps) {
+      const parsedSub = parsePasosFromExcel(rawTexto, cleanPasoDate || defaultDate);
+      if (parsedSub.length > 1) {
+        result.push(...parsedSub);
+        continue;
+      } else if (parsedSub.length === 1) {
+        const sub = parsedSub[0];
+        const hadExplicitStatus =
+          /\[(?:HECHO|PENDIENTE|COMPLETAD[OA]|FINALIZAD[OA]|DONE|PENDING)\]/i.test(rawTexto) ||
+          /\((?:hecho|completad[oa]|finalizad[oa]|done|pendiente|pending)\)\s*$/i.test(rawTexto);
+        result.push({
+          ...(rawPaso.id ? { id: rawPaso.id } : sub.id ? { id: sub.id } : {}),
+          texto: sub.texto,
+          fecha: sub.fecha || cleanPasoDate || (defaultDate ? parseOptionalExcelDate(defaultDate) || '' : ''),
+          completado: hadExplicitStatus ? Boolean(sub.completado) : Boolean(rawPaso.completado),
+        });
+        continue;
+      }
+    }
+
+    result.push({
+      ...(rawPaso.id ? { id: rawPaso.id } : {}),
+      texto: rawTexto,
+      fecha: cleanPasoDate || (defaultDate ? parseOptionalExcelDate(defaultDate) || '' : ''),
+      completado: Boolean(rawPaso.completado),
+    });
+  }
+
+  // Deduplicate exact identical (texto + fecha) items
+  const seen = new Set<string>();
+  const deduped: PasoInteraccion[] = [];
+  for (const item of result) {
+    const key = `${item.texto.trim().toLowerCase()}:::${item.fecha || ''}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      deduped.push(item);
+    }
+  }
+  return deduped;
+};
+
+/**
+ * Formats interaction steps into an elegant multi-line Excel string (1 action per line, never joined)
  * format: [YYYY-MM-DD] [HECHO] Texto
  */
-export const formatPasosForExcel = (pasos?: PasoInteraccion[]): string => {
-  if (!Array.isArray(pasos) || pasos.length === 0) return '';
-  return pasos
-    .map(p => {
+export const formatPasosForExcel = (pasos?: PasoInteraccion[], defaultDate?: string): string => {
+  const normalized = normalizePasosArray(pasos, defaultDate);
+  if (normalized.length === 0) return '';
+  return normalized
+    .map((p) => {
       const fecha = (p.fecha || '').trim();
       const status = p.completado ? '[HECHO]' : '[PENDIENTE]';
       const texto = (p.texto || '').trim();
@@ -183,59 +328,36 @@ export const formatPasosForExcel = (pasos?: PasoInteraccion[]): string => {
  */
 export const parsePasosFromExcel = (raw: string, defaultDate?: string): PasoInteraccion[] => {
   if (!raw || typeof raw !== 'string') return [];
-  let text = raw.trim();
+  const text = normalizeMultilineText(raw);
   if (!text) return [];
+
+  const fallbackDate = defaultDate ? parseOptionalExcelDate(defaultDate) || '' : '';
 
   // 1. JSON Array format check
   if (text.startsWith('[') && text.endsWith(']')) {
     try {
       const parsed = JSON.parse(text);
       if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'object') {
-        return parsed.map((item: any) => ({
-          texto: String(item.texto || item.text || item.title || '').trim(),
-          fecha: parseExcelDate(item.fecha || item.date || defaultDate || new Date().toISOString().slice(0, 10)),
-          completado: Boolean(item.completado || item.completed || item.done)
-        })).filter(p => p.texto.length > 0);
+        return parsed
+          .map((item: any) => ({
+            ...(item.id ? { id: String(item.id) } : {}),
+            texto: String(item.texto || item.accion || item.text || item.title || '').trim(),
+            fecha:
+              parseOptionalExcelDate(item.fecha || item.fechaLimite || item.date) ||
+              fallbackDate ||
+              new Date().toISOString().slice(0, 10),
+            completado: Boolean(item.completado || item.completed || item.done || item.estado === 'completada'),
+          }))
+          .filter((p) => p.texto.length > 0);
       }
     } catch {
-      // not JSON, continue with intelligent parsing
+      // not JSON, continue with structured line/marker parsing
     }
   }
 
-  // 2. Normalize Excel newlines
-  text = text.replace(/_x000D_\n?/g, '\n').replace(/\r\n?/g, '\n');
-
-  // 3. Multi-line, date brackets, semicolon or bullet decomposition
-  let rawItems: string[] = [];
-
-  if (text.includes('\n')) {
-    rawItems = text.split('\n');
-  } else if (/\[\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\]|\[\d{1,2}[-/.]\d{1,2}[-/.]\d{4}\]/.test(text)) {
-    // Contains dates in brackets: split before subsequent brackets or on '; ['
-    rawItems = text.split(/(?:;|\s*\|)?\s*(?=\[\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\]|\[\d{1,2}[-/.]\d{1,2}[-/.]\d{4}\])/);
-  } else if (text.includes(';')) {
-    rawItems = text.split(';');
-  } else if (text.includes('|')) {
-    rawItems = text.split('|');
-  } else if (/(?:^|\s+)(?:•|\-|\*|\d+[\.\)])\s+/.test(text)) {
-    rawItems = text.split(/(?:^|\s+)(?:•|\-|\*|\d+[\.\)])\s+/).filter(Boolean);
-  } else {
-    rawItems = [text];
-  }
-
-  // Flatten if any item still contains nested delimiters
-  const flattened: string[] = [];
-  for (const item of rawItems) {
-    const t = item.trim();
-    if (!t) continue;
-    if (t.includes(';') && (t.includes('[') || t.includes('('))) {
-      flattened.push(...t.split(';'));
-    } else if (t.includes('•')) {
-      flattened.push(...t.split('•'));
-    } else {
-      flattened.push(t);
-    }
-  }
+  // 2. Decompose lines and any multi-step single line into individual candidate chunks
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const flattened = lines.flatMap(splitStepLineIntoChunks);
 
   const steps: PasoInteraccion[] = [];
 
@@ -243,66 +365,103 @@ export const parsePasosFromExcel = (raw: string, defaultDate?: string): PasoInte
     let piece = candidate.trim();
     if (!piece) continue;
 
-    // Strip leading numbering or bullets: '1. ', '1) ', '• ', '- ', '* '
-    piece = piece.replace(/^(?:\d+[\.\)]|\u2022|\-|\*)\s*/, '').trim();
-    if (!piece) continue;
-
     let fecha = '';
     let completado = false;
 
-    // Extract date in [YYYY-MM-DD] or [DD/MM/YYYY] or [DD-MM-YYYY]
-    const datePrefix = piece.match(/^\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\]\s*/);
-    if (datePrefix) {
-      fecha = parseExcelDate(datePrefix[1]);
-      piece = piece.substring(datePrefix[0].length).trim();
+    // Strip leading bullets or numbering: '1. ', '1) ', '• ', '- ', '* ', '☑ ', '☐ '
+    if (/^[☑✓✔]\s*/.test(piece)) {
+      completado = true;
+      piece = piece.replace(/^[☑✓✔]\s*/, '').trim();
+    } else if (/^☐\s*/.test(piece)) {
+      completado = false;
+      piece = piece.replace(/^☐\s*/, '').trim();
+    }
+    piece = piece.replace(/^(?:\d{1,2}[.)]|\u2022|-|\*)\s+/, '').trim();
+    if (!piece) continue;
+
+    // Extract leading date and/or status brackets in ANY order (e.g. "[2026-12-05] [PENDIENTE]" or "[PENDIENTE] [2026-12-05]")
+    let extractedLeading = true;
+    while (extractedLeading) {
+      extractedLeading = false;
+      const datePrefix = piece.match(
+        /^\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\]\s*/
+      );
+      if (datePrefix) {
+        const parsedD = parseOptionalExcelDate(datePrefix[1]);
+        if (parsedD) fecha = parsedD;
+        piece = piece.substring(datePrefix[0].length).trim();
+        extractedLeading = true;
+      }
+
+      const statusBracket = piece.match(
+        /^\[(HECHO|PENDIENTE|COMPLETAD[OA]|FINALIZAD[OA]|DONE|PENDING|SI|NO)\]\s*/i
+      );
+      if (statusBracket) {
+        const tag = statusBracket[1].toUpperCase();
+        completado =
+          tag === 'HECHO' ||
+          tag === 'COMPLETADO' ||
+          tag === 'COMPLETADA' ||
+          tag === 'FINALIZADO' ||
+          tag === 'FINALIZADA' ||
+          tag === 'DONE' ||
+          tag === 'SI';
+        piece = piece.substring(statusBracket[0].length).trim();
+        extractedLeading = true;
+      }
     }
 
-    // Extract [HECHO] / [PENDIENTE] / [COMPLETADO] bracket
-    const statusBracket = piece.match(/^\[(HECHO|PENDIENTE|COMPLETAD[OA]|FINALIZAD[OA]|DONE|PENDING|SI|NO)\]\s*/i);
-    if (statusBracket) {
-      const tag = statusBracket[1].toUpperCase();
-      completado = (tag === 'HECHO' || tag === 'COMPLETADO' || tag === 'COMPLETADA' || tag === 'FINALIZADO' || tag === 'FINALIZADA' || tag === 'DONE' || tag === 'SI');
-      piece = piece.substring(statusBracket[0].length).trim();
-    }
+    // Re-strip numbering if it was placed after brackets: "[2026-12-05] [PENDIENTE] 1. Texto"
+    piece = piece.replace(/^(?:\d{1,2}[.)]|\u2022)\s+/, '').trim();
 
     // Check trailing (Hecho) / (Completado) / (Pendiente)
-    const trailingStatus = piece.match(/\s*\((hecho|completad[oa]|finalizad[oa]|done|pendiente|pending)\)\s*$/i);
+    const trailingStatus = piece.match(
+      /\s*\((hecho|completad[oa]|finalizad[oa]|done|pendiente|pending)\)\s*$/i
+    );
     if (trailingStatus) {
       const s = trailingStatus[1].toLowerCase();
-      if (s !== 'pendiente' && s !== 'pending') {
-        completado = true;
-      }
+      completado = s !== 'pendiente' && s !== 'pending';
       piece = piece.substring(0, trailingStatus.index).trim();
     }
 
-    // Extract date in brackets anywhere in the string if not at start
+    // Extract date in brackets or explicit "(Fecha límite: ...)" anywhere if not at start
     if (!fecha) {
-      const anyDateMatch = piece.match(/\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})\]/);
-      if (anyDateMatch) {
-        fecha = parseExcelDate(anyDateMatch[1]);
-        piece = piece.replace(anyDateMatch[0], '').trim();
+      const anyDateBracket = piece.match(
+        /\[(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})\]/
+      );
+      if (anyDateBracket) {
+        const parsedD = parseOptionalExcelDate(anyDateBracket[1]);
+        if (parsedD) {
+          fecha = parsedD;
+          piece = piece.replace(anyDateBracket[0], '').trim();
+        }
       }
     }
 
     if (!fecha) {
-      fecha = defaultDate ? parseExcelDate(defaultDate) : new Date().toISOString().slice(0, 10);
+      const trailingNamedDate = piece.match(
+        /\s*\((?:fecha(?:\s*l[ií]mite)?|l[ií]mite|plazo|vence)\s*:\s*([^)]+)\)\s*$/i
+      );
+      if (trailingNamedDate) {
+        const parsedD = parseOptionalExcelDate(trailingNamedDate[1]);
+        if (parsedD) {
+          fecha = parsedD;
+          piece = piece.substring(0, trailingNamedDate.index).trim();
+        }
+      }
+    }
+
+    if (!fecha) {
+      fecha = fallbackDate || new Date().toISOString().slice(0, 10);
     }
 
     if (piece) {
       steps.push({
         texto: piece,
         fecha,
-        completado
+        completado,
       });
     }
-  }
-
-  if (steps.length === 0 && text.length > 0) {
-    return [{
-      texto: text,
-      fecha: defaultDate ? parseExcelDate(defaultDate) : new Date().toISOString().slice(0, 10),
-      completado: false
-    }];
   }
 
   return steps;
@@ -701,15 +860,41 @@ const normalizeKey = (key: string): string => {
 };
 
 const getRowField = (normRow: Record<string, any>, possibleKeys: string[]): any => {
+  let exactHeaderExists = false;
   for (const k of possibleKeys) {
-    if (normRow[k] !== undefined && normRow[k] !== null && String(normRow[k]).trim() !== '') {
-      return normRow[k];
+    if (Object.prototype.hasOwnProperty.call(normRow, k)) {
+      exactHeaderExists = true;
+      const val = normRow[k];
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        return val;
+      }
     }
   }
+  // If an exact column header exists in the sheet and its cell is blank for this row,
+  // respect that blank value instead of stealing values from unrelated columns!
+  if (exactHeaderExists) {
+    return undefined;
+  }
+
+  // Substring fallback ONLY when none of the exact headers exist in the sheet,
+  // guarding against ambiguous short tokens ('id', 'fecha', 'notas', 'email', 'telefono', 'descripcion', 'resolucion')
+  const strictOnlyTokens = new Set([
+    'id',
+    'fecha',
+    'notas',
+    'nota',
+    'email',
+    'mail',
+    'telefono',
+    'tel',
+    'empresa',
+    'descripcion',
+    'resolucion',
+  ]);
   for (const [normKey, val] of Object.entries(normRow)) {
     if (val !== undefined && val !== null && String(val).trim() !== '') {
       for (const k of possibleKeys) {
-        if (normKey.includes(k)) {
+        if (!strictOnlyTokens.has(k) && k.length >= 5 && normKey.includes(k)) {
           return val;
         }
       }
@@ -718,28 +903,97 @@ const getRowField = (normRow: Record<string, any>, possibleKeys: string[]): any 
   return undefined;
 };
 
+const SPANISH_MONTHS: Record<string, string> = {
+  ene: '01', enero: '01', jan: '01',
+  feb: '02', febrero: '02',
+  mar: '03', marzo: '03',
+  abr: '04', abril: '04', apr: '04',
+  may: '05', mayo: '05',
+  jun: '06', junio: '06',
+  jul: '07', julio: '07',
+  ago: '08', agosto: '08', aug: '08',
+  sep: '09', sept: '09', septiembre: '09',
+  oct: '10', octubre: '10',
+  nov: '11', noviembre: '11',
+  dic: '12', diciembre: '12', dec: '12',
+};
+
+const buildValidatedIsoDate = (y: number, m: number, d: number): string | undefined => {
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return undefined;
+  if (y < 1900 || y > 2150 || m < 1 || m > 12 || d < 1 || d > 31) return undefined;
+  return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
+
 /**
- * Normalizes Date inputs (Excel serial numbers, date strings, Date objects)
+ * Parses an Excel date value into a strict YYYY-MM-DD string, or undefined if empty/invalid.
+ * Anchors Date instances at +12h so local-midnight dates from SheetJS never shift -1 day in UTC+1/UTC+2.
  */
-const parseExcelDate = (val: any): string => {
-  if (!val) return new Date().toISOString().slice(0, 10);
+export const parseOptionalExcelDate = (val: any): string | undefined => {
+  if (val === null || val === undefined || val === '') return undefined;
+
   if (val instanceof Date) {
-    return !isNaN(val.getTime()) ? val.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+    if (isNaN(val.getTime())) return undefined;
+    const noonAnchored = new Date(val.getTime() + 12 * 3600 * 1000);
+    return noonAnchored.toISOString().slice(0, 10);
   }
+
   if (typeof val === 'number') {
-    const date = new Date(Math.round((val - 25569) * 86400 * 1000));
-    return !isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+    if (!isFinite(val) || val < 1000 || val > 100000) return undefined;
+    const date = new Date(Math.round((val - 25569) * 86400 * 1000) + 12 * 3600 * 1000);
+    return !isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : undefined;
   }
+
   const str = String(val).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
-  const dmy = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})/);
-  if (dmy) {
-    const day = dmy[1].padStart(2, '0');
-    const month = dmy[2].padStart(2, '0');
-    const year = dmy[3];
-    return `${year}-${month}-${day}`;
+  if (!str) return undefined;
+
+  // 1. YYYY-MM-DD / YYYY/M/D / YYYY.M.D (with optional trailing timestamp)
+  const ymd = str.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})(?:$|[\sT])/);
+  if (ymd) {
+    return buildValidatedIsoDate(Number(ymd[1]), Number(ymd[2]), Number(ymd[3]));
   }
-  return str.slice(0, 10);
+
+  // 2. DD/MM/YYYY / D-M-YYYY / D.M.YYYY
+  const dmy4 = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})(?:$|\s)/);
+  if (dmy4) {
+    return buildValidatedIsoDate(Number(dmy4[3]), Number(dmy4[2]), Number(dmy4[1]));
+  }
+
+  // 3. DD/MM/YY / D-M-YY
+  const dmy2 = str.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2})$/);
+  if (dmy2) {
+    const yr = Number(dmy2[3]);
+    const fullYear = yr >= 70 ? 1900 + yr : 2000 + yr;
+    return buildValidatedIsoDate(fullYear, Number(dmy2[2]), Number(dmy2[1]));
+  }
+
+  // 4. Spanish / English text dates: "5 dic 2026" / "05 de diciembre de 2026"
+  const textDate = str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .match(/^(\d{1,2})(?:\s+de)?\s+([a-z]{3,10})\.?(?:\s+de)?[\s,\-]+(\d{4})$/);
+  if (textDate) {
+    const mm = SPANISH_MONTHS[textDate[2]];
+    if (mm) {
+      return buildValidatedIsoDate(Number(textDate[3]), Number(mm), Number(textDate[1]));
+    }
+  }
+
+  // 5. Numeric string serial number (e.g. "46361")
+  if (/^\d{5}$/.test(str)) {
+    const serial = Number(str);
+    const date = new Date(Math.round((serial - 25569) * 86400 * 1000) + 12 * 3600 * 1000);
+    return !isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : undefined;
+  }
+
+  return undefined;
+};
+
+/**
+ * Normalizes Date inputs (Excel serial numbers, date strings, Date objects) with fallback to today
+ */
+const parseExcelDate = (val: any, fallback?: string): string => {
+  return parseOptionalExcelDate(val) || fallback || new Date().toISOString().slice(0, 10);
 };
 
 /**
@@ -920,13 +1174,18 @@ export const buildExcelWorkbook = (
     ];
     XLSX.utils.book_append_sheet(wb, wsContactos, 'Contactos');
 
-    // 3. Interacciones Sheet
+    // 3. Interacciones Sheet + 3b. Proximas_Acciones Sheet (cada acción en su propia fila)
     const interaccionesHeaders = [
       'ID', 'Asunto', 'Tipo', 'Fecha', 'FechaLimite', 'Lugar', 'Estado', 'Contactos', 
       'ID_Contactos', 'Empresas', 'ID_Empresas', 'Tags', 'Descripcion', 'Resolucion', 'Pasos', 'Archivo'
     ];
 
-    const interaccionesData = interacciones.map(i => {
+    const proximasAccionesHeaders = [
+      'ID_Paso', 'ID_Interaccion', 'Asunto_Interaccion', 'Fecha_Interaccion', 'Orden', 'Estado', 'FechaLimite', 'Accion'
+    ];
+    const proximasAccionesData: Record<string, any>[] = [];
+
+    const interaccionesData = interacciones.map((i, interIdx) => {
       const allContIds = i.contactoIds?.length ? i.contactoIds : (i.contactoId ? [i.contactoId] : []);
       const conts = allContIds.map(cid => contactos.find(c => c.id === cid)).filter(Boolean) as Contacto[];
       
@@ -934,14 +1193,32 @@ export const buildExcelWorkbook = (
       const empNamesFromInters = (i.empresaIds || []).map(eid => empresas.find(e => e.id === eid)?.nombre).filter(Boolean) as string[];
       const allEmpNames = [...new Set([...empNamesFromConts, ...empNamesFromInters])];
 
-      const pasosFormatted = formatPasosForExcel(i.pasos);
+      const normalizedPasos = normalizePasosArray(i.pasos, i.fecha);
+      const pasosFormatted = formatPasosForExcel(normalizedPasos, i.fecha);
+      const effectiveFechaLimite =
+        parseOptionalExcelDate(i.fechaLimite) ||
+        (i.estado === 'pendiente' ? getMaxPasoDate(normalizedPasos) : '') ||
+        '';
+
+      normalizedPasos.forEach((paso, pIdx) => {
+        proximasAccionesData.push({
+          ID_Paso: paso.id || `${i.id || `inter_${interIdx + 1}`}_p${pIdx + 1}`,
+          ID_Interaccion: i.id || '',
+          Asunto_Interaccion: safeString(i.asunto),
+          Fecha_Interaccion: safeString(i.fecha),
+          Orden: pIdx + 1,
+          Estado: paso.completado ? 'completada' : 'pendiente',
+          FechaLimite: safeString(paso.fecha),
+          Accion: safeString(paso.texto),
+        });
+      });
 
       return {
         ID: i.id || '',
         Asunto: safeString(i.asunto),
         Tipo: safeString(i.tipo, 'reunion'),
         Fecha: safeString(i.fecha),
-        FechaLimite: safeString(i.fechaLimite),
+        FechaLimite: effectiveFechaLimite,
         Lugar: safeString(i.lugar),
         Estado: safeString(i.estado, 'pendiente'),
         Contactos: conts.map(c => c.nombre).join(', '),
@@ -949,8 +1226,8 @@ export const buildExcelWorkbook = (
         Empresas: allEmpNames.join(', '),
         ID_Empresas: (i.empresaIds || []).join(', '),
         Tags: safeArrayToString(i.tags),
-        Descripcion: safeString(i.descripcion),
-        Resolucion: safeString(i.resolucion),
+        Descripcion: deduplicateRepeatedTextBlock(i.descripcion),
+        Resolucion: deduplicateRepeatedTextBlock(i.resolucion),
         Pasos: pasosFormatted,
         Archivo: safeString(i.archivo),
       };
@@ -961,11 +1238,20 @@ export const buildExcelWorkbook = (
       : XLSX.utils.aoa_to_sheet([interaccionesHeaders]);
 
     wsInteracciones['!cols'] = [
-      { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 25 },
+      { wch: 24 }, { wch: 30 }, { wch: 12 }, { wch: 12 }, { wch: 13 }, { wch: 25 },
       { wch: 14 }, { wch: 25 }, { wch: 24 }, { wch: 25 }, { wch: 24 }, { wch: 22 },
-      { wch: 35 }, { wch: 30 }, { wch: 45 }, { wch: 25 }
+      { wch: 38 }, { wch: 34 }, { wch: 48 }, { wch: 25 }
     ];
     XLSX.utils.book_append_sheet(wb, wsInteracciones, 'Interacciones');
+
+    const wsProximasAcciones = proximasAccionesData.length > 0
+      ? XLSX.utils.json_to_sheet(proximasAccionesData)
+      : XLSX.utils.aoa_to_sheet([proximasAccionesHeaders]);
+
+    wsProximasAcciones['!cols'] = [
+      { wch: 24 }, { wch: 24 }, { wch: 34 }, { wch: 16 }, { wch: 8 }, { wch: 14 }, { wch: 14 }, { wch: 52 }
+    ];
+    XLSX.utils.book_append_sheet(wb, wsProximasAcciones, 'Proximas_Acciones');
 
     // 4. Relaciones Sheet
     const relacionesHeaders = ['ID', 'Fabricante', 'ID_Fabricante', 'Distribuidor', 'ID_Distribuidor', 'Preferente', 'Notas'];
@@ -1238,13 +1524,54 @@ export const downloadExcelTemplate = () => {
   ];
   XLSX.utils.book_append_sheet(wb, wsInteracciones, 'Interacciones');
 
+  // 3b. Template Proximas_Acciones (1 fila por acción individual)
+  const templateProximasAcciones = [
+    {
+      ID_Paso: '',
+      ID_Interaccion: '',
+      Asunto_Interaccion: 'Negociación de tarifas y plazos 2026',
+      Fecha_Interaccion: '2026-11-20',
+      Orden: 1,
+      Estado: 'completada',
+      FechaLimite: '2026-11-20',
+      Accion: 'Presentar volumen consumido en 2025'
+    },
+    {
+      ID_Paso: '',
+      ID_Interaccion: '',
+      Asunto_Interaccion: 'Negociación de tarifas y plazos 2026',
+      Fecha_Interaccion: '2026-11-20',
+      Orden: 2,
+      Estado: 'pendiente',
+      FechaLimite: '2026-11-27',
+      Accion: 'Recibir oferta revisada de descuentos'
+    },
+    {
+      ID_Paso: '',
+      ID_Interaccion: '',
+      Asunto_Interaccion: 'Negociación de tarifas y plazos 2026',
+      Fecha_Interaccion: '2026-11-20',
+      Orden: 3,
+      Estado: 'pendiente',
+      FechaLimite: '2026-12-05',
+      Accion: 'Firma del anexo contractual'
+    }
+  ];
+  const wsTemplateAcciones = XLSX.utils.json_to_sheet(templateProximasAcciones);
+  wsTemplateAcciones['!cols'] = [
+    { wch: 20 }, { wch: 20 }, { wch: 34 }, { wch: 16 }, { wch: 8 }, { wch: 14 }, { wch: 14 }, { wch: 50 }
+  ];
+  XLSX.utils.book_append_sheet(wb, wsTemplateAcciones, 'Proximas_Acciones');
+
   // 4. Sheet de Guía / Instrucciones
   const instrucciones = [
     { Campo: 'ID', Obligatorio: 'NO', Descripcion: 'Identificador único del sistema. Dejar en blanco para altas nuevas; si se incluye un ID existente, el sistema actualizará ese registro exacto evitando duplicados.' },
     { Campo: 'Nombre / Asunto', Obligatorio: 'SÍ', Descripcion: 'Nombre o Razón Social del proveedor/contacto, o asunto de la interacción.' },
+    { Campo: 'FechaLimite (Interacciones)', Obligatorio: 'NO', Descripcion: 'Fecha límite de resolución de la interacción en formato YYYY-MM-DD o DD/MM/YYYY.' },
+    { Campo: 'Descripcion / Resolucion', Obligatorio: 'NO', Descripcion: 'Descripcion corresponde al Detalle/Minuta de la interacción; Resolucion recoge la conclusión o acuerdo final sin duplicarse.' },
+    { Campo: 'Hoja Proximas_Acciones', Obligatorio: 'NO', Descripcion: 'Tabla dedicada donde cada próxima acción va en su propia fila con Orden, Estado (pendiente/completada), FechaLimite y Accion, vinculada por ID_Interaccion o Asunto_Interaccion + Fecha_Interaccion.' },
     { Campo: 'Latitud / Longitud', Obligatorio: 'NO', Descripcion: 'Coordenadas numéricas GPS en el mapa (ej: 40.4468 y -3.5855). Se aceptan decimales con punto o coma.' },
     { Campo: 'Tags', Obligatorio: 'NO', Descripcion: 'Etiquetas o palabras clave separadas por comas (ej: mecánica, plástico, prioritario).' },
-    { Campo: 'Pasos (Interacciones)', Obligatorio: 'NO', Descripcion: 'Lista de acciones o tareas estructuradas con formato: [YYYY-MM-DD] [HECHO/PENDIENTE] Texto de la tarea.' },
     { Campo: 'UNSPSC', Obligatorio: 'NO', Descripcion: 'Código numérico oficial de 8 dígitos de clasificación de suministros o servicios.' },
     { Campo: 'SedesAdicionales', Obligatorio: 'NO', Descripcion: 'Almacenes o sucursales secundarias separadas por plecas (|): Nombre | Dirección | CP | Ciudad' },
     { Campo: 'EmpresaPrincipal / ID_Empresa', Obligatorio: 'SÍ (para contacto)', Descripcion: 'Nombre de la empresa o su ID al que pertenece el contacto.' },
@@ -1285,12 +1612,31 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
         let empresasSheetName = '';
         let contactosSheetName = '';
         let interaccionesSheetName = '';
+        let proximasAccionesSheetName = '';
         let relacionesSheetName = '';
         let documentosSheetName = '';
 
+        // 0. Identify Proximas_Acciones / Pasos_Interacciones sheet FIRST so it isn't confused with Interacciones
+        for (const [norm, orig] of normalizedSheetMap.entries()) {
+          if (
+            norm === 'proximasacciones' ||
+            norm === 'pasosinteracciones' ||
+            norm === 'accionesinteracciones' ||
+            norm.includes('proximaaccion') ||
+            norm.includes('proximasaccion') ||
+            norm.includes('pasosinteracc')
+          ) {
+            proximasAccionesSheetName = orig;
+            break;
+          }
+        }
+
         // 1. Identify Empresas sheet
         for (const [norm, orig] of normalizedSheetMap.entries()) {
-          if (norm.includes('empresa') || norm.includes('proveedor') || norm.includes('supplier') || norm.includes('fabricant') || norm.includes('distribuidor')) {
+          if (
+            orig !== proximasAccionesSheetName &&
+            (norm.includes('empresa') || norm.includes('proveedor') || norm.includes('supplier') || norm.includes('fabricant') || norm.includes('distribuidor'))
+          ) {
             empresasSheetName = orig;
             break;
           }
@@ -1300,7 +1646,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             empresasSheetName = sheetNames[0];
           } else {
             for (const [norm, orig] of normalizedSheetMap.entries()) {
-              if (norm.includes('sheet') || norm.includes('hoja') || norm.includes('datos') || norm.includes('principal')) {
+              if (orig !== proximasAccionesSheetName && (norm.includes('sheet') || norm.includes('hoja') || norm.includes('datos') || norm.includes('principal'))) {
                 empresasSheetName = orig;
                 break;
               }
@@ -1311,7 +1657,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
 
         // 2. Identify Contactos sheet
         for (const [norm, orig] of normalizedSheetMap.entries()) {
-          if (orig !== empresasSheetName && (norm.includes('contacto') || norm.includes('persona') || norm.includes('people') || norm.includes('contact'))) {
+          if (orig !== empresasSheetName && orig !== proximasAccionesSheetName && (norm.includes('contacto') || norm.includes('persona') || norm.includes('people') || norm.includes('contact'))) {
             contactosSheetName = orig;
             break;
           }
@@ -1319,9 +1665,29 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
 
         // 3. Identify Interacciones sheet
         for (const [norm, orig] of normalizedSheetMap.entries()) {
-          if (orig !== empresasSheetName && orig !== contactosSheetName && (norm.includes('interacc') || norm.includes('reunion') || norm.includes('seguimiento') || norm.includes('activity'))) {
+          if (
+            orig !== empresasSheetName &&
+            orig !== contactosSheetName &&
+            orig !== proximasAccionesSheetName &&
+            (norm.includes('interacc') || norm.includes('reunion') || norm.includes('seguimiento') || norm.includes('activity'))
+          ) {
             interaccionesSheetName = orig;
             break;
+          }
+        }
+
+        // 3b. Fallback check for generic "Pasos" / "Acciones" sheet name
+        if (!proximasAccionesSheetName) {
+          for (const [norm, orig] of normalizedSheetMap.entries()) {
+            if (
+              orig !== empresasSheetName &&
+              orig !== contactosSheetName &&
+              orig !== interaccionesSheetName &&
+              (norm === 'pasos' || norm === 'acciones' || norm === 'compromisos' || norm === 'subtareas')
+            ) {
+              proximasAccionesSheetName = orig;
+              break;
+            }
           }
         }
 
@@ -1574,6 +1940,100 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           });
         }
 
+        // Parse dedicated Proximas_Acciones sheet (if present) so each step is read 1-to-1 from its own row
+        const stepsByInterId = new Map<string, { orden: number; paso: PasoInteraccion }[]>();
+        const stepsByAsuntoAndFecha = new Map<string, { orden: number; paso: PasoInteraccion }[]>();
+
+        if (proximasAccionesSheetName) {
+          const rawAcciones: any[] = XLSX.utils.sheet_to_json(wb.Sheets[proximasAccionesSheetName], { defval: '' });
+          let autoOrder = 0;
+          for (const row of rawAcciones) {
+            if (typeof row !== 'object' || !row) continue;
+            autoOrder++;
+            const normRow: Record<string, any> = {};
+            for (const [k, v] of Object.entries(row)) {
+              normRow[normalizeKey(k)] = v;
+            }
+
+            const rawAccionText = getRowField(normRow, [
+              'accion',
+              'proximaaccion',
+              'paso',
+              'texto',
+              'tarea',
+              'compromiso',
+              'descripcionaccion',
+              'detalleaccion',
+            ]);
+            const cleanTexto = normalizeMultilineText(safeString(rawAccionText));
+            if (!cleanTexto) continue;
+
+            const pasoId = safeString(getRowField(normRow, ['idpaso', 'idaccion', 'id']));
+            const interIdRef = safeString(
+              getRowField(normRow, ['idinteraccion', 'interaccionid', 'codigoointeraccion', 'idreunion'])
+            );
+            const interAsuntoRef = safeString(
+              getRowField(normRow, ['asuntointeraccion', 'asunto', 'interaccion', 'titulointeraccion'])
+            );
+            const rawInterFechaRef = getRowField(normRow, ['fechainteraccion', 'fechareunion']);
+            const interFechaRef = parseOptionalExcelDate(rawInterFechaRef) || '';
+
+            const ordenVal = Number(getRowField(normRow, ['orden', 'num', 'numero', 'posicion'])) || autoOrder;
+            const rawEstadoPaso = normalizeKey(
+              String(getRowField(normRow, ['estado', 'estadoaccion', 'completado', 'hecho', 'status']) || '')
+            );
+            const completado =
+              rawEstadoPaso.includes('complet') ||
+              rawEstadoPaso.includes('hecho') ||
+              rawEstadoPaso.includes('finaliz') ||
+              rawEstadoPaso === 'si' ||
+              rawEstadoPaso === 'true' ||
+              rawEstadoPaso === '1' ||
+              rawEstadoPaso === 'done';
+
+            const rawFechaPaso = getRowField(normRow, [
+              'fechalimite',
+              'fechalimiteaccion',
+              'fechaaccion',
+              'fechapaso',
+              'fecha',
+              'plazo',
+              'vencimiento',
+            ]);
+            const fechaPaso =
+              parseOptionalExcelDate(rawFechaPaso) ||
+              interFechaRef ||
+              new Date().toISOString().slice(0, 10);
+
+            const pasoObj: PasoInteraccion = {
+              ...(pasoId ? { id: pasoId } : {}),
+              texto: cleanTexto,
+              fecha: fechaPaso,
+              completado,
+            };
+
+            if (interIdRef) {
+              const key = interIdRef.toLowerCase();
+              const arr = stepsByInterId.get(key) || [];
+              arr.push({ orden: ordenVal, paso: pasoObj });
+              stepsByInterId.set(key, arr);
+            }
+            if (interAsuntoRef) {
+              const compKey = `${interAsuntoRef.toLowerCase()}:::${interFechaRef}`;
+              const arr = stepsByAsuntoAndFecha.get(compKey) || [];
+              arr.push({ orden: ordenVal, paso: pasoObj });
+              stepsByAsuntoAndFecha.set(compKey, arr);
+
+              const asuntoOnlyKey = `${interAsuntoRef.toLowerCase()}:::`;
+              if (interFechaRef) {
+                const arrFallback = stepsByAsuntoAndFecha.get(asuntoOnlyKey) || [];
+                arrFallback.push({ orden: ordenVal, paso: pasoObj });
+                stepsByAsuntoAndFecha.set(asuntoOnlyKey, arrFallback);
+              }
+            }
+          }
+        }
+
         // Parse Interacciones
         const rawInteracciones: any[] = interaccionesSheetName
           ? XLSX.utils.sheet_to_json(wb.Sheets[interaccionesSheetName], { defval: '' })
@@ -1606,9 +2066,20 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           else if (rawTipo.includes('feria') || rawTipo.includes('evento')) tipo = 'feria';
           else if (rawTipo.includes('otro') || rawTipo.includes('other')) tipo = 'otro';
 
-          const fecha = parseExcelDate(getRowField(normRow, ['fecha', 'date', 'fechainteraccion']));
-          const rawFechaLim = getRowField(normRow, ['fechalimite', 'limite', 'fechavencimiento', 'deadline', 'vencimiento']);
-          const fechaLimite = rawFechaLim ? parseExcelDate(rawFechaLim) : undefined;
+          const fecha = parseExcelDate(getRowField(normRow, ['fecha', 'fechainteraccion', 'fechareunion', 'date']));
+          const rawFechaLim = getRowField(normRow, [
+            'fechalimite',
+            'fechalimiteresolucion',
+            'fechalimitederesolucion',
+            'limiteresolucion',
+            'fechavencimiento',
+            'plazolimite',
+            'plazo',
+            'deadline',
+            'vencimiento',
+            'limite',
+          ]);
+          const parsedExplicitFechaLimite = parseOptionalExcelDate(rawFechaLim);
 
           const rawEstado = normalizeKey(String(getRowField(normRow, ['estado', 'status']) || ''));
           const estado: InteraccionEstado = rawEstado.includes('complet') || rawEstado.includes('hecho') || rawEstado.includes('cerrad') ? 'completada' : 'pendiente';
@@ -1619,14 +2090,81 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
           const rawEmps = getRowField(normRow, ['empresas', 'empresa', 'proveedores']);
           const empresasNombres = rawEmps ? String(rawEmps).split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
 
-          const descripcion = safeString(getRowField(normRow, ['descripcion', 'detalle', 'resumen', 'notas', 'contenido']));
-          const resolucion = safeString(getRowField(normRow, ['resolucion', 'resultado', 'conclusion', 'acuerdo']));
+          const descripcion = deduplicateRepeatedTextBlock(
+            safeString(
+              getRowField(normRow, [
+                'descripcion',
+                'minuta',
+                'detalle',
+                'detalles',
+                'detalleminuta',
+                'detalleominuta',
+                'detalleominutadelainteraccion',
+                'minutadelainteraccion',
+                'resumen',
+                'contenido',
+                'notasinteraccion',
+                'notas',
+              ])
+            )
+          );
+          const resolucion = deduplicateRepeatedTextBlock(
+            safeString(
+              getRowField(normRow, [
+                'resolucion',
+                'descripcionresolucion',
+                'descripciondelaresolucion',
+                'resolucionconclusionfinal',
+                'resolucionyconclusion',
+                'conclusionfinal',
+                'conclusion',
+                'resultado',
+                'acuerdo',
+                'acuerdos',
+              ])
+            )
+          );
           const lugar = safeString(getRowField(normRow, ['lugar', 'ubicacion', 'sitio', 'direccion', 'location']));
           const archivo = safeString(getRowField(normRow, ['archivo', 'adjunto', 'file', 'documento']));
 
-          // Parse Interaction Steps accurately into individual steps
-          const pasosRaw = safeString(getRowField(normRow, ['pasos', 'pasosintermedios', 'plandepasos', 'compromisos', 'acciones', 'tareas', 'siguientespasos', 'checklist', 'subtareas']));
-          const pasos = parsePasosFromExcel(pasosRaw, fecha);
+          // Prefer 1-to-1 rows from Proximas_Acciones sheet if available, else parse Pasos cell
+          const pasosRaw = safeString(
+            getRowField(normRow, [
+              'pasos',
+              'proximasacciones',
+              'proximaaccion',
+              'listadodeproximasacciones',
+              'pasosintermedios',
+              'plandepasos',
+              'plandepasosycompromisos',
+              'compromisos',
+              'acciones',
+              'tareas',
+              'siguientespasos',
+              'checklist',
+              'subtareas',
+            ])
+          );
+
+          const sheetStepMatches =
+            (id ? stepsByInterId.get(id.toLowerCase()) : undefined) ||
+            stepsByAsuntoAndFecha.get(`${asunto.toLowerCase()}:::${fecha}`) ||
+            (!id ? stepsByAsuntoAndFecha.get(`${asunto.toLowerCase()}:::`) : undefined);
+
+          const pasos: PasoInteraccion[] =
+            sheetStepMatches && sheetStepMatches.length > 0
+              ? normalizePasosArray(
+                  [...sheetStepMatches]
+                    .sort((a, b) => a.orden - b.orden)
+                    .map((item) => item.paso),
+                  fecha
+                )
+              : normalizePasosArray(parsePasosFromExcel(pasosRaw, fecha), fecha);
+
+          // Ensure fechaLimite is preserved (or derived from steps on pending interactions if left empty)
+          const fechaLimite =
+            parsedExplicitFechaLimite ||
+            (estado === 'pendiente' ? getMaxPasoDate(pasos) || undefined : undefined);
 
           const rawInterTags = getRowField(normRow, ['tags', 'etiquetas', 'categorias', 'tag']);
           const tags = rawInterTags ? String(rawInterTags).split(/[,;\n\r]/).map(s => s.trim()).filter(Boolean) : [];
@@ -1638,7 +2176,7 @@ export const parseExcelFile = (file: File): Promise<ParsedExcelData> => {
             asunto,
             tipo,
             fecha,
-            fechaLimite,
+            ...(fechaLimite ? { fechaLimite } : {}),
             ...(lugar ? { lugar } : {}),
             estado,
             contactosNombres,

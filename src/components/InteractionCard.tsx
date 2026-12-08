@@ -6,6 +6,7 @@
 import React from 'react';
 import { Calendar, Phone, Mail, Award, MessageSquare, AlertCircle, CheckCircle2, Clock, CheckSquare, Tag } from 'lucide-react';
 import { Interaccion } from '../types';
+import { normalizePasosArray, deduplicateRepeatedTextBlock } from '../utils/excel';
 
 interface InteractionCardProps {
   interaccion: Interaccion;
@@ -96,8 +97,9 @@ export const InteractionCard: React.FC<InteractionCardProps> = ({
     );
   };
 
-  const pasos = interaccion.pasos || [];
+  const pasos = normalizePasosArray(interaccion.pasos, interaccion.fecha);
   const pasosCompletados = pasos.filter((p) => p.completado).length;
+  const cleanDescripcion = deduplicateRepeatedTextBlock(interaccion.descripcion);
 
   return (
     <div
@@ -149,9 +151,9 @@ export const InteractionCard: React.FC<InteractionCardProps> = ({
         </div>
 
         {/* Description Snippet */}
-        {interaccion.descripcion && (
+        {cleanDescripcion && (
           <p className="text-xs text-slate-600 line-clamp-2 bg-white rounded-xl p-2.5 mb-3 border border-slate-100 leading-relaxed font-medium">
-            {interaccion.descripcion}
+            {cleanDescripcion}
           </p>
         )}
 

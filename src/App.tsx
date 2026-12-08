@@ -48,7 +48,15 @@ import { searchUnspscOnDemand } from './services/unspscService';
 import { seedDemoDataForUser } from './services/demoSeedService';
 
 // Utilities
-import { exportToExcel, parseExcelFile, downloadExcelTemplate, parsePasosFromExcel } from './utils/excel';
+import {
+  exportToExcel,
+  parseExcelFile,
+  downloadExcelTemplate,
+  parsePasosFromExcel,
+  normalizePasosArray,
+  deduplicateRepeatedTextBlock,
+  getMaxPasoDate,
+} from './utils/excel';
 import { generateCompanyReportPDF } from './utils/pdf';
 import { exportBulkVCards } from './utils/phoneAgenda';
 import {
@@ -491,6 +499,22 @@ export default function App() {
     selectedInterId ||
     isCreatingInteraccion
   );
+
+  const hasFullScreenOverlay = Boolean(
+    showImportAgendaModal ||
+    hasOpenFicha ||
+    showCalendarModal ||
+    showAlertsModal
+  );
+
+  useEffect(() => {
+    document.documentElement.style.overflow = hasFullScreenOverlay ? 'hidden' : '';
+    document.body.style.overflow = hasFullScreenOverlay ? 'hidden' : '';
+    return () => {
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    };
+  }, [hasFullScreenOverlay]);
 
   const openModalDepth =
     (showCalendarModal ? 1 : 0) +
@@ -2094,8 +2118,30 @@ export default function App() {
             ...(empRow.plazoPago || existing.plazoPago ? { plazoPago: empRow.plazoPago || existing.plazoPago } : {}),
             ...(empRow.metodoPago || existing.metodoPago ? { metodoPago: empRow.metodoPago || existing.metodoPago } : {}),
             ...(empRow.iban || existing.iban ? { iban: empRow.iban || existing.iban } : {}),
-            notas: empRow.notas ? (existing.notas ? `${existing.notas}\n${empRow.notas}` : empRow.notas) : (existing.notas || ''),
-            ...(empRow.notasHistorial?.length ? { notasHistorial: [...(existing.notasHistorial || []), ...empRow.notasHistorial] } : {}),
+            notas: (() => {
+              const ex = deduplicateRepeatedTextBlock(existing.notas);
+              const inc = deduplicateRepeatedTextBlock(empRow.notas);
+              if (!inc) return ex;
+              if (!ex || ex === inc || inc.includes(ex)) return inc;
+              if (ex.includes(inc)) return ex;
+              return `${ex}\n${inc}`;
+            })(),
+            ...(empRow.notasHistorial?.length
+              ? {
+                  notasHistorial: (() => {
+                    const merged = [...(existing.notasHistorial || [])];
+                    const seen = new Set(merged.map((n) => `${n.fecha}|${(n.texto || '').trim()}`));
+                    for (const n of empRow.notasHistorial!) {
+                      const k = `${n.fecha}|${(n.texto || '').trim()}`;
+                      if (!seen.has(k)) {
+                        seen.add(k);
+                        merged.push(n);
+                      }
+                    }
+                    return merged;
+                  })(),
+                }
+              : {}),
             tags: [...new Set([...(existing.tags || []), ...(empRow.tags || [])])],
             esTambien: [...new Set([...(existing.esTambien || []), ...(empRow.esTambien || [])])],
             unspscCodes: empRow.unspscCodes?.length ? empRow.unspscCodes : existing.unspscCodes,
@@ -2262,8 +2308,30 @@ export default function App() {
               : {}),
             linkedin: contRow.linkedin || existingContact.linkedin || '',
             ...(contRow.cumpleanos ? { cumpleanos: contRow.cumpleanos } : {}),
-            notas: contRow.notas ? (existingContact.notas ? `${existingContact.notas}\n${contRow.notas}` : contRow.notas) : (existingContact.notas || ''),
-            ...(contRow.notasHistorial?.length ? { notasHistorial: [...(existingContact.notasHistorial || []), ...contRow.notasHistorial] } : {}),
+            notas: (() => {
+              const ex = deduplicateRepeatedTextBlock(existingContact.notas);
+              const inc = deduplicateRepeatedTextBlock(contRow.notas);
+              if (!inc) return ex;
+              if (!ex || ex === inc || inc.includes(ex)) return inc;
+              if (ex.includes(inc)) return ex;
+              return `${ex}\n${inc}`;
+            })(),
+            ...(contRow.notasHistorial?.length
+              ? {
+                  notasHistorial: (() => {
+                    const merged = [...(existingContact.notasHistorial || [])];
+                    const seen = new Set(merged.map((n) => `${n.fecha}|${(n.texto || '').trim()}`));
+                    for (const n of contRow.notasHistorial!) {
+                      const k = `${n.fecha}|${(n.texto || '').trim()}`;
+                      if (!seen.has(k)) {
+                        seen.add(k);
+                        merged.push(n);
+                      }
+                    }
+                    return merged;
+                  })(),
+                }
+              : {}),
             empresaId: targetEmpresaId || existingContact.empresaId,
             ...(extraEmpIds.length > 0 ? { empresaIds: [...new Set([...(existingContact.empresaIds || []), ...extraEmpIds])] } : {}),
             intereses: [...new Set([...(existingContact.intereses || []), ...(contRow.intereses || [])])],
@@ -2442,39 +2510,37 @@ export default function App() {
           const existingContIds = existingInter.contactoIds?.length ? existingInter.contactoIds : (existingInter.contactoId ? [existingInter.contactoId] : []);
           const mergedContactoIds = [...new Set([...existingContIds, ...matchedContactoIds])];
 
-          // Determine accurate steps: if imported Excel has steps, adopt them cleanly
-          let finalPasos: PasoInteraccion[] = [];
-          if (resolvedSteps.length > 0) {
-            finalPasos = resolvedSteps;
-          } else {
-            // If Excel row had no steps column/value, check existing steps for any legacy un-split string
-            const rawExisting = existingInter.pasos || [];
-            if (rawExisting.length === 1 && rawExisting[0].texto && (
-              rawExisting[0].texto.includes(';') ||
-              rawExisting[0].texto.includes('\n') ||
-              rawExisting[0].texto.includes('•') ||
-              (rawExisting[0].texto.includes('[') && rawExisting[0].texto.includes(']'))
-            )) {
-              finalPasos = parsePasosFromExcel(rawExisting[0].texto, existingInter.fecha);
-            } else {
-              finalPasos = rawExisting;
-            }
-          }
+          // Adopt imported steps cleanly (normalized into individual items, never joined on one line)
+          const finalPasos: PasoInteraccion[] =
+            resolvedSteps.length > 0
+              ? normalizePasosArray(resolvedSteps, interRow.fecha || existingInter.fecha)
+              : normalizePasosArray(existingInter.pasos, existingInter.fecha);
+
+          const finalEstado = interRow.estado || existingInter.estado;
+          const finalFechaLimite =
+            interRow.fechaLimite ||
+            existingInter.fechaLimite ||
+            (finalEstado === 'pendiente' ? getMaxPasoDate(finalPasos) : '') ||
+            null;
+
+          const cleanIncomingDesc = deduplicateRepeatedTextBlock(interRow.descripcion);
+          const cleanExistingDesc = deduplicateRepeatedTextBlock(existingInter.descripcion);
+          const finalDescripcion = cleanIncomingDesc || cleanExistingDesc;
+
+          const cleanIncomingRes = deduplicateRepeatedTextBlock(interRow.resolucion);
+          const cleanExistingRes = deduplicateRepeatedTextBlock(existingInter.resolucion);
+          const finalResolucion = cleanIncomingRes || cleanExistingRes;
 
           const updatedInteraccion: Partial<Interaccion> = {
             tipo: interRow.tipo || existingInter.tipo,
-            estado: interRow.estado || existingInter.estado,
-            fechaLimite: interRow.fechaLimite || existingInter.fechaLimite || null,
+            estado: finalEstado,
+            fechaLimite: finalFechaLimite,
             lugar: interRow.lugar || existingInter.lugar || undefined,
             contactoId: mergedContactoIds[0] || existingInter.contactoId || '',
             contactoIds: mergedContactoIds,
             empresaIds: mergedEmpresaIds,
-            descripcion: interRow.descripcion
-              ? (existingInter.descripcion && existingInter.descripcion !== interRow.descripcion
-                ? `${existingInter.descripcion}\n${interRow.descripcion}`
-                : (existingInter.descripcion || interRow.descripcion))
-              : (existingInter.descripcion || ''),
-            resolucion: interRow.resolucion || existingInter.resolucion || '',
+            descripcion: finalDescripcion,
+            resolucion: finalResolucion,
             archivo: interRow.archivo || existingInter.archivo || null,
             tags: [...new Set([...(existingInter.tags || []), ...(interRow.tags || [])])],
             pasos: finalPasos,
@@ -2484,21 +2550,27 @@ export default function App() {
           Object.assign(existingInter, updatedInteraccion);
           interaccionesActualizadas++;
         } else {
+          const cleanSteps = normalizePasosArray(resolvedSteps, interRow.fecha);
+          const finalFechaLimite =
+            interRow.fechaLimite ||
+            (interRow.estado === 'pendiente' ? getMaxPasoDate(cleanSteps) : '') ||
+            null;
+
           const newInteraccion: Omit<Interaccion, 'id'> = {
             asunto: interRow.asunto.trim(),
             tipo: interRow.tipo,
             fecha: interRow.fecha,
-            fechaLimite: interRow.fechaLimite || null,
+            fechaLimite: finalFechaLimite,
             lugar: interRow.lugar || undefined,
             estado: interRow.estado,
             contactoId: matchedContactoIds[0] || '',
             contactoIds: matchedContactoIds,
             empresaIds: matchedEmpresaIds,
-            descripcion: interRow.descripcion,
-            resolucion: interRow.resolucion,
+            descripcion: deduplicateRepeatedTextBlock(interRow.descripcion),
+            resolucion: deduplicateRepeatedTextBlock(interRow.resolucion),
             archivo: interRow.archivo || null,
             tags: interRow.tags || [],
-            pasos: resolvedSteps,
+            pasos: cleanSteps,
           };
 
           const newId = await saveDocument('interacciones', newInteraccion, undefined, true);
@@ -3961,7 +4033,7 @@ export default function App() {
                                 {/* Descripcion */}
                                 {inter.descripcion && (
                                   <p className="text-xs text-slate-600 leading-relaxed bg-white border border-slate-100 shadow-sm rounded-xl p-3.5 mb-4 whitespace-pre-line italic">
-                                    "{inter.descripcion}"
+                                    "{deduplicateRepeatedTextBlock(inter.descripcion)}"
                                   </p>
                                 )}
 
@@ -3985,49 +4057,53 @@ export default function App() {
                                   </div>
                                 )}
 
-                                {/* Resolucion (if completed) */}
-                                {inter.estado === 'completada' && inter.resolucion && (
+                                {/* Resolucion */}
+                                {inter.resolucion && (
                                   <div className="bg-emerald-50/40 border border-emerald-100 rounded-xl p-3.5 text-xs mb-4">
                                     <h5 className="font-bold text-emerald-900 uppercase tracking-wide text-[9px] mb-1">✓ Resolución y Notas de Seguimiento</h5>
-                                    <p className="text-slate-700 leading-relaxed">{inter.resolucion}</p>
+                                    <p className="text-slate-700 leading-relaxed whitespace-pre-line">{deduplicateRepeatedTextBlock(inter.resolucion)}</p>
                                   </div>
                                 )}
 
                                 {/* Pasos de Interacción (Checklist) if they exist */}
-                                {inter.pasos && inter.pasos.length > 0 && (
-                                  <div className="mt-4 border-t border-slate-100 pt-4">
-                                    <h5 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5 flex items-center gap-1">
-                                      <CheckSquare className="w-3.5 h-3.5" /> Próximas Acciones ({inter.pasos.filter(p => p.completado).length}/{inter.pasos.length})
-                                    </h5>
-                                    <div className="space-y-2">
-                                      {inter.pasos.map((paso, pIdx) => (
-                                        <div key={pIdx} className="flex items-start gap-2.5 text-xs text-slate-600">
-                                          <button
-                                            type="button"
-                                            onClick={async (e) => {
-                                              e.stopPropagation();
-                                              const updatedPasos = [...(inter.pasos || [])];
-                                              updatedPasos[pIdx] = { ...paso, completado: !paso.completado };
-                                              await saveDocument('interacciones', { ...inter, pasos: updatedPasos }, inter.id);
-                                            }}
-                                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 mt-0.5 cursor-pointer transition-all ${paso.completado ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 hover:border-indigo-400 bg-white'
-                                              }`}
-                                          >
-                                            {paso.completado && <Check className="w-3 h-3 stroke-[3]" />}
-                                          </button>
-                                          <span className={`leading-relaxed ${paso.completado ? 'line-through text-slate-400' : 'text-slate-700 font-medium'}`}>
-                                            {paso.texto}
-                                            {paso.fecha && (
-                                              <span className="text-[9px] font-bold text-slate-400 bg-slate-50 border border-slate-100 rounded-md px-1.5 py-0.5 ml-2 font-mono">
-                                                📅 {paso.fecha}
-                                              </span>
-                                            )}
-                                          </span>
-                                        </div>
-                                      ))}
+                                {(() => {
+                                  const normalizedTimelinePasos = normalizePasosArray(inter.pasos, inter.fecha);
+                                  if (normalizedTimelinePasos.length === 0) return null;
+                                  return (
+                                    <div className="mt-4 border-t border-slate-100 pt-4">
+                                      <h5 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5 flex items-center gap-1">
+                                        <CheckSquare className="w-3.5 h-3.5" /> Próximas Acciones ({normalizedTimelinePasos.filter(p => p.completado).length}/{normalizedTimelinePasos.length})
+                                      </h5>
+                                      <div className="space-y-2">
+                                        {normalizedTimelinePasos.map((paso, pIdx) => (
+                                          <div key={paso.id || pIdx} className="flex items-start gap-2.5 text-xs text-slate-600">
+                                            <button
+                                              type="button"
+                                              onClick={async (e) => {
+                                                e.stopPropagation();
+                                                const updatedPasos = [...normalizedTimelinePasos];
+                                                updatedPasos[pIdx] = { ...paso, completado: !paso.completado };
+                                                await saveDocument('interacciones', { ...inter, pasos: updatedPasos }, inter.id);
+                                              }}
+                                              className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 mt-0.5 cursor-pointer transition-all ${paso.completado ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 hover:border-indigo-400 bg-white'
+                                                }`}
+                                            >
+                                              {paso.completado && <Check className="w-3 h-3 stroke-[3]" />}
+                                            </button>
+                                            <span className={`leading-relaxed ${paso.completado ? 'line-through text-slate-400' : 'text-slate-700 font-medium'}`}>
+                                              {paso.texto}
+                                              {paso.fecha && (
+                                                <span className="text-[9px] font-bold text-slate-400 bg-slate-50 border border-slate-100 rounded-md px-1.5 py-0.5 ml-2 font-mono">
+                                                  📅 {paso.fecha}
+                                                </span>
+                                              )}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
                                     </div>
-                                  </div>
-                                )}
+                                  );
+                                })()}
 
                                 {/* Quick action button to complete the interaction if pending */}
                                 {inter.estado === 'pendiente' && (

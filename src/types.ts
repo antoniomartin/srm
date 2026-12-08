@@ -175,6 +175,7 @@ export type InteraccionTipo = 'reunion' | 'llamada' | 'email' | 'videollamada' |
 export type InteraccionEstado = 'pendiente' | 'completada';
 
 export interface PasoInteraccion {
+  id?: string;
   texto: string;
   fecha: string;
   completado?: boolean;
