@@ -58,7 +58,8 @@ export interface FichasModalesProps {
 
   // Custom functions
   onGeocodeManual: (empId: string) => void;
-  onGeneratePDF: (emp: Empresa) => void;
+  onGeneratePDF: (emp: Empresa) => void | Promise<void>;
+  onGenerateContactoPDF?: (cont: Contacto) => void | Promise<void>;
   scores: { [id: string]: { nivel: string; label: string; dias: number | null } };
 
   // Company creation
@@ -118,6 +119,7 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
   onDeleteDocumento,
   onGeocodeManual,
   onGeneratePDF,
+  onGenerateContactoPDF,
   scores,
 }) => {
   const [confirmState, setConfirmState] = useState<ConfirmDialogState>({
@@ -222,6 +224,8 @@ export const FichasModales: React.FC<FichasModalesProps> = ({
         onUpdateInteraccion={onUpdateInteraccion}
         onOpenEmpresa={onOpenEmpresa}
         onOpenInteraccion={onOpenInteraccion}
+        onOpenContacto={onOpenContacto}
+        onGenerateContactoPDF={onGenerateContactoPDF}
         askConfirmation={askConfirmation}
         isCreating={isCreatingContacto}
         onCreateContacto={onCreateContacto}

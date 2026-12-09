@@ -57,7 +57,7 @@ import {
   deduplicateRepeatedTextBlock,
   getMaxPasoDate,
 } from './utils/excel';
-import { generateCompanyReportPDF } from './utils/pdf';
+import { generateCompanyReportPDF, generateContactReportPDF } from './utils/pdf';
 import { exportBulkVCards } from './utils/phoneAgenda';
 import {
   generateVerificationCode,
@@ -2698,15 +2698,52 @@ export default function App() {
     }
   };
 
-  // PDF Report helper
-  const handleGenerateReportPDF = (emp: Empresa) => {
-    const conts = contactos.filter(c => c.empresaId === emp.id || c.empresaIds?.includes(emp.id!));
-    const inters = interacciones.filter(i => {
-      const ids = i.contactoIds?.length ? i.contactoIds : (i.contactoId ? [i.contactoId] : []);
-      return ids.some(cid => conts.some(c => c.id === cid));
-    });
-    const docs = documentos.filter(d => d.empresaId === emp.id);
-    generateCompanyReportPDF(emp, conts, inters, docs);
+  // PDF Report helpers (Proveedor y Contacto)
+  const handleGenerateReportPDF = async (emp: Empresa) => {
+    try {
+      setExportNotice({ message: `📄 Generando ficha en PDF de ${emp.nombre}...` });
+      const docs = documentos.filter(d => d.empresaId === emp.id);
+      await generateCompanyReportPDF(
+        emp,
+        empresas,
+        contactos,
+        interacciones,
+        relaciones,
+        docs,
+        emp.id ? scores[emp.id] : undefined
+      );
+      setExportNotice({ message: `✅ Ficha PDF de ${emp.nombre} exportada correctamente.` });
+      setTimeout(() => setExportNotice(null), 4000);
+    } catch (err: any) {
+      console.error('Error al generar PDF de proveedor:', err);
+      setExportNotice({
+        message: `❌ Error al generar PDF: ${err.message || 'Error desconocido'}`,
+        isError: true,
+      });
+      setTimeout(() => setExportNotice(null), 5000);
+    }
+  };
+
+  const handleGenerateContactReportPDF = async (cont: Contacto) => {
+    try {
+      setExportNotice({ message: `📄 Generando ficha en PDF de ${cont.nombre}...` });
+      await generateContactReportPDF(
+        cont,
+        empresas,
+        contactos,
+        interacciones,
+        relaciones
+      );
+      setExportNotice({ message: `✅ Ficha PDF de ${cont.nombre} exportada correctamente.` });
+      setTimeout(() => setExportNotice(null), 4000);
+    } catch (err: any) {
+      console.error('Error al generar PDF de contacto:', err);
+      setExportNotice({
+        message: `❌ Error al generar PDF: ${err.message || 'Error desconocido'}`,
+        isError: true,
+      });
+      setTimeout(() => setExportNotice(null), 5000);
+    }
   };
 
   const getStats = () => ({
@@ -4531,6 +4568,7 @@ export default function App() {
           }
         }}
         onGeneratePDF={handleGenerateReportPDF}
+        onGenerateContactoPDF={handleGenerateContactReportPDF}
         scores={scores}
       />
 

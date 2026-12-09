@@ -7,7 +7,7 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { 
   X, Trash2, Phone, Mail, ExternalLink, AlertCircle, Plus, Tag,
   Briefcase, UserCheck, UserX, User, Building2, Camera, ArrowLeft,
-  Share2, Cake, Heart
+  Share2, Cake, Heart, FileText
 } from 'lucide-react';
 import md5 from 'blueimp-md5';
 import { Contacto, Empresa, Interaccion, NotaItem, RelacionContacto, RelacionPersonalTipo, ContactoDatoAdicional } from '../../types';
@@ -83,6 +83,7 @@ export interface ContactoDetailModalProps {
   onOpenEmpresa?: (id: string) => void;
   onOpenInteraccion?: (id: string) => void;
   onOpenContacto?: (id: string) => void;
+  onGenerateContactoPDF?: (cont: Contacto) => void | Promise<void>;
   hasHistory?: boolean;
   askConfirmation: (
     title: string,
@@ -109,10 +110,12 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   onOpenEmpresa,
   onOpenInteraccion,
   onOpenContacto,
+  onGenerateContactoPDF,
   hasHistory = false,
   askConfirmation,
 }) => {
   const [gravatarFailed, setGravatarFailed] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   // Local state for all fields (supports immediate creation & smooth editing)
   const [localNombre, setLocalNombre] = useState(selectedContacto?.nombre || '');
@@ -859,7 +862,30 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
               <span className="text-[11px] text-slate-400">
                 Pulsa sobre la miniatura para actualizar foto · Guardado automático
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {onGenerateContactoPDF && (
+                  <button
+                    type="button"
+                    disabled={isExportingPdf}
+                    onClick={async () => {
+                      setIsExportingPdf(true);
+                      try {
+                        await onGenerateContactoPDF({
+                          ...selectedContacto,
+                          nombre: localNombre || selectedContacto.nombre,
+                          empresaId: localEmpresaId,
+                          cargo: localCargo,
+                        });
+                      } finally {
+                        setIsExportingPdf(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-all cursor-pointer disabled:opacity-60"
+                    title="Exportar ficha completa del contacto en PDF"
+                  >
+                    <FileText className="w-3.5 h-3.5" /> {isExportingPdf ? 'Generando PDF...' : 'Exportar PDF'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setShowShareModal(true)}

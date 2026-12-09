@@ -218,7 +218,7 @@ export interface EmpresaDetailModalProps {
   onAddDocumento: (empId: string, nombre: string, url: string, caducidad: string | null) => Promise<void>;
   onDeleteDocumento: (id: string) => Promise<void>;
   onGeocodeManual: (empId: string) => void;
-  onGeneratePDF: (emp: Empresa) => void;
+  onGeneratePDF: (emp: Empresa) => void | Promise<void>;
   onUpdateContacto: (cont: Contacto) => Promise<void>;
   onUpdateInteraccion: (inter: Interaccion) => Promise<void>;
   hasHistory?: boolean;
@@ -306,6 +306,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   askConfirmation,
 }) => {
   // Local state for all fields (supports immediate creation & smooth editing)
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [localNombre, setLocalNombre] = useState(selectedEmpresa?.nombre || '');
   const [localTipo, setLocalTipo] = useState<EmpresaTipo>(selectedEmpresa?.tipo || 'fabricante');
   const [localEsTambien, setLocalEsTambien] = useState<EmpresaTipo[]>(selectedEmpresa?.esTambien || []);
@@ -1269,10 +1270,37 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
           {!isCreating && selectedEmpresa?.id && (
             <div className="flex flex-wrap items-center gap-1.5 pb-2.5 border-b border-slate-100">
               <button
-                onClick={() => onGeneratePDF(selectedEmpresa)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-all cursor-pointer"
+                type="button"
+                disabled={isExportingPdf}
+                onClick={async () => {
+                  setIsExportingPdf(true);
+                  try {
+                    await onGeneratePDF({
+                      ...selectedEmpresa,
+                      nombre: localNombre || selectedEmpresa.nombre,
+                      tipo: localTipo,
+                      esTambien: localEsTambien,
+                      estado: localEstado,
+                      nit: localNit,
+                      duns: localDuns,
+                      grupo: localGrupo,
+                      direccion: localDireccion,
+                      cp: localCp,
+                      ciudad: localCiudad,
+                      provincia: localProvincia,
+                      pais: localPais,
+                      telefono: localTelefono,
+                      email: localEmail,
+                      web: localWeb,
+                      notas: localNotas,
+                    });
+                  } finally {
+                    setIsExportingPdf(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-all cursor-pointer disabled:opacity-60"
               >
-                <File className="w-3.5 h-3.5" /> Exportar PDF
+                <File className="w-3.5 h-3.5" /> {isExportingPdf ? 'Generando PDF...' : 'Exportar PDF'}
               </button>
               <button
                 onClick={() => onGeocodeManual(selectedEmpresa.id!)}
