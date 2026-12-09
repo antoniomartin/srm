@@ -374,14 +374,13 @@ const renderMapThumbnailDataUrl = async (
           continue;
         }
 
-        const sub = ['a', 'b', 'c'][Math.abs(tx + ty) % 3];
-        const cartoUrl = `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${zoom}/${tx}/${ty}.png`;
         const osmUrl = `https://tile.openstreetmap.org/${zoom}/${tx}/${ty}.png`;
+        const esriUrl = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${zoom}/${ty}/${tx}`;
 
         tileJobs.push(
-          loadTileImage(cartoUrl, 2000).then(async (img) => {
+          loadTileImage(osmUrl, 3500).then(async (img) => {
             if (img) return { img, dx: drawX, dy: drawY };
-            const fallbackImg = await loadTileImage(osmUrl, 2000);
+            const fallbackImg = await loadTileImage(esriUrl, 3500);
             return { img: fallbackImg, dx: drawX, dy: drawY };
           })
         );
