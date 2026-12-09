@@ -13,23 +13,31 @@ const seedingUids = new Set<string>();
  * Populates a brand-new user account with the SRM demo dataset once.
  * Never overwrites existing user data if `empresas` already has any documents.
  */
-export async function seedDemoDataForUser(uid: string): Promise<boolean> {
+export async function seedDemoDataForUser(
+  uid: string,
+  options?: { force?: boolean }
+): Promise<boolean> {
   if (!uid || seedingUids.has(uid)) return false;
   seedingUids.add(uid);
 
-  try {
-    const existingEmpresasSnap = await getDocs(
-      query(collection(db, getUserCollectionPath('empresas', uid)), limit(1))
-    );
+  const force = Boolean(options?.force);
 
-    if (!existingEmpresasSnap.empty) {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'app_users', uid), { demoSeeded: true }, { merge: true });
-      await batch.commit();
-      return false;
+  try {
+    if (!force) {
+      const existingEmpresasSnap = await getDocs(
+        query(collection(db, getUserCollectionPath('empresas', uid)), limit(1))
+      );
+
+      if (!existingEmpresasSnap.empty) {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'app_users', uid), { demoSeeded: true }, { merge: true });
+        await batch.commit();
+        return false;
+      }
     }
 
-    const dataset = buildDemoDataset();
+    // Generate dates dynamically at load time so calendar events & birthdays match the current month
+    const dataset = buildDemoDataset(new Date());
     const batch = writeBatch(db);
 
     const writeCollection = (colName: string, items: Array<{ id?: string }>) => {
@@ -52,7 +60,10 @@ export async function seedDemoDataForUser(uid: string): Promise<boolean> {
 
     return true;
   } catch (err) {
-    console.warn('Notice seeding demo data for new user:', err);
+    console.warn('Notice seeding demo data for user:', err);
+    if (force) {
+      throw err;
+    }
     return false;
   } finally {
     seedingUids.delete(uid);

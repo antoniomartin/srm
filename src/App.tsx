@@ -453,6 +453,7 @@ export default function App() {
   } | null>(null);
   const [exportNotice, setExportNotice] = useState<{ message: string; isError?: boolean } | null>(null);
   const [isCleaningDuplicates, setIsCleaningDuplicates] = useState(false);
+  const [isLoadingDemo, setIsLoadingDemo] = useState(false);
   const [showWipeModal, setShowWipeModal] = useState(false);
   const [showAiConfigModal, setShowAiConfigModal] = useState(false);
   const [hasGeminiKey, setHasGeminiKey] = useState(() => Boolean((localStorage.getItem('gemini_api_key') || '').trim()));
@@ -1340,6 +1341,45 @@ export default function App() {
       handleFirestoreError(err, OperationType.DELETE, null);
       throw err;
     } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleLoadDemoDataset = async () => {
+    if (!user?.uid || isLoadingDemo) return;
+    if (supervisedUid) {
+      setExportNotice({
+        message: '⚠️ No puedes cargar datos de prueba mientras estás en Modo Supervisión.',
+        isError: true,
+      });
+      setTimeout(() => setExportNotice(null), 4000);
+      return;
+    }
+
+    if (empresas.length > 0 || contactos.length > 0 || interacciones.length > 0) {
+      const ok = window.confirm(
+        'Se cargará el set completo de datos de muestra (6 proveedores, 9 contactos, 7 interacciones con pasos, 6 relaciones y 6 documentos) con todas las fechas adaptadas al día de hoy.\n\nNo se borrarán tus propios registros reales; si ya cargaste el set de muestra antes, se actualizarán sus fechas a hoy. ¿Continuar?'
+      );
+      if (!ok) return;
+    }
+
+    setIsLoadingDemo(true);
+    setSyncing(true);
+    try {
+      await seedDemoDataForUser(user.uid, { force: true });
+      setExportNotice({
+        message: '✅ Set de datos de prueba cargado con fechas de hoy. Ya puedes verlo en el Calendario.',
+      });
+      setTimeout(() => setExportNotice(null), 6000);
+    } catch (err: any) {
+      console.error('Error al cargar el set de datos de muestra:', err);
+      setExportNotice({
+        message: `❌ Error al cargar el set de datos de muestra: ${err?.message || 'Error desconocido'}`,
+        isError: true,
+      });
+      setTimeout(() => setExportNotice(null), 6000);
+    } finally {
+      setIsLoadingDemo(false);
       setSyncing(false);
     }
   };
@@ -4328,6 +4368,43 @@ export default function App() {
                           <FileText className="w-4 h-4 text-slate-600" /> Descargar Plantilla
                         </button>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Load Demo Dataset at Any Time */}
+                  <div className="bg-gradient-to-r from-indigo-50/70 via-white to-violet-50/70 border border-indigo-200/80 rounded-2xl p-6 shadow-sm">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-start gap-3.5">
+                        <div className="p-3 bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-2xl shrink-0 mt-0.5">
+                          <Sparkles className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700 bg-indigo-100 px-2.5 py-0.5 rounded-full border border-indigo-200">
+                              Entorno de Pruebas
+                            </span>
+                          </div>
+                          <h4 className="font-black text-slate-900 text-base mt-1">
+                            Cargar Set de Datos de Prueba
+                          </h4>
+                          <p className="text-slate-600 text-xs mt-1 max-w-2xl leading-relaxed">
+                            Carga en cualquier momento 6 proveedores, 9 contactos con organigrama y relaciones, 7 interacciones con pasos, 6 relaciones B2B y 6 documentos con <strong>fechas adaptadas al día de hoy</strong> para verlos al instante en el Calendario y Alertas (sin borrar tus registros propios).
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isLoadingDemo || Boolean(supervisedUid)}
+                        onClick={handleLoadDemoDataset}
+                        className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-98 text-white font-bold text-xs rounded-xl shadow-md shadow-indigo-900/10 hover:shadow-lg transition-all flex items-center gap-2 shrink-0 cursor-pointer self-start sm:self-center disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        {isLoadingDemo ? (
+                          <RefreshCw className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-4 h-4" />
+                        )}
+                        <span>{isLoadingDemo ? 'Cargando datos...' : 'Cargar Datos de Prueba'}</span>
+                      </button>
                     </div>
                   </div>
 
