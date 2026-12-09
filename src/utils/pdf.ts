@@ -722,7 +722,6 @@ const drawContactTreeSection = (
         contactChannels.push(`${cleanPdfText(e.etiqueta || 'Email')}: ${cleanPdfText(e.valor)}`);
       }
     });
-    if (c.linkedin) contactChannels.push(`LinkedIn: ${cleanPdfText(c.linkedin)}`);
     if (c.cumpleanos) {
       const age = computeAge(c.cumpleanos);
       contactChannels.push(
@@ -865,14 +864,6 @@ const drawContactTreeSection = (
       );
       rightX -= 1.5;
     }
-    if (node.managerName) {
-      const repStr = `Reporta a: ${cleanPdfText(node.managerName)}`;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.2);
-      doc.setTextColor(...PALETTE.slate500);
-      doc.text(repStr, rightX, rowY, { align: 'right' });
-    }
-
     rowY += 4;
 
     if (channelsWrapped.length > 0) {
