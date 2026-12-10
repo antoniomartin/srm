@@ -1059,6 +1059,16 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     </div>
   );
 
+  const formerContactosEmpresa = useMemo(
+    () => (!isCreating && selectedEmpresa?.id ? getFormerContactosForEmpresa(selectedEmpresa, contactos) : []),
+    [isCreating, selectedEmpresa, contactos]
+  );
+
+  const incomingContactosEmpresa = useMemo(
+    () => (!isCreating && selectedEmpresa?.id ? getIncomingContactosForEmpresa(selectedEmpresa, contactos) : []),
+    [isCreating, selectedEmpresa, contactos]
+  );
+
   if (!selectedEmpresa && !isCreating) return null;
 
   const isFabricante =
@@ -1069,16 +1079,6 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   const contactosEmpresa = !isCreating && selectedEmpresa?.id ? contactos.filter(
     (c) => c.empresaId === selectedEmpresa.id || c.empresaIds?.includes(selectedEmpresa.id!)
   ) : [];
-
-  const formerContactosEmpresa = useMemo(
-    () => (!isCreating && selectedEmpresa?.id ? getFormerContactosForEmpresa(selectedEmpresa, contactos) : []),
-    [isCreating, selectedEmpresa, contactos]
-  );
-
-  const incomingContactosEmpresa = useMemo(
-    () => (!isCreating && selectedEmpresa?.id ? getIncomingContactosForEmpresa(selectedEmpresa, contactos) : []),
-    [isCreating, selectedEmpresa, contactos]
-  );
 
   const docsEmpresa = !isCreating && selectedEmpresa?.id ? documentos.filter((d) => d.empresaId === selectedEmpresa.id) : [];
 
