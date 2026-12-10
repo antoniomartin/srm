@@ -146,48 +146,53 @@ async function callGeminiDirectFromBrowser(
     }
   }
 
-  const model = useMultimodal ? 'gemini-2.5-flash' : 'gemini-2.5-flash-lite';
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const modelsToTry = useMultimodal
+    ? ['gemini-2.5-flash', 'gemini-2.0-flash']
+    : ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite'];
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: buildPrompts(entityType, existingTags) }],
-      },
-      contents: [{ role: 'user', parts }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.1,
-      },
-    }),
-  });
+  for (const model of modelsToTry) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  if (!res.ok) {
-    return null;
-  }
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: buildPrompts(entityType, existingTags) }],
+        },
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.1,
+        },
+      }),
+    });
 
-  const payload = await res.json();
-  const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  if (!text) return null;
-
-  let parsed: any = null;
-  try {
-    parsed = JSON.parse(text.trim());
-  } catch {
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      parsed = JSON.parse(jsonMatch[0]);
+    if (!res.ok) {
+      continue;
     }
-  }
 
-  if (parsed && typeof parsed === 'object') {
-    return {
-      data: parsed,
-      source: 'gemini',
-      model,
-    };
+    const payload = await res.json();
+    const text = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    if (!text) continue;
+
+    let parsed: any = null;
+    try {
+      parsed = JSON.parse(text.trim());
+    } catch {
+      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        parsed = JSON.parse(jsonMatch[0]);
+      }
+    }
+
+    if (parsed && typeof parsed === 'object') {
+      return {
+        data: parsed,
+        source: 'gemini',
+        model,
+      };
+    }
   }
   return null;
 }

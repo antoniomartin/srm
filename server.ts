@@ -566,7 +566,7 @@ Debes responder estrictamente con un objeto JSON que coincida exactamente con la
 No incluyas texto de introducción ni bloques de Markdown, solo el JSON puro.`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash-lite",
+        model: "gemini-2.5-flash",
         contents: `Buscar códigos UNSPSC para la consulta: "${query || ''}"`,
         config: {
           systemInstruction: systemPrompt,
@@ -809,39 +809,43 @@ REGLAS ESTRICTAS:
         }
       }
 
-      const modelName = useMultimodalModel ? "gemini-2.5-flash" : "gemini-2.5-flash-lite";
+      const modelsToTry = useMultimodalModel
+        ? ["gemini-2.5-flash", "gemini-2.0-flash"]
+        : ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"];
 
-      try {
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: [{ role: "user", parts }],
-          config: {
-            systemInstruction,
-            responseMimeType: "application/json",
-            temperature: 0.1,
-          },
-        });
-
-        const text = response.text || "{}";
-        let parsed: any = null;
+      for (const modelName of modelsToTry) {
         try {
-          parsed = JSON.parse(text.trim());
-        } catch {
-          const jsonMatch = text.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            parsed = JSON.parse(jsonMatch[0]);
-          }
-        }
-
-        if (parsed && typeof parsed === "object") {
-          return res.json({
-            data: parsed,
-            source: "gemini",
+          const response = await ai.models.generateContent({
             model: modelName,
+            contents: [{ role: "user", parts }],
+            config: {
+              systemInstruction,
+              responseMimeType: "application/json",
+              temperature: 0.1,
+            },
           });
+
+          const text = response.text || "{}";
+          let parsed: any = null;
+          try {
+            parsed = JSON.parse(text.trim());
+          } catch {
+            const jsonMatch = text.match(/\{[\s\S]*\}/);
+            if (jsonMatch) {
+              parsed = JSON.parse(jsonMatch[0]);
+            }
+          }
+
+          if (parsed && typeof parsed === "object") {
+            return res.json({
+              data: parsed,
+              source: "gemini",
+              model: modelName,
+            });
+          }
+        } catch (geminiError: any) {
+          console.warn(`Gemini extract-entity (${modelName}) failed:`, geminiError?.message || geminiError);
         }
-      } catch (geminiError: any) {
-        console.warn("Gemini extract-entity failed, using local regex fallback:", geminiError?.message || geminiError);
       }
     }
 
