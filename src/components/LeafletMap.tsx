@@ -316,6 +316,12 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
             // 3. Geocodificamos y GUARDAMOS DE FORMA PERMANENTE EN BBDD
             setStatusMessage(`Localizando y guardando coordenadas en BBDD: ${emp.nombre}...`);
             coords = await geocodeAddress(currentAddr);
+            if (!coords) {
+              const fallbackAddr = [emp.ciudad, emp.provincia, emp.pais].filter(Boolean).join(', ');
+              if (fallbackAddr && fallbackAddr !== currentAddr) {
+                coords = geoCache[fallbackAddr] || (await geocodeAddress(fallbackAddr));
+              }
+            }
             if (coords) {
               newlyGeocodedCount++;
               // Guardado inmediato en base de datos para no tener que regenerar
@@ -325,6 +331,9 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
                 emp._geoAddr = currentAddr;
                 onSaveCoordinatesRef.current(emp.id, coords, currentAddr).catch(console.error);
               }
+            } else if (emp._lat && emp._lon) {
+              coords = { lat: emp._lat, lon: emp._lon };
+              fromDbCount++;
             }
           }
         }
