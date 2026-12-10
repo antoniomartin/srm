@@ -1,0 +1,28 @@
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  title: string;
+  highlights: string[];
+}
+
+export const APP_VERSION_INFO = {
+  version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0',
+  commitHash: typeof __COMMIT_HASH__ !== 'undefined' ? __COMMIT_HASH__ : 'local',
+  buildDate: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : new Date().toISOString(),
+};
+
+export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.0',
+    date: '2026-12-10',
+    title: 'Lanzamiento oficial de SRM Aura v1.0.0',
+    highlights: [
+      'Gestión integral de proveedores: homologación, evaluación OTIF/Calidad/Flexibilidad, VIES, UNSPSC y sedes secundarias.',
+      'Mapa geográfico interactivo (Leaflet/OpenStreetMap) con geocodificación automática, respaldo por ciudad y ubicación manual.',
+      'Fichas de contactos con jerarquía/organigrama, múltiples teléfonos y emails, intereses, relaciones personales vinculables y empresas anteriores enlazadas.',
+      'Interacciones con minuta, resolución, próximos pasos, calendario sincronizado, dictado por voz y pulido opcional con IA.',
+      'Importador avanzado (Excel, vCard, LinkedIn) con triaje, exportación Excel bidireccional y fichas ejecutivas PDF con mapa.',
+      'Sincronización privada en Firestore de la API Key personal de Gemini y detección automática de nuevas versiones.',
+    ],
+  },
+];
