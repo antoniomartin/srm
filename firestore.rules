@@ -40,11 +40,23 @@ service cloud.firestore {
     }
 
     // Reglas para los datos de los usuarios (empresas, contactos, interacciones, etc.)
-    match /users/{userId}/{document=**} {
+    match /users/{userId} {
+      // Subcolección privada estricta (ej. API keys del usuario):
+      // SOLO el propietario autenticado puede leer y escribir (no se permite isSuperadmin())
+      match /private/{docId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // Resto de subcolecciones del usuario (empresas, contactos, interacciones, etc.)
       // El propio usuario puede leer y escribir sus datos
-      // El superadministrador puede leer los datos en modo supervisión
-      allow read: if request.auth != null && (request.auth.uid == userId || isSuperadmin());
-      allow write: if request.auth != null && request.auth.uid == userId;
+      // El superadministrador puede leer los datos en modo supervisión, excluyendo /private
+      match /{subcollection}/{docId=**} {
+        allow read: if request.auth != null && (
+          request.auth.uid == userId ||
+          (isSuperadmin() && subcollection != 'private')
+        );
+        allow write: if request.auth != null && request.auth.uid == userId;
+      }
     }
 
     // Acceso para pruebas de conexión

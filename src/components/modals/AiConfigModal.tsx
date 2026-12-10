@@ -1,27 +1,62 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Key, Check, AlertCircle, X, ExternalLink, RefreshCw, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Sparkles, Key, Check, AlertCircle, X, ExternalLink, RefreshCw, Trash2, Eye, EyeOff, Cloud } from 'lucide-react';
+import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
+import { db } from '../../firebase';
 
 interface AiConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfigSaved?: () => void;
+  userUid?: string | null;
 }
 
-export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, onConfigSaved }) => {
+export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, onConfigSaved, userUid }) => {
   const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [loading, setLoading] = useState(false);
   const [statusLoading, setStatusLoading] = useState(true);
+  const [cloudSynced, setCloudSynced] = useState(false);
   const [serverStatus, setServerStatus] = useState<{ configured: boolean; source: string; model: string } | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      const stored = localStorage.getItem('gemini_api_key') || '';
-      setApiKey(stored);
-      fetchStatus();
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    let active = true;
+    const localStored = localStorage.getItem('gemini_api_key') || '';
+    setApiKey(localStored);
+    setMessage(null);
+
+    const loadCloudKey = async () => {
+      if (userUid) {
+        try {
+          const snap = await getDoc(doc(db, 'users', userUid, 'private', 'ai_config'));
+          if (active && snap.exists()) {
+            const cloudKey = String(snap.data()?.geminiApiKey || '').trim();
+            if (cloudKey) {
+              setCloudSynced(true);
+              if (cloudKey !== localStored) {
+                localStorage.setItem('gemini_api_key', cloudKey);
+                setApiKey(cloudKey);
+                if (onConfigSaved) onConfigSaved();
+              }
+            } else {
+              setCloudSynced(false);
+            }
+          } else if (active) {
+            setCloudSynced(false);
+          }
+        } catch {
+          if (active) setCloudSynced(false);
+        }
+      }
+      if (active) fetchStatus();
+    };
+
+    loadCloudKey();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, userUid]);
 
   const fetchStatus = async () => {
     setStatusLoading(true);
@@ -63,6 +98,23 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
         localStorage.removeItem('gemini_api_key');
       }
 
+      let savedInCloud = false;
+      if (userUid) {
+        try {
+          const ref = doc(db, 'users', userUid, 'private', 'ai_config');
+          if (cleanKey) {
+            await setDoc(ref, { geminiApiKey: cleanKey, updatedAt: new Date().toISOString() }, { merge: true });
+            savedInCloud = true;
+            setCloudSynced(true);
+          } else {
+            await deleteDoc(ref).catch(() => {});
+            setCloudSynced(false);
+          }
+        } catch (cloudErr) {
+          console.warn('No se pudo sincronizar la clave IA en Firestore:', cloudErr);
+        }
+      }
+
       try {
         await fetch('/api/ai/config', {
           method: 'POST',
@@ -76,8 +128,10 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
       setMessage({
         type: 'success',
         text: cleanKey 
-          ? '¡Clave de Gemini guardada con éxito! Las peticiones ahora usarán Gemini 2.5 Flash.' 
-          : 'Clave eliminada. El sistema utilizará el motor analítico local integrado.'
+          ? (savedInCloud
+              ? '¡Clave de Gemini guardada y sincronizada en tu cuenta! Estará disponible al iniciar sesión desde cualquier equipo o navegador.'
+              : '¡Clave de Gemini guardada en este navegador! Las peticiones ahora usarán Gemini 2.5 Flash.')
+          : 'Clave eliminada de tu cuenta y de este navegador. El sistema utilizará el motor analítico local integrado.'
       });
       await fetchStatus();
       if (onConfigSaved) onConfigSaved();
@@ -93,14 +147,22 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
     localStorage.removeItem('gemini_api_key');
     setLoading(true);
     try {
-      await fetch('/api/ai/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey: '' }),
-      });
+      if (userUid) {
+        await deleteDoc(doc(db, 'users', userUid, 'private', 'ai_config')).catch(() => {});
+        setCloudSynced(false);
+      }
+      try {
+        await fetch('/api/ai/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apiKey: '' }),
+        });
+      } catch {
+        // Optional backend sync
+      }
       setMessage({
         type: 'success',
-        text: 'Clave API eliminada. El sistema usará el motor analítico SRM integrado.'
+        text: 'Clave API eliminada de tu cuenta y navegador. El sistema usará el motor analítico SRM integrado.'
       });
       await fetchStatus();
       if (onConfigSaved) onConfigSaved();
@@ -205,8 +267,13 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
                 {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
-            <div className="flex items-center justify-between text-[11px] pt-1">
-              <span className="text-slate-400">Se guarda de forma segura en tu entorno local.</span>
+            <div className="flex items-center justify-between gap-2 text-[11px] pt-1 flex-wrap">
+              <span className="text-slate-500 inline-flex items-center gap-1">
+                <Cloud className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                {cloudSynced
+                  ? 'Sincronizada de forma privada en tu cuenta (disponible en cualquier equipo).'
+                  : 'Se guarda de forma privada en tu cuenta y en este navegador.'}
+              </span>
               <a
                 href="https://aistudio.google.com/app/apikey"
                 target="_blank"
@@ -246,7 +313,7 @@ export const AiConfigModal: React.FC<AiConfigModalProps> = ({ isOpen, onClose, o
                 </li>
               </ol>
               <p className="text-[10px] text-slate-500 pt-0.5">
-                Gratuita dentro de tu cuota personal; se guarda solo en tu navegador.
+                Gratuita dentro de tu cuota personal; sincronizada de forma privada en tu perfil para usarla en cualquier equipo o navegador.
               </p>
             </div>
 

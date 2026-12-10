@@ -620,6 +620,20 @@ export default function App() {
         };
 
         try {
+          // Sincronizar la API Key privada de Gemini del usuario desde Firestore
+          try {
+            const aiSnap = await getDoc(doc(db, 'users', liveUser.uid, 'private', 'ai_config'));
+            if (aiSnap.exists()) {
+              const cloudKey = String(aiSnap.data()?.geminiApiKey || '').trim();
+              if (cloudKey) {
+                localStorage.setItem('gemini_api_key', cloudKey);
+                setHasGeminiKey(true);
+              }
+            }
+          } catch {
+            // Si aún no existe o las reglas no se han desplegado, mantener estado local
+          }
+
           const userDocRef = doc(db, 'app_users', liveUser.uid);
           const userDocSnap = await getDoc(userDocRef);
 
@@ -680,6 +694,8 @@ export default function App() {
           setCheckingAppUser(false);
         }
       } else {
+        localStorage.removeItem('gemini_api_key');
+        setHasGeminiKey(false);
         setAppUser(null);
         setAllAppUsers([]);
         setSupervisedUid(null);
@@ -4291,14 +4307,19 @@ export default function App() {
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : 'bg-amber-50 text-amber-700 border-amber-200'
                               }`}>
-                              {hasGeminiKey ? '✓ Clave personal configurada' : 'Motor local (sin clave)'}
+                              {hasGeminiKey ? '✓ Clave personal sincronizada' : 'Motor local (sin clave)'}
                             </span>
+                            {hasGeminiKey && (
+                              <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                                ☁️ Guardada en tu cuenta
+                              </span>
+                            )}
                           </div>
                           <h4 className="font-bold text-slate-800 text-base mt-1.5">
                             Inteligencia Artificial (Google Gemini)
                           </h4>
                           <p className="text-slate-600 text-xs mt-1 max-w-2xl leading-relaxed">
-                            Cada usuario puede introducir su propia clave gratuita de <strong>Google AI Studio</strong> para usar su propia cuota en el autocompletado de fichas (textos, firmas de email y fotos de tarjetas), categorización UNSPSC e informes. La clave se guarda solo en tu navegador.
+                            Cada usuario puede introducir su propia clave gratuita de <strong>Google AI Studio</strong> para usar su cuota en el autocompletado de fichas (textos, firmas de email y fotos de tarjetas), categorización UNSPSC, pulido de minutas dictadas por voz e informes. Se guarda de forma privada en tu cuenta para que no tengas que volver a introducirla al cambiar de equipo o navegador.
                           </p>
                         </div>
                       </div>
@@ -5177,6 +5198,7 @@ export default function App() {
       <AiConfigModal
         isOpen={showAiConfigModal}
         onClose={() => setShowAiConfigModal(false)}
+        userUid={user?.uid}
         onConfigSaved={() => setHasGeminiKey(Boolean((localStorage.getItem('gemini_api_key') || '').trim()))}
       />
 
