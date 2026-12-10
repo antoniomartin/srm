@@ -4599,7 +4599,7 @@ export default function App() {
         }
         selectedContacto={
           isCreatingContacto
-            ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', telefonosAdicionales: [], email: '', emailsAdicionales: [], linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaConocido: [], empresasAnteriores: [], intereses: [], relacionesPersonales: [], empresaIds: [], fecha_creacion: '' })
+            ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', telefonosAdicionales: [], email: '', emailsAdicionales: [], linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaDestinoId: '', empresaConocido: [], empresasAnteriores: [], empresasAnterioresIds: [], intereses: [], relacionesPersonales: [], empresaIds: [], fecha_creacion: '' })
             : (contactos.find(c => c.id === selectedContId) || null)
         }
         selectedInteraccion={interacciones.find(i => i.id === selectedInterId) || null}

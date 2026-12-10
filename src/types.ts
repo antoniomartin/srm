@@ -160,6 +160,7 @@ export interface Contacto {
   cumpleanos?: string; // Formato YYYY-MM-DD
   foto?: string;
   empresasAnteriores?: string[];
+  empresasAnterioresIds?: string[];
   empresaConocido?: string[];
   intereses?: string[];
   relacionesPersonales?: RelacionContacto[];
@@ -169,6 +170,7 @@ export interface Contacto {
   fecha_creacion: string;
   estado: 'activo' | 'inactivo';
   motivoInactivo?: string;
+  empresaDestinoId?: string;
 }
 
 export type InteraccionTipo = 'reunion' | 'llamada' | 'email' | 'videollamada' | 'feria' | 'visita' | 'otro';

@@ -67,6 +67,11 @@ import { TagInput } from '../TagInput';
 import { ShareContactModal } from './ShareContactModal';
 import { AiAutofillBox, ExtractedContactoData } from '../AiAutofillBox';
 import type { ActiveFichaGuard } from '../FichasModales';
+import {
+  getContactoPreviousCompanies,
+  findEmpresaByName,
+  normalizeCompanyName,
+} from '../../utils/companyLinks';
 
 export interface ContactoDetailModalProps {
   guardRef?: React.MutableRefObject<ActiveFichaGuard | null>;
@@ -139,6 +144,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   );
   const [localEstado, setLocalEstado] = useState<'activo' | 'inactivo'>(selectedContacto?.estado || 'activo');
   const [localMotivoInactivo, setLocalMotivoInactivo] = useState(selectedContacto?.motivoInactivo || '');
+  const [localEmpresaDestinoId, setLocalEmpresaDestinoId] = useState(selectedContacto?.empresaDestinoId || '');
   const [localEmpresaConocido, setLocalEmpresaConocido] = useState<string[]>(
     Array.isArray(selectedContacto?.empresaConocido)
       ? selectedContacto.empresaConocido
@@ -148,6 +154,9 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   );
   const [localEmpresasAnteriores, setLocalEmpresasAnteriores] = useState<string[]>(
     selectedContacto?.empresasAnteriores || []
+  );
+  const [localEmpresasAnterioresIds, setLocalEmpresasAnterioresIds] = useState<string[]>(
+    selectedContacto?.empresasAnterioresIds || []
   );
   const [localIntereses, setLocalIntereses] = useState<string[]>(selectedContacto?.intereses || []);
   const [localRelacionesPersonales, setLocalRelacionesPersonales] = useState<RelacionContacto[]>(
@@ -277,6 +286,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     setLocalNotasHistorial(selectedContacto?.notasHistorial || []);
     setLocalEstado(selectedContacto?.estado || 'activo');
     setLocalMotivoInactivo(selectedContacto?.motivoInactivo || '');
+    setLocalEmpresaDestinoId(selectedContacto?.empresaDestinoId || '');
     setLocalEmpresaConocido(
       Array.isArray(selectedContacto?.empresaConocido)
         ? selectedContacto.empresaConocido
@@ -285,6 +295,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         : []
     );
     setLocalEmpresasAnteriores(selectedContacto?.empresasAnteriores || []);
+    setLocalEmpresasAnterioresIds(selectedContacto?.empresasAnterioresIds || []);
     setLocalIntereses(selectedContacto?.intereses || []);
     setLocalRelacionesPersonales(selectedContacto?.relacionesPersonales || []);
     setNewRelTipo('pareja');
@@ -365,8 +376,10 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     if (field === 'notas') setLocalNotas(value);
     if (field === 'estado') setLocalEstado(value);
     if (field === 'motivoInactivo') setLocalMotivoInactivo(value);
+    if (field === 'empresaDestinoId') setLocalEmpresaDestinoId(value);
     if (field === 'empresaConocido') setLocalEmpresaConocido(value);
     if (field === 'empresasAnteriores') setLocalEmpresasAnteriores(value);
+    if (field === 'empresasAnterioresIds') setLocalEmpresasAnterioresIds(value);
     if (field === 'intereses') setLocalIntereses(value);
     if (field === 'relacionesPersonales') setLocalRelacionesPersonales(value);
     if (field === 'tags') setLocalTags(value);
@@ -535,6 +548,71 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     return Array.from(tagsSet).sort();
   }, [contactos]);
 
+  const previousCompanyEntries = useMemo(
+    () =>
+      getContactoPreviousCompanies(
+        localEmpresasAnteriores,
+        localEmpresasAnterioresIds,
+        empresas
+      ),
+    [localEmpresasAnteriores, localEmpresasAnterioresIds, empresas]
+  );
+
+  const handleAddPreviousCompany = async (label: string, linkedEmpresa?: Empresa) => {
+    const trimmed = label.trim();
+    if (!trimmed && !linkedEmpresa) return;
+
+    const matched = linkedEmpresa || findEmpresaByName(trimmed, empresas);
+    const displayLabel = matched?.nombre || trimmed;
+    const normDisplay = normalizeCompanyName(displayLabel);
+
+    const nextNames = localEmpresasAnteriores.some(
+      (n) => normalizeCompanyName(n) === normDisplay
+    )
+      ? [...localEmpresasAnteriores]
+      : [...localEmpresasAnteriores, displayLabel];
+
+    const nextIds =
+      matched?.id && !localEmpresasAnterioresIds.includes(matched.id)
+        ? [...localEmpresasAnterioresIds, matched.id]
+        : [...localEmpresasAnterioresIds];
+
+    setLocalEmpresasAnteriores(nextNames);
+    setLocalEmpresasAnterioresIds(nextIds);
+
+    if (isCreating || !selectedContacto?.id) return;
+    await onUpdateContacto({
+      ...selectedContacto,
+      empresasAnteriores: nextNames,
+      empresasAnterioresIds: nextIds,
+    });
+  };
+
+  const handleRemovePreviousCompany = async (label: string, empresaId?: string) => {
+    const normLabel = normalizeCompanyName(label);
+    const matched = empresaId ? empresas.find((e) => e.id === empresaId) : findEmpresaByName(label, empresas);
+    const normMatched = matched ? normalizeCompanyName(matched.nombre) : '';
+
+    const nextNames = localEmpresasAnteriores.filter((n) => {
+      const normN = normalizeCompanyName(n);
+      return normN !== normLabel && (!normMatched || normN !== normMatched);
+    });
+    const targetId = empresaId || matched?.id;
+    const nextIds = targetId
+      ? localEmpresasAnterioresIds.filter((id) => id !== targetId)
+      : [...localEmpresasAnterioresIds];
+
+    setLocalEmpresasAnteriores(nextNames);
+    setLocalEmpresasAnterioresIds(nextIds);
+
+    if (isCreating || !selectedContacto?.id) return;
+    await onUpdateContacto({
+      ...selectedContacto,
+      empresasAnteriores: nextNames,
+      empresasAnterioresIds: nextIds,
+    });
+  };
+
   const handleAddTag = async (
     field: 'empresaConocido' | 'empresasAnteriores' | 'intereses' | 'tags',
     tag: string
@@ -601,8 +679,10 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         notasHistorial: finalNotasHistorial,
         estado: localEstado,
         motivoInactivo: localEstado === 'inactivo' ? localMotivoInactivo.trim() : '',
+        empresaDestinoId: localEstado === 'inactivo' ? localEmpresaDestinoId : '',
         empresaConocido: localEmpresaConocido,
         empresasAnteriores: localEmpresasAnteriores,
+        empresasAnterioresIds: localEmpresasAnterioresIds,
         intereses: localIntereses,
         relacionesPersonales: localRelacionesPersonales,
         tags: localTags,
@@ -1101,6 +1181,50 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                 </div>
               </div>
             )}
+
+            {localEstado === 'inactivo' && (localMotivoInactivo || '').toLowerCase().includes('cambio de empresa') && (
+              <div className="w-full pt-2 mt-1 border-t border-amber-200/70 flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-bold text-amber-900 uppercase shrink-0 flex items-center gap-1">
+                  <Building2 className="w-3 h-3 text-amber-700" /> Nueva empresa (destino):
+                </span>
+                <div className="flex-1 min-w-[220px] max-w-md">
+                  <SearchSelect
+                    placeholder="Asociar a proveedor existente en el SRM..."
+                    value={localEmpresaDestinoId || ''}
+                    onChange={(val) => {
+                      setLocalEmpresaDestinoId(val);
+                      if (!isCreating) handleInlineSave('empresaDestinoId', val);
+                    }}
+                    options={empresas
+                      .filter((e) => e.id && e.id !== localEmpresaId)
+                      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }))
+                      .map((e) => ({ value: e.id!, label: e.nombre, sublabel: e.tipo }))}
+                  />
+                </div>
+                {localEmpresaDestinoId && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenEmpresa?.(localEmpresaDestinoId)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-colors cursor-pointer"
+                    >
+                      <ExternalLink className="w-3 h-3" /> Abrir ficha
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocalEmpresaDestinoId('');
+                        handleInlineSave('empresaDestinoId', '');
+                      }}
+                      title="Desvincular empresa destino"
+                      className="text-xs text-slate-400 hover:text-rose-600 px-1.5 py-1 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Profile details grid */}
@@ -1519,28 +1643,55 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
             <div className="md:col-span-2 border-t border-slate-100 pt-4 mt-2">
               <label className="block text-xs font-bold text-slate-700 uppercase mb-1 flex items-center justify-between">
                 <span>Empresas anteriores del contacto</span>
-                <span className="text-[10px] text-slate-400 font-normal lowercase">(opcional)</span>
+                <span className="text-[10px] text-slate-400 font-normal lowercase">(vinculables con proveedores del SRM)</span>
               </label>
               <p className="text-[11px] text-slate-500 mb-2">
-                Añade empresas o puestos previos para mantener su trayectoria profesional completa.
+                Añade empresas o proveedores donde trabajó anteriormente. Si existen en el SRM, quedarán enlazados para navegar entre fichas.
               </p>
 
               <div className="flex flex-wrap gap-1.5 mb-2">
-                {localEmpresasAnteriores.map((tag, idx) => (
-                  <span
-                    key={idx}
-                    className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full text-xs font-medium border border-indigo-200"
-                  >
-                    <span>{tag}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveTag('empresasAnteriores', tag)}
-                      className="text-indigo-400 hover:text-indigo-900 font-bold ml-1 cursor-pointer"
+                {previousCompanyEntries.map((entry, idx) =>
+                  entry.isLinked && entry.empresa?.id ? (
+                    <span
+                      key={entry.empresa.id}
+                      className="inline-flex items-center gap-1.5 bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full text-xs font-semibold border border-indigo-200 shadow-2xs"
                     >
-                      ×
-                    </button>
-                  </span>
-                ))}
+                      <button
+                        type="button"
+                        onClick={() => onOpenEmpresa?.(entry.empresa!.id!)}
+                        title="Abrir ficha del proveedor en el SRM"
+                        className="inline-flex items-center gap-1 hover:text-indigo-950 hover:underline cursor-pointer"
+                      >
+                        <Building2 className="w-3 h-3 text-indigo-500 shrink-0" />
+                        <span>{entry.label}</span>
+                        <ExternalLink className="w-2.5 h-2.5 opacity-70 shrink-0" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePreviousCompany(entry.label, entry.empresa!.id)}
+                        title="Quitar empresa anterior"
+                        className="text-indigo-400 hover:text-indigo-900 font-bold ml-0.5 cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ) : (
+                    <span
+                      key={`${entry.label}-${idx}`}
+                      className="inline-flex items-center gap-1 bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full text-xs font-medium border border-slate-200"
+                    >
+                      <span>{entry.label}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePreviousCompany(entry.label)}
+                        title="Quitar empresa anterior"
+                        className="text-slate-400 hover:text-slate-900 font-bold ml-1 cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  )
+                )}
               </div>
 
               <div className="relative">
@@ -1553,24 +1704,27 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                       setShowEmpresasAnterioresSuggestions(true);
                     }}
                     onFocus={() => setShowEmpresasAnterioresSuggestions(true)}
+                    onBlur={() => {
+                      setTimeout(() => setShowEmpresasAnterioresSuggestions(false), 150);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         if (newEmpresasAnterioresInput.trim()) {
-                          handleAddTag('empresasAnteriores', newEmpresasAnterioresInput.trim());
+                          handleAddPreviousCompany(newEmpresasAnterioresInput.trim());
                           setNewEmpresasAnterioresInput('');
                           setShowEmpresasAnterioresSuggestions(false);
                         }
                       }
                     }}
-                    placeholder="Ej. Renault, Siemens, Telefónica..."
+                    placeholder="Buscar proveedor del SRM o escribir empresa..."
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-3 text-xs focus:bg-white focus:border-indigo-500 outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => {
                       if (newEmpresasAnterioresInput.trim()) {
-                        handleAddTag('empresasAnteriores', newEmpresasAnterioresInput.trim());
+                        handleAddPreviousCompany(newEmpresasAnterioresInput.trim());
                         setNewEmpresasAnterioresInput('');
                         setShowEmpresasAnterioresSuggestions(false);
                       }
@@ -1581,37 +1735,95 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                   </button>
                 </div>
 
-                {showEmpresasAnterioresSuggestions &&
-                  newEmpresasAnterioresInput.trim().length > 0 &&
-                  existingEmpresasAnterioresTags.filter(
-                    (tag) =>
-                      tag.toLowerCase().includes(newEmpresasAnterioresInput.toLowerCase()) &&
-                      !localEmpresasAnteriores.includes(tag)
-                  ).length > 0 && (
-                    <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-2 max-h-40 overflow-y-auto">
-                      <div className="text-[10px] font-bold text-slate-400 px-2 py-1 uppercase">Sugerencias:</div>
-                      {existingEmpresasAnterioresTags
-                        .filter(
-                          (tag) =>
-                            tag.toLowerCase().includes(newEmpresasAnterioresInput.toLowerCase()) &&
-                            !localEmpresasAnteriores.includes(tag)
-                        )
-                        .map((tag) => (
-                          <div
-                            key={tag}
-                            onClick={() => {
-                              handleAddTag('empresasAnteriores', tag);
-                              setNewEmpresasAnterioresInput('');
-                              setShowEmpresasAnterioresSuggestions(false);
-                            }}
-                            className="px-2 py-1.5 text-xs text-slate-700 hover:bg-indigo-50 hover:text-indigo-900 rounded-lg cursor-pointer flex items-center justify-between"
-                          >
-                            <span>{tag}</span>
-                            <span className="text-[10px] text-slate-400 font-medium">+ Añadir</span>
+                {showEmpresasAnterioresSuggestions && (() => {
+                  const q = normalizeCompanyName(newEmpresasAnterioresInput);
+                  const alreadyNorm = new Set(previousCompanyEntries.map((p) => normalizeCompanyName(p.label)));
+                  const alreadyIds = new Set(previousCompanyEntries.map((p) => p.empresa?.id).filter(Boolean) as string[]);
+
+                  const matchingEmpresas = empresas
+                    .filter((emp) => {
+                      if (!emp.id || alreadyIds.has(emp.id) || alreadyNorm.has(normalizeCompanyName(emp.nombre))) return false;
+                      if (emp.id === localEmpresaId || localEmpresaIds.includes(emp.id)) return false;
+                      if (!q) return true;
+                      return (
+                        normalizeCompanyName(emp.nombre).includes(q) ||
+                        normalizeCompanyName(emp.ciudad || '').includes(q) ||
+                        normalizeCompanyName(emp.nit || '').includes(q)
+                      );
+                    })
+                    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }))
+                    .slice(0, 8);
+
+                  const matchingTags = q
+                    ? existingEmpresasAnterioresTags.filter((tag) => {
+                        const normTag = normalizeCompanyName(tag);
+                        return (
+                          normTag.includes(q) &&
+                          !alreadyNorm.has(normTag) &&
+                          !matchingEmpresas.some((e) => normalizeCompanyName(e.nombre) === normTag)
+                        );
+                      })
+                    : [];
+
+                  if (matchingEmpresas.length === 0 && matchingTags.length === 0) return null;
+
+                  return (
+                    <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-2 max-h-52 overflow-y-auto">
+                      {matchingEmpresas.length > 0 && (
+                        <>
+                          <div className="text-[10px] font-bold text-indigo-600 px-2 py-1 uppercase flex items-center gap-1">
+                            <Building2 className="w-3 h-3" /> Proveedores en el SRM:
                           </div>
-                        ))}
+                          {matchingEmpresas.map((emp) => (
+                            <div
+                              key={emp.id}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleAddPreviousCompany(emp.nombre, emp);
+                                setNewEmpresasAnterioresInput('');
+                                setShowEmpresasAnterioresSuggestions(false);
+                              }}
+                              className="px-2 py-1.5 text-xs text-slate-800 hover:bg-indigo-50 hover:text-indigo-900 rounded-lg cursor-pointer flex items-center justify-between gap-2"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Building2 className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                <span className="font-semibold truncate">{emp.nombre}</span>
+                                {emp.ciudad && (
+                                  <span className="text-[10px] text-slate-400 truncate">· {emp.ciudad}</span>
+                                )}
+                              </div>
+                              <span className="text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 py-0.5 rounded font-semibold shrink-0">
+                                + Vincular
+                              </span>
+                            </div>
+                          ))}
+                        </>
+                      )}
+                      {matchingTags.length > 0 && (
+                        <>
+                          <div className="text-[10px] font-bold text-slate-400 px-2 py-1 uppercase mt-1">
+                            Otras empresas previas:
+                          </div>
+                          {matchingTags.map((tag) => (
+                            <div
+                              key={tag}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleAddPreviousCompany(tag);
+                                setNewEmpresasAnterioresInput('');
+                                setShowEmpresasAnterioresSuggestions(false);
+                              }}
+                              className="px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-50 rounded-lg cursor-pointer flex items-center justify-between"
+                            >
+                              <span>{tag}</span>
+                              <span className="text-[10px] text-slate-400 font-medium">+ Añadir</span>
+                            </div>
+                          ))}
+                        </>
+                      )}
                     </div>
-                  )}
+                  );
+                })()}
               </div>
             </div>
 

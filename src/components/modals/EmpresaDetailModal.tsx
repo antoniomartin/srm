@@ -20,6 +20,7 @@ import { checkVatVies } from '../../services/viesService';
 import { searchUnspscOnDemand, getUnspscSegmentsOnDemand } from '../../services/unspscService';
 import { AiAutofillBox, ExtractedEmpresaData } from '../AiAutofillBox';
 import type { ActiveFichaGuard } from '../FichasModales';
+import { getFormerContactosForEmpresa, getIncomingContactosForEmpresa } from '../../utils/companyLinks';
 
 const PAISES = [
   "España", "Portugal", "Francia", "Alemania", "Italia", "Reino Unido", 
@@ -1068,6 +1069,16 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   const contactosEmpresa = !isCreating && selectedEmpresa?.id ? contactos.filter(
     (c) => c.empresaId === selectedEmpresa.id || c.empresaIds?.includes(selectedEmpresa.id!)
   ) : [];
+
+  const formerContactosEmpresa = useMemo(
+    () => (!isCreating && selectedEmpresa?.id ? getFormerContactosForEmpresa(selectedEmpresa, contactos) : []),
+    [isCreating, selectedEmpresa, contactos]
+  );
+
+  const incomingContactosEmpresa = useMemo(
+    () => (!isCreating && selectedEmpresa?.id ? getIncomingContactosForEmpresa(selectedEmpresa, contactos) : []),
+    [isCreating, selectedEmpresa, contactos]
+  );
 
   const docsEmpresa = !isCreating && selectedEmpresa?.id ? documentos.filter((d) => d.empresaId === selectedEmpresa.id) : [];
 
@@ -2616,6 +2627,112 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               </div>
             )}
           </div>
+
+          {!isCreating && formerContactosEmpresa.length > 0 && (
+            <div className="border-t border-slate-150 pt-5">
+              <div className="flex items-center justify-between mb-2">
+                <div>
+                  <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+                    <span>🕰️ Trabajaron aquí anteriormente</span>
+                    <span className="text-[11px] font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                      {formerContactosEmpresa.length}
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400 font-normal mt-0.5">
+                    Contactos del SRM que tienen registrada esta empresa en su trayectoria profesional previa.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {formerContactosEmpresa.map((fc) => {
+                  const currentEmp = empresas.find((e) => e.id === fc.empresaId);
+                  return (
+                    <button
+                      key={fc.id}
+                      type="button"
+                      onClick={() => fc.id && onOpenContacto?.(fc.id)}
+                      className="flex items-center justify-between gap-3 p-3 bg-slate-50/70 hover:bg-indigo-50/60 border border-slate-200 hover:border-indigo-300 rounded-xl text-left transition-all cursor-pointer group"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
+                          {(fc.nombre || '?').trim().charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800 group-hover:text-indigo-700 truncate flex items-center gap-1.5">
+                            <span className="truncate">{fc.nombre}</span>
+                            {fc.estado === 'inactivo' && (
+                              <span className="text-[9px] px-1.5 py-0.2 bg-slate-200 text-slate-600 rounded font-semibold shrink-0">
+                                Inactivo
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {fc.cargo ? `${fc.cargo} · ` : ''}
+                            <span className="font-medium text-slate-600">
+                              {currentEmp?.nombre || 'Sin empresa actual'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!isCreating && incomingContactosEmpresa.length > 0 && (
+            <div className="border-t border-slate-150 pt-5">
+              <div className="flex items-center justify-between mb-2">
+                <div>
+                  <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
+                    <span>🔀 Registrados por cambio de empresa hacia aquí</span>
+                    <span className="text-[11px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                      {incomingContactosEmpresa.length}
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400 font-normal mt-0.5">
+                    Contactos inactivos en otro proveedor que pasaron a esta empresa.
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {incomingContactosEmpresa.map((ic) => {
+                  const prevEmp = empresas.find((e) => e.id === ic.empresaId);
+                  return (
+                    <button
+                      key={ic.id}
+                      type="button"
+                      onClick={() => ic.id && onOpenContacto?.(ic.id)}
+                      className="flex items-center justify-between gap-3 p-3 bg-amber-50/50 hover:bg-amber-50 border border-amber-200 hover:border-amber-300 rounded-xl text-left transition-all cursor-pointer group"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-800 font-bold text-xs flex items-center justify-center shrink-0">
+                          {(ic.nombre || '?').trim().charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800 group-hover:text-amber-900 truncate flex items-center gap-1.5">
+                            <span className="truncate">{ic.nombre}</span>
+                            <span className="text-[9px] px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded font-semibold shrink-0">
+                              Cambio de empresa
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {ic.cargo ? `${ic.cargo} · ` : ''}
+                            <span className="font-medium text-slate-600">
+                              Procede de: {prevEmp?.nombre || 'Sin empresa'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <ExternalLink className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Relaciones Fabricante / Distribuidor */}
           {(isFabricante || isDistribuidor) && (
