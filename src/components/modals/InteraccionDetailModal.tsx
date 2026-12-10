@@ -10,6 +10,7 @@ import { normalizePasosArray, deduplicateRepeatedTextBlock } from '../../utils/e
 import { SearchSelect } from '../SearchSelect';
 import { TagInput } from '../TagInput';
 import type { ActiveFichaGuard } from '../FichasModales';
+import { VoiceTextControls } from '../VoiceTextControls';
 
 export interface InteraccionDetailModalProps {
   guardRef?: React.MutableRefObject<ActiveFichaGuard | null>;
@@ -383,9 +384,16 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
 
               {/* Descripción */}
               <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 mb-1">
-                  <span>📝 Detalle o Minuta de la Interacción</span>
-                </label>
+                <div className="flex items-start justify-between gap-2 mb-1">
+                  <label className="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 pt-0.5">
+                    <span>📝 Detalle o Minuta de la Interacción</span>
+                  </label>
+                  <VoiceTextControls
+                    value={localDescripcion}
+                    onChange={setLocalDescripcion}
+                    fieldType="descripcion"
+                  />
+                </div>
                 <textarea
                   value={localDescripcion}
                   onChange={(e) => setLocalDescripcion(e.target.value)}
@@ -397,9 +405,16 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
 
               {/* Resolución */}
               <div>
-                <label className="block text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 mb-1">
-                  <span>🎯 Resolución / Conclusión final</span>
-                </label>
+                <div className="flex items-start justify-between gap-2 mb-1">
+                  <label className="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 pt-0.5">
+                    <span>🎯 Resolución / Conclusión final</span>
+                  </label>
+                  <VoiceTextControls
+                    value={localResolucion}
+                    onChange={setLocalResolucion}
+                    fieldType="resolucion"
+                  />
+                </div>
                 <textarea
                   value={localResolucion}
                   onChange={(e) => setLocalResolucion(e.target.value)}
@@ -760,9 +775,21 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 mb-1">
-                <span>📝 Detalle o Minuta de la Interacción</span>
-              </label>
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <label className="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 pt-0.5">
+                  <span>📝 Detalle o Minuta de la Interacción</span>
+                </label>
+                <VoiceTextControls
+                  value={localDescripcion}
+                  onChange={setLocalDescripcion}
+                  onCommit={(val) => {
+                    if (val !== selectedInteraccion.descripcion) {
+                      actualizarInteraccion({ descripcion: val });
+                    }
+                  }}
+                  fieldType="descripcion"
+                />
+              </div>
               <textarea
                 value={localDescripcion}
                 onChange={(e) => setLocalDescripcion(e.target.value)}
@@ -778,9 +805,21 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 mb-1">
-                <span>🎯 Resolución / Conclusión final</span>
-              </label>
+              <div className="flex items-start justify-between gap-2 mb-1">
+                <label className="text-xs font-bold text-slate-600 uppercase flex items-center gap-1.5 pt-0.5">
+                  <span>🎯 Resolución / Conclusión final</span>
+                </label>
+                <VoiceTextControls
+                  value={localResolucion}
+                  onChange={setLocalResolucion}
+                  onCommit={(val) => {
+                    if (val !== (selectedInteraccion.resolucion || '')) {
+                      actualizarInteraccion({ resolucion: val });
+                    }
+                  }}
+                  fieldType="resolucion"
+                />
+              </div>
               <textarea
                 value={localResolucion}
                 onChange={(e) => setLocalResolucion(e.target.value)}

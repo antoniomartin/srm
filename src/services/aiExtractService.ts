@@ -264,3 +264,61 @@ export async function extractEntityWithAI(params: {
       : 'Datos básicos extraídos con el motor local. Configura tu clave API de Gemini para extracción completa (incluyendo imágenes y direcciones).',
   };
 }
+
+export async function polishInteractionTextWithAI(
+  rawText: string,
+  fieldType: 'descripcion' | 'resolucion'
+): Promise<{ text: string; error?: string }> {
+  const cleanInput = (rawText || '').trim();
+  if (!cleanInput) return { text: cleanInput };
+
+  const storedKey = (localStorage.getItem('gemini_api_key') || '').trim();
+  if (!storedKey) {
+    return {
+      text: cleanInput,
+      error: 'Configura tu API Key de Gemini en Ajustes para usar el pulido con IA.',
+    };
+  }
+
+  const roleContext =
+    fieldType === 'descripcion'
+      ? 'una minuta o detalle de reunión/llamada comercial con un proveedor'
+      : 'la resolución o conclusión final de una interacción con un proveedor';
+
+  const systemPrompt = `Eres un asistente de redacción ejecutiva para un SRM (Supplier Relationship Management).
+Tu tarea es limpiar, puntuar y redactar de forma clara y profesional ${roleContext}, posiblemente dictada por voz.
+REGLAS ESTRICTAS:
+1. Mantén 100 % la información original: NO inventes ni añadas datos, fechas, importes ni nombres que no estén en el texto.
+2. Elimina muletillas orales ("eh", "pues", "o sea", repeticiones) y corrige ortografía y puntuación en español.
+3. Si hay varios puntos distintos, puedes organizarlos en viñetas claras ("• ...") o párrafos breves.
+4. Responde únicamente con el texto redactado final, sin comentarios introductorios ni comillas.`;
+
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  for (const model of models) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(storedKey)}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: cleanInput }] }],
+          generationConfig: { temperature: 0.2 },
+        }),
+      });
+      if (!res.ok) continue;
+      const payload = await res.json();
+      const out = (payload?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+      if (out) {
+        return { text: out };
+      }
+    } catch {
+      // try next model
+    }
+  }
+
+  return {
+    text: cleanInput,
+    error: 'Gemini no pudo responder en este momento; se mantiene el texto original.',
+  };
+}
