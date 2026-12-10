@@ -165,6 +165,8 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   const [newRelTipo, setNewRelTipo] = useState<RelacionPersonalTipo>('pareja');
   const [newRelEtiqueta, setNewRelEtiqueta] = useState('');
   const [newRelNombre, setNewRelNombre] = useState('');
+  const [newRelContactoId, setNewRelContactoId] = useState('');
+  const [showRelContactoSuggestions, setShowRelContactoSuggestions] = useState(false);
   const [newRelFecha, setNewRelFecha] = useState('');
   const [newRelNotas, setNewRelNotas] = useState('');
   const [localTags, setLocalTags] = useState<string[]>(selectedContacto?.tags || []);
@@ -301,6 +303,8 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     setNewRelTipo('pareja');
     setNewRelEtiqueta('');
     setNewRelNombre('');
+    setNewRelContactoId('');
+    setShowRelContactoSuggestions(false);
     setNewRelFecha('');
     setNewRelNotas('');
     setLocalTags(selectedContacto?.tags || []);
@@ -399,6 +403,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
       id: `rel_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       tipo: newRelTipo,
       nombre: nombreTrim,
+      ...(newRelContactoId ? { contactoId: newRelContactoId } : {}),
       ...(newRelTipo === 'otro' && newRelEtiqueta.trim()
         ? { etiquetaPersonalizada: newRelEtiqueta.trim() }
         : {}),
@@ -408,6 +413,8 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     handleInlineSave('relacionesPersonales', [...localRelacionesPersonales, item]);
     setNewRelEtiqueta('');
     setNewRelNombre('');
+    setNewRelContactoId('');
+    setShowRelContactoSuggestions(false);
     setNewRelFecha('');
     setNewRelNotas('');
   };
@@ -802,6 +809,27 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
       if (guardRef) guardRef.current = null;
     };
   });
+
+  const reverseRelacionesPersonales = useMemo(() => {
+    if (isCreating || !selectedContacto?.id) return [];
+    const directLinkedIds = new Set(
+      localRelacionesPersonales.map((r) => r.contactoId).filter(Boolean) as string[]
+    );
+    const results: { contacto: Contacto; label: string; emoji: string }[] = [];
+    for (const c of contactos) {
+      if (!c.id || c.id === selectedContacto.id || directLinkedIds.has(c.id)) continue;
+      const match = (c.relacionesPersonales || []).find((r) => r.contactoId === selectedContacto.id);
+      if (match) {
+        const meta = RELACION_TIPO_OPTIONS.find((o) => o.value === match.tipo) || RELACION_TIPO_OPTIONS[6];
+        const label =
+          match.tipo === 'otro' && match.etiquetaPersonalizada
+            ? match.etiquetaPersonalizada
+            : meta.label;
+        results.push({ contacto: c, label, emoji: meta.emoji });
+      }
+    }
+    return results;
+  }, [isCreating, selectedContacto?.id, contactos, localRelacionesPersonales]);
 
   if (!selectedContacto && !isCreating) return null;
 
@@ -1948,17 +1976,43 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                       ? rel.etiquetaPersonalizada
                       : meta.label;
                     const age = computeAge(rel.fechaNacimiento);
+                    const linkedContacto = rel.contactoId
+                      ? contactos.find((c) => c.id === rel.contactoId)
+                      : undefined;
                     return (
                       <div
                         key={rel.id}
-                        className="inline-flex items-center gap-2 bg-rose-50/70 text-slate-800 px-3 py-1.5 rounded-xl text-xs border border-rose-200/80 shadow-2xs"
+                        className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs border shadow-2xs ${
+                          linkedContacto
+                            ? 'bg-indigo-50/70 text-slate-800 border-indigo-200'
+                            : 'bg-rose-50/70 text-slate-800 border-rose-200/80'
+                        }`}
                       >
                         <span aria-hidden="true">{meta.emoji}</span>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-[10px] font-bold uppercase tracking-wide text-rose-700 bg-white px-1.5 py-0.5 rounded border border-rose-100">
+                          <span
+                            className={`text-[10px] font-bold uppercase tracking-wide bg-white px-1.5 py-0.5 rounded border ${
+                              linkedContacto
+                                ? 'text-indigo-700 border-indigo-100'
+                                : 'text-rose-700 border-rose-100'
+                            }`}
+                          >
                             {displayLabel}
                           </span>
-                          <span className="font-bold text-slate-900">{rel.nombre}</span>
+                          {linkedContacto?.id ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenContacto?.(linkedContacto.id!)}
+                              title="Abrir ficha del contacto en el SRM"
+                              className="inline-flex items-center gap-1 font-bold text-indigo-800 hover:text-indigo-950 hover:underline cursor-pointer"
+                            >
+                              <User className="w-3 h-3 shrink-0" />
+                              <span>{linkedContacto.nombre || rel.nombre}</span>
+                              <ExternalLink className="w-2.5 h-2.5 opacity-70 shrink-0" />
+                            </button>
+                          ) : (
+                            <span className="font-bold text-slate-900">{rel.nombre}</span>
+                          )}
                           {rel.fechaNacimiento && (
                             <span className="text-[11px] text-slate-500 font-medium">
                               ({age !== null ? `${age} años · ` : ''}{rel.fechaNacimiento})
@@ -1982,6 +2036,28 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {reverseRelacionesPersonales.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase mr-1">
+                    Vinculado desde:
+                  </span>
+                  {reverseRelacionesPersonales.map(({ contacto: rc, label, emoji }) => (
+                    <button
+                      key={rc.id}
+                      type="button"
+                      onClick={() => rc.id && onOpenContacto?.(rc.id)}
+                      title={`Abrir ficha de ${rc.nombre}`}
+                      className="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-800 px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 hover:border-indigo-200 transition-colors cursor-pointer"
+                    >
+                      <span aria-hidden="true">{emoji}</span>
+                      <span className="font-bold">{rc.nombre}</span>
+                      <span className="text-[10px] text-slate-400">({label})</span>
+                      <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                    </button>
+                  ))}
                 </div>
               )}
 
@@ -2012,20 +2088,82 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                   </div>
                 )}
 
-                <div className={newRelTipo === 'otro' ? 'sm:col-span-3' : 'sm:col-span-3'}>
+                <div className={`relative ${newRelTipo === 'otro' ? 'sm:col-span-3' : 'sm:col-span-3'}`}>
                   <input
                     type="text"
                     value={newRelNombre}
-                    onChange={(e) => setNewRelNombre(e.target.value)}
+                    onChange={(e) => {
+                      setNewRelNombre(e.target.value);
+                      if (newRelContactoId) setNewRelContactoId('');
+                      setShowRelContactoSuggestions(true);
+                    }}
+                    onFocus={() => setShowRelContactoSuggestions(true)}
+                    onBlur={() => setTimeout(() => setShowRelContactoSuggestions(false), 150)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         handleAddRelacionPersonal();
                       }
                     }}
-                    placeholder="Nombre (ej. Laura, Mateo...)"
-                    className="w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs focus:border-indigo-500 outline-none"
+                    placeholder="Nombre o buscar contacto SRM..."
+                    className={`w-full bg-white border rounded-lg py-1.5 px-2.5 text-xs focus:border-indigo-500 outline-none ${
+                      newRelContactoId ? 'border-indigo-400 bg-indigo-50/30 font-semibold text-indigo-900' : 'border-slate-200'
+                    }`}
                   />
+                  {showRelContactoSuggestions && (() => {
+                    const q = newRelNombre.trim().toLowerCase();
+                    const matches = contactos
+                      .filter((c) => {
+                        if (!c.id || c.id === selectedContacto?.id) return false;
+                        if (!q) return true;
+                        const empName = empresas.find((e) => e.id === c.empresaId)?.nombre || '';
+                        return (
+                          c.nombre.toLowerCase().includes(q) ||
+                          (c.cargo || '').toLowerCase().includes(q) ||
+                          empName.toLowerCase().includes(q)
+                        );
+                      })
+                      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }))
+                      .slice(0, 7);
+
+                    if (matches.length === 0) return null;
+
+                    return (
+                      <div className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 max-h-48 overflow-y-auto min-w-[240px]">
+                        <div className="text-[10px] font-bold text-indigo-600 px-2 py-1 uppercase flex items-center gap-1">
+                          <User className="w-3 h-3" /> Contactos en el SRM:
+                        </div>
+                        {matches.map((c) => {
+                          const empName = empresas.find((e) => e.id === c.empresaId)?.nombre;
+                          return (
+                            <div
+                              key={c.id}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setNewRelNombre(c.nombre);
+                                setNewRelContactoId(c.id!);
+                                if (c.cumpleanos && !newRelFecha) setNewRelFecha(c.cumpleanos);
+                                setShowRelContactoSuggestions(false);
+                              }}
+                              className="px-2 py-1.5 text-xs text-slate-800 hover:bg-indigo-50 rounded-lg cursor-pointer flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-semibold truncate">{c.nombre}</div>
+                                {(c.cargo || empName) && (
+                                  <div className="text-[10px] text-slate-400 truncate">
+                                    {[c.cargo, empName].filter(Boolean).join(' · ')}
+                                  </div>
+                                )}
+                              </div>
+                              <span className="text-[10px] text-indigo-600 font-semibold shrink-0">
+                                + Vincular
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="sm:col-span-2">

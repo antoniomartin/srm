@@ -135,6 +135,7 @@ export interface RelacionContacto {
   tipo: RelacionPersonalTipo;
   etiquetaPersonalizada?: string;
   nombre: string;
+  contactoId?: string;
   fechaNacimiento?: string; // YYYY-MM-DD
   notas?: string;
 }
