@@ -13,6 +13,14 @@ export const APP_VERSION_INFO = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.1.2',
+    date: '2026-12-11',
+    title: 'Barra lateral fija y siempre visible',
+    highlights: [
+      'Fijada la barra lateral izquierda al viewport (fixed + h-dvh + scroll interno) para evitar que se recorte o desaparezca la parte superior al hacer scroll o abrir fichas.',
+    ],
+  },
+  {
     version: '1.1.1',
     date: '2026-12-11',
     title: 'Mejora en cambio de empresa de contactos',

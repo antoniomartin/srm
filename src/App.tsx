@@ -3310,9 +3310,9 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100/70 text-slate-800 font-sans flex flex-col md:flex-row">
       {/* ─── 1. SLIM SIDEBAR (Menú lateral izquierdo - mínimo imprescindible: 64px) ─── */}
-      <aside className="hidden md:flex flex-col items-center justify-between w-16 bg-slate-950 border-r border-slate-850 py-3.5 px-2 shrink-0 z-[70] select-none h-screen sticky top-0 shadow-lg">
+      <aside className="hidden md:flex flex-col items-center justify-between w-16 bg-slate-950 border-r border-slate-850 py-2.5 px-2 shrink-0 z-[70] select-none md:fixed md:top-0 md:left-0 md:bottom-0 md:h-dvh overflow-y-auto overflow-x-hidden shadow-lg">
         {/* Top: Logo & Main Navigation */}
-        <div className="flex flex-col items-center gap-1.5 w-full">
+        <div className="flex flex-col items-center gap-1 w-full">
           {/* Logo */}
           <div
             onClick={() => handleNavClick('empresas')}
@@ -3325,7 +3325,7 @@ export default function App() {
           {/* Quick Create + button */}
           <button
             onClick={handleCreateNav}
-            className="w-10 h-10 mt-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-md shadow-indigo-950/50 transition-all cursor-pointer hover:scale-105"
+            className="w-9 h-9 mt-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-md shadow-indigo-950/50 transition-all cursor-pointer hover:scale-105 shrink-0"
             title={`Nuevo ${currentTab === 'empresas' ? 'Proveedor' : currentTab === 'contactos' ? 'Contacto' : 'Registro'}`}
           >
             <Plus className="w-5 h-5" />
@@ -3588,7 +3588,7 @@ export default function App() {
       </header>
 
       {/* ─── 3. MAIN WORKSPACE AREA ─── */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen pb-16 md:pb-6">
+      <div className="flex-1 md:pl-16 flex flex-col min-w-0 min-h-screen pb-16 md:pb-6">
         {updateAvailable && (
           <div className="bg-indigo-600 text-white px-4 py-2 text-xs font-medium flex items-center justify-between gap-3 shadow-sm">
             <span>
