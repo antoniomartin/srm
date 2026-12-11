@@ -3316,7 +3316,7 @@ export default function App() {
           <div
             onClick={() => handleNavClick('empresas')}
             className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center p-1.5 shadow-md shadow-indigo-950/60 text-white shrink-0 cursor-pointer hover:scale-105 transition-all"
-            title={`Nexora SRM v${APP_VERSION_INFO.version} — Proveedores`}
+            title={`Enibond SRM v${APP_VERSION_INFO.version} — Proveedores`}
           >
             <Logo className="w-6 h-6" />
           </div>
@@ -3522,7 +3522,7 @@ export default function App() {
           <div className="w-7 h-7 bg-indigo-600 rounded-lg flex items-center justify-center p-1 text-white">
             <Logo className="w-4 h-4" />
           </div>
-          <span className="font-extrabold text-sm text-white">Nexora</span>
+          <span className="font-extrabold text-sm text-white">Enibond</span>
           <span className="text-[10px] font-bold text-indigo-300 bg-indigo-950/80 border border-indigo-800/70 px-1.5 py-0.5 rounded">
             v{APP_VERSION_INFO.version}
           </span>
@@ -3591,7 +3591,7 @@ export default function App() {
         {updateAvailable && (
           <div className="bg-indigo-600 text-white px-4 py-2 text-xs font-medium flex items-center justify-between gap-3 shadow-sm">
             <span>
-              🚀 Hay una nueva versión disponible de <strong>Nexora SRM (v{updateAvailable.version})</strong>.
+              🚀 Hay una nueva versión disponible de <strong>Enibond SRM (v{updateAvailable.version})</strong>.
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button

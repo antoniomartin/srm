@@ -15,7 +15,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '1.0.0',
     date: '2026-12-10',
-    title: 'Lanzamiento oficial de SRM Aura v1.0.0',
+    title: 'Lanzamiento oficial de Enibond SRM v1.0.0',
     highlights: [
       'Gestión integral de proveedores: homologación, evaluación OTIF/Calidad/Flexibilidad, VIES, UNSPSC y sedes secundarias.',
       'Mapa geográfico interactivo (Leaflet/OpenStreetMap) con geocodificación automática, respaldo por ciudad y ubicación manual.',

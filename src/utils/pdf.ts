@@ -572,7 +572,7 @@ const createPdfLayout = (runningTitle: string, accentColor: Rgb): PdfLayoutCtx =
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7.5);
         doc.setTextColor(...PALETTE.white);
-        doc.text('SRM AURA', M, 7.2);
+        doc.text('ENIBOND SRM', M, 7.2);
 
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(203, 213, 225);
@@ -605,7 +605,7 @@ const finalizeFooters = (ctx: PdfLayoutCtx, subjectName: string) => {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(...PALETTE.slate400);
-    doc.text(`SRM Aura · ${safeSubject} · Generado el ${cleanPdfText(dateStr)}`, M, H - 6.3);
+    doc.text(`Enibond SRM · ${safeSubject} · Generado el ${cleanPdfText(dateStr)}`, M, H - 6.3);
     doc.setFont('helvetica', 'bold');
     doc.text(`Página ${p} de ${totalPages}`, W - M, H - 6.3, { align: 'right' });
   }
@@ -1299,7 +1299,7 @@ export const generateCompanyReportPDF = async (
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(165, 180, 252); // indigo-300
-  doc.text('FICHA EJECUTIVA DE PROVEEDOR · SRM AURA', M, 8.5);
+  doc.text('FICHA EJECUTIVA DE PROVEEDOR · ENIBOND SRM', M, 8.5);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(17);
@@ -1845,7 +1845,7 @@ export const generateContactReportPDF = async (
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(199, 210, 254);
-  doc.text('FICHA EJECUTIVA DE CONTACTO · SRM AURA', textStartX, 8.5);
+  doc.text('FICHA EJECUTIVA DE CONTACTO · ENIBOND SRM', textStartX, 8.5);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16.5);

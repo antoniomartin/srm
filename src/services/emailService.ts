@@ -244,19 +244,19 @@ export async function sendTestEmail(
 export function getAppsScriptTemplate(secret = DEFAULT_EMAIL_SECRET): string {
   const safeSecret = (secret || DEFAULT_EMAIL_SECRET).replace(/'/g, "\\'");
   return `// =========================================================================
-// SERVICIO DE CORREO PARA SRM AURA (Google Apps Script - Gratis con Gmail)
+// SERVICIO DE CORREO PARA ENIBOND SRM (Google Apps Script - Gratis con Gmail)
 // =========================================================================
 // 1. Pega este código en https://script.google.com (Nuevo proyecto)
 // 2. Pulsa "Implementar" -> "Nueva implementación" -> "Aplicación web"
 // 3. Ejecutar como: "Yo (${SUPERADMIN_EMAIL})"
 // 4. Quién tiene acceso: "Cualquier persona"
 // 5. Copia la URL resultante (https://script.google.com/macros/s/.../exec)
-//    y pégala en el Panel de Supervisión de SRM Aura.
+//    y pégala en el Panel de Supervisión de Enibond SRM.
 // =========================================================================
 
 var SECRET_TOKEN = '${safeSecret}';
 var SUPERADMIN_EMAIL = '${SUPERADMIN_EMAIL}';
-var APP_NAME = 'SRM Aura';
+var APP_NAME = 'Enibond SRM';
 
 function doPost(e) {
   try {
