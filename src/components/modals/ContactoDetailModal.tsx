@@ -145,6 +145,13 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
   const [localEstado, setLocalEstado] = useState<'activo' | 'inactivo'>(selectedContacto?.estado || 'activo');
   const [localMotivoInactivo, setLocalMotivoInactivo] = useState(selectedContacto?.motivoInactivo || '');
   const [localEmpresaDestinoId, setLocalEmpresaDestinoId] = useState(selectedContacto?.empresaDestinoId || '');
+  const [localEmpresaDestinoNombre, setLocalEmpresaDestinoNombre] = useState(
+    selectedContacto?.empresaDestinoNombre ||
+      (selectedContacto?.empresaDestinoId
+        ? empresas.find((e) => e.id === selectedContacto.empresaDestinoId)?.nombre || ''
+        : '')
+  );
+  const [showDestinoSuggestions, setShowDestinoSuggestions] = useState(false);
   const [localEmpresaConocido, setLocalEmpresaConocido] = useState<string[]>(
     Array.isArray(selectedContacto?.empresaConocido)
       ? selectedContacto.empresaConocido
@@ -289,6 +296,13 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     setLocalEstado(selectedContacto?.estado || 'activo');
     setLocalMotivoInactivo(selectedContacto?.motivoInactivo || '');
     setLocalEmpresaDestinoId(selectedContacto?.empresaDestinoId || '');
+    setLocalEmpresaDestinoNombre(
+      selectedContacto?.empresaDestinoNombre ||
+        (selectedContacto?.empresaDestinoId
+          ? empresas.find((e) => e.id === selectedContacto.empresaDestinoId)?.nombre || ''
+          : '')
+    );
+    setShowDestinoSuggestions(false);
     setLocalEmpresaConocido(
       Array.isArray(selectedContacto?.empresaConocido)
         ? selectedContacto.empresaConocido
@@ -381,6 +395,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
     if (field === 'estado') setLocalEstado(value);
     if (field === 'motivoInactivo') setLocalMotivoInactivo(value);
     if (field === 'empresaDestinoId') setLocalEmpresaDestinoId(value);
+    if (field === 'empresaDestinoNombre') setLocalEmpresaDestinoNombre(value);
     if (field === 'empresaConocido') setLocalEmpresaConocido(value);
     if (field === 'empresasAnteriores') setLocalEmpresasAnteriores(value);
     if (field === 'empresasAnterioresIds') setLocalEmpresasAnterioresIds(value);
@@ -687,6 +702,7 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
         estado: localEstado,
         motivoInactivo: localEstado === 'inactivo' ? localMotivoInactivo.trim() : '',
         empresaDestinoId: localEstado === 'inactivo' ? localEmpresaDestinoId : '',
+        empresaDestinoNombre: localEstado === 'inactivo' ? localEmpresaDestinoNombre.trim() : '',
         empresaConocido: localEmpresaConocido,
         empresasAnteriores: localEmpresasAnteriores,
         empresasAnterioresIds: localEmpresasAnterioresIds,
@@ -1215,36 +1231,130 @@ export const ContactoDetailModal: React.FC<ContactoDetailModalProps> = ({
                 <span className="text-[10px] font-bold text-amber-900 uppercase shrink-0 flex items-center gap-1">
                   <Building2 className="w-3 h-3 text-amber-700" /> Nueva empresa (destino):
                 </span>
-                <div className="flex-1 min-w-[220px] max-w-md">
-                  <SearchSelect
-                    placeholder="Asociar a proveedor existente en el SRM..."
-                    value={localEmpresaDestinoId || ''}
-                    onChange={(val) => {
-                      setLocalEmpresaDestinoId(val);
-                      if (!isCreating) handleInlineSave('empresaDestinoId', val);
+                <div className="relative flex-1 min-w-[220px] max-w-md">
+                  <input
+                    type="text"
+                    value={localEmpresaDestinoNombre}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setLocalEmpresaDestinoNombre(val);
+                      if (localEmpresaDestinoId) setLocalEmpresaDestinoId('');
+                      setShowDestinoSuggestions(true);
                     }}
-                    options={empresas
-                      .filter((e) => e.id && e.id !== localEmpresaId)
-                      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }))
-                      .map((e) => ({ value: e.id!, label: e.nombre, sublabel: e.tipo }))}
+                    onFocus={() => setShowDestinoSuggestions(true)}
+                    onBlur={() => {
+                      setTimeout(() => setShowDestinoSuggestions(false), 150);
+                      const trimmed = localEmpresaDestinoNombre.trim();
+                      const matched = trimmed ? findEmpresaByName(trimmed, empresas.filter((e) => e.id !== localEmpresaId)) : undefined;
+                      const nextId = matched?.id || localEmpresaDestinoId || '';
+                      const nextName = matched?.nombre || trimmed;
+                      if (nextId !== localEmpresaDestinoId) setLocalEmpresaDestinoId(nextId);
+                      if (nextName !== localEmpresaDestinoNombre) setLocalEmpresaDestinoNombre(nextName);
+                      if (!isCreating && selectedContacto?.id) {
+                        onUpdateContacto({
+                          ...selectedContacto,
+                          empresaDestinoId: nextId,
+                          empresaDestinoNombre: nextName,
+                        });
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        (e.target as HTMLInputElement).blur();
+                      }
+                    }}
+                    placeholder="Buscar proveedor del SRM o escribir empresa libre..."
+                    className={`w-full bg-white border rounded-lg py-1.5 px-2.5 text-xs focus:border-indigo-500 outline-none ${
+                      localEmpresaDestinoId
+                        ? 'border-indigo-300 text-indigo-900 font-semibold'
+                        : 'border-slate-200 text-slate-800'
+                    }`}
                   />
+                  {showDestinoSuggestions && (() => {
+                    const q = normalizeCompanyName(localEmpresaDestinoNombre);
+                    const matches = empresas
+                      .filter((e) => {
+                        if (!e.id || e.id === localEmpresaId) return false;
+                        if (!q) return true;
+                        return (
+                          normalizeCompanyName(e.nombre).includes(q) ||
+                          normalizeCompanyName(e.ciudad || '').includes(q) ||
+                          normalizeCompanyName(e.nit || '').includes(q)
+                        );
+                      })
+                      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }))
+                      .slice(0, 7);
+
+                    if (matches.length === 0) return null;
+
+                    return (
+                      <div className="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg p-1.5 max-h-48 overflow-y-auto">
+                        <div className="text-[10px] font-bold text-indigo-600 px-2 py-1 uppercase flex items-center gap-1">
+                          <Building2 className="w-3 h-3" /> Proveedores en el SRM:
+                        </div>
+                        {matches.map((emp) => (
+                          <div
+                            key={emp.id}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setLocalEmpresaDestinoId(emp.id!);
+                              setLocalEmpresaDestinoNombre(emp.nombre);
+                              setShowDestinoSuggestions(false);
+                              if (!isCreating && selectedContacto?.id) {
+                                onUpdateContacto({
+                                  ...selectedContacto,
+                                  empresaDestinoId: emp.id!,
+                                  empresaDestinoNombre: emp.nombre,
+                                });
+                              }
+                            }}
+                            className="px-2 py-1.5 text-xs text-slate-800 hover:bg-indigo-50 rounded-lg cursor-pointer flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-semibold truncate">{emp.nombre}</div>
+                              {emp.ciudad && (
+                                <div className="text-[10px] text-slate-400 truncate">{emp.ciudad}</div>
+                              )}
+                            </div>
+                            <span className="text-[10px] text-indigo-600 font-semibold shrink-0">
+                              + Vincular
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
-                {localEmpresaDestinoId && (
+                {(localEmpresaDestinoId || localEmpresaDestinoNombre.trim()) && (
                   <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onOpenEmpresa?.(localEmpresaDestinoId)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-colors cursor-pointer"
-                    >
-                      <ExternalLink className="w-3 h-3" /> Abrir ficha
-                    </button>
+                    {localEmpresaDestinoId ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenEmpresa?.(localEmpresaDestinoId)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition-colors cursor-pointer"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Abrir ficha
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-semibold text-amber-800 bg-amber-100/80 border border-amber-200 px-2 py-0.5 rounded-md">
+                        Empresa externa
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
                         setLocalEmpresaDestinoId('');
-                        handleInlineSave('empresaDestinoId', '');
+                        setLocalEmpresaDestinoNombre('');
+                        if (!isCreating && selectedContacto?.id) {
+                          onUpdateContacto({
+                            ...selectedContacto,
+                            empresaDestinoId: '',
+                            empresaDestinoNombre: '',
+                          });
+                        }
                       }}
-                      title="Desvincular empresa destino"
+                      title="Quitar empresa destino"
                       className="text-xs text-slate-400 hover:text-rose-600 px-1.5 py-1 cursor-pointer"
                     >
                       ✕

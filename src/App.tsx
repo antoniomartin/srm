@@ -43,6 +43,7 @@ import { ImportAgendaModal, ImportAgendaResult } from './components/modals/Impor
 import { DataQualityPanel } from './components/DataQualityPanel';
 import { DuplicateSuppliersPanel } from './components/DuplicateSuppliersPanel';
 import { findDuplicateEmpresa } from './utils/companyDuplicates';
+import { isContactLeftByCompanyChange } from './utils/companyLinks';
 import { Pagination } from './components/Pagination';
 import { PendingApprovalView } from './components/PendingApprovalView';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
@@ -4064,7 +4065,7 @@ export default function App() {
                         <CompanyCard
                           key={emp.id}
                           empresa={emp}
-                          contactCount={contactos.filter(c => c.empresaId === emp.id || c.empresaIds?.includes(emp.id!)).length}
+                          contactCount={contactos.filter(c => (c.empresaId === emp.id || c.empresaIds?.includes(emp.id!)) && !isContactLeftByCompanyChange(c)).length}
                           score={scores[emp.id!] || { nivel: 'gris', label: 'Sin datos', dias: null }}
                           selectedTags={selectedEmpresaTags}
                           onTagClick={(tag) => setSelectedEmpresaTags(prev => prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag])}
@@ -4961,7 +4962,7 @@ export default function App() {
         }
         selectedContacto={
           isCreatingContacto
-            ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', telefonosAdicionales: [], email: '', emailsAdicionales: [], linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaDestinoId: '', empresaConocido: [], empresasAnteriores: [], empresasAnterioresIds: [], intereses: [], relacionesPersonales: [], empresaIds: [], fecha_creacion: '' })
+            ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', telefonosAdicionales: [], email: '', emailsAdicionales: [], linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaDestinoId: '', empresaDestinoNombre: '', empresaConocido: [], empresasAnteriores: [], empresasAnterioresIds: [], intereses: [], relacionesPersonales: [], empresaIds: [], fecha_creacion: '' })
             : (contactos.find(c => c.id === selectedContId) || null)
         }
         selectedInteraccion={interacciones.find(i => i.id === selectedInterId) || null}

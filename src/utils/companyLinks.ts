@@ -61,6 +61,10 @@ export const getContactoPreviousCompanies = (
   return result;
 };
 
+export const isContactLeftByCompanyChange = (c: Contacto): boolean =>
+  c.estado === 'inactivo' &&
+  (c.motivoInactivo || '').toLowerCase().includes('cambio de empresa');
+
 export const getFormerContactosForEmpresa = (
   empresa: Empresa | null | undefined,
   contactos: Contacto[] = []
@@ -71,8 +75,11 @@ export const getFormerContactosForEmpresa = (
 
   return contactos
     .filter((c) => {
-      if (empId && (c.empresaId === empId || (c.empresaIds || []).includes(empId))) {
-        return false;
+      const isCurrentAtEmp = Boolean(
+        empId && (c.empresaId === empId || (c.empresaIds || []).includes(empId))
+      );
+      if (isCurrentAtEmp) {
+        return isContactLeftByCompanyChange(c);
       }
       const linkedById = Boolean(empId && (c.empresasAnterioresIds || []).includes(empId));
       const linkedByName = Boolean(
@@ -90,10 +97,17 @@ export const getIncomingContactosForEmpresa = (
 ): Contacto[] => {
   if (!empresa?.id) return [];
   const empId = empresa.id;
+  const normEmpName = normalizeCompanyName(empresa.nombre || '');
   return contactos
     .filter((c) => {
       if (c.empresaId === empId || (c.empresaIds || []).includes(empId)) return false;
-      return c.estado === 'inactivo' && c.empresaDestinoId === empId;
+      const matchId = c.empresaDestinoId === empId;
+      const matchName = Boolean(
+        normEmpName &&
+          c.empresaDestinoNombre &&
+          normalizeCompanyName(c.empresaDestinoNombre) === normEmpName
+      );
+      return c.estado === 'inactivo' && (matchId || matchName);
     })
     .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es', { sensitivity: 'base' }));
 };

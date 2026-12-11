@@ -13,6 +13,15 @@ export const APP_VERSION_INFO = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.1.1',
+    date: '2026-12-11',
+    title: 'Mejora en cambio de empresa de contactos',
+    highlights: [
+      'Al marcar un contacto como inactivo por cambio de empresa, ahora permite buscar proveedores del SRM o escribir libremente una empresa externa.',
+      'Estos contactos salen automáticamente del listado/organigrama activo del proveedor y pasan a la sección «Trabajaron aquí anteriormente» mostrando su empresa de destino.',
+    ],
+  },
+  {
     version: '1.1.0',
     date: '2026-12-11',
     title: 'Nueva identidad Enibond, gestión de duplicados y mejoras visuales',

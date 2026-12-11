@@ -20,7 +20,7 @@ import { checkVatVies } from '../../services/viesService';
 import { searchUnspscOnDemand, getUnspscSegmentsOnDemand } from '../../services/unspscService';
 import { AiAutofillBox, ExtractedEmpresaData } from '../AiAutofillBox';
 import type { ActiveFichaGuard } from '../FichasModales';
-import { getFormerContactosForEmpresa, getIncomingContactosForEmpresa } from '../../utils/companyLinks';
+import { getFormerContactosForEmpresa, getIncomingContactosForEmpresa, isContactLeftByCompanyChange } from '../../utils/companyLinks';
 import { findDuplicateEmpresa } from '../../utils/companyDuplicates';
 
 const PAISES = [
@@ -1053,7 +1053,9 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     localTipo === 'distribuidor' || localEsTambien.includes('distribuidor');
 
   const contactosEmpresa = !isCreating && selectedEmpresa?.id ? contactos.filter(
-    (c) => c.empresaId === selectedEmpresa.id || c.empresaIds?.includes(selectedEmpresa.id!)
+    (c) =>
+      (c.empresaId === selectedEmpresa.id || c.empresaIds?.includes(selectedEmpresa.id!)) &&
+      !isContactLeftByCompanyChange(c)
   ) : [];
 
   const docsEmpresa = !isCreating && selectedEmpresa?.id ? documentos.filter((d) => d.empresaId === selectedEmpresa.id) : [];
@@ -2622,6 +2624,9 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {formerContactosEmpresa.map((fc) => {
                   const currentEmp = empresas.find((e) => e.id === fc.empresaId);
+                  const leftHere = isContactLeftByCompanyChange(fc);
+                  const destinoEmp = fc.empresaDestinoId ? empresas.find((e) => e.id === fc.empresaDestinoId) : undefined;
+                  const destinoLabel = destinoEmp?.nombre || fc.empresaDestinoNombre || '';
                   return (
                     <button
                       key={fc.id}
@@ -2637,15 +2642,17 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                           <div className="text-xs font-bold text-slate-800 group-hover:text-indigo-700 truncate flex items-center gap-1.5">
                             <span className="truncate">{fc.nombre}</span>
                             {fc.estado === 'inactivo' && (
-                              <span className="text-[9px] px-1.5 py-0.2 bg-slate-200 text-slate-600 rounded font-semibold shrink-0">
-                                Inactivo
+                              <span className="text-[9px] px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded font-semibold shrink-0">
+                                {leftHere ? 'Cambio de empresa' : 'Inactivo'}
                               </span>
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">
                             {fc.cargo ? `${fc.cargo} · ` : ''}
                             <span className="font-medium text-slate-600">
-                              {currentEmp?.nombre || 'Sin empresa actual'}
+                              {leftHere
+                                ? (destinoLabel ? `Pasó a: ${destinoLabel}` : 'Cambio de empresa')
+                                : (currentEmp?.nombre || 'Sin empresa actual')}
                             </span>
                           </div>
                         </div>

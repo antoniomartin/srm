@@ -172,6 +172,7 @@ export interface Contacto {
   estado: 'activo' | 'inactivo';
   motivoInactivo?: string;
   empresaDestinoId?: string;
+  empresaDestinoNombre?: string;
 }
 
 export type InteraccionTipo = 'reunion' | 'llamada' | 'email' | 'videollamada' | 'feria' | 'visita' | 'otro';
