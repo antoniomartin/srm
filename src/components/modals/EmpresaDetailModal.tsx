@@ -21,6 +21,7 @@ import { searchUnspscOnDemand, getUnspscSegmentsOnDemand } from '../../services/
 import { AiAutofillBox, ExtractedEmpresaData } from '../AiAutofillBox';
 import type { ActiveFichaGuard } from '../FichasModales';
 import { getFormerContactosForEmpresa, getIncomingContactosForEmpresa } from '../../utils/companyLinks';
+import { findDuplicateEmpresa } from '../../utils/companyDuplicates';
 
 const PAISES = [
   "España", "Portugal", "Francia", "Alemania", "Italia", "Reino Unido", 
@@ -519,46 +520,21 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
   }, [unspscSearch, selectedUnspscSegment]);
 
   // Duplicate supplier detection in creation mode
-  const duplicateEmpresa = useMemo(() => {
+  const duplicateMatch = useMemo(() => {
     if (!isCreating) return null;
-    const rawName = (localNombre || '').trim().toLowerCase();
-    const rawNit = (localNit || '').replace(/[\s\-\.]/g, '').toLowerCase();
-    const rawDuns = (localDuns || '').replace(/[\s\-]/g, '').toLowerCase();
-
-    if (!rawName && !rawNit && !rawDuns) return null;
-
-    const normalizeCompanyName = (str: string) => {
-      return str
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/\b(s\.?l\.?u?|s\.?a\.?u?|s\.?c\.?p?|s\.?l\.?l?|s\.?coop|sociedad limitada|sociedad anonima)\b/gi, '')
-        .replace(/[^a-z0-9]/g, '')
-        .trim();
-    };
-
-    const normName = normalizeCompanyName(rawName);
-
-    return empresas.find((e) => {
-      if (selectedEmpresa?.id && e.id === selectedEmpresa.id) return false;
-      // 1. CIF / NIT exact match
-      if (rawNit && e.nit) {
-        const existNit = e.nit.replace(/[\s\-\.]/g, '').toLowerCase();
-        if (existNit && existNit === rawNit) return true;
-      }
-      // 2. D-U-N-S exact match
-      if (rawDuns.length >= 6 && e.duns) {
-        const existDuns = e.duns.replace(/[\s\-]/g, '').toLowerCase();
-        if (existDuns && existDuns === rawDuns) return true;
-      }
-      // 3. Corporate name match (min 3 chars to avoid false positives)
-      if (normName.length >= 3) {
-        const existNorm = normalizeCompanyName(e.nombre || '');
-        if (existNorm && existNorm === normName) return true;
-      }
-      return false;
-    }) || null;
-  }, [isCreating, localNombre, localNit, localDuns, empresas, selectedEmpresa?.id]);
+    return findDuplicateEmpresa(
+      {
+        nombre: localNombre,
+        nit: localNit,
+        duns: localDuns,
+        email: localEmail,
+        web: localWeb,
+      },
+      empresas,
+      selectedEmpresa?.id
+    );
+  }, [isCreating, localNombre, localNit, localDuns, localEmail, localWeb, empresas, selectedEmpresa?.id]);
+  const duplicateEmpresa = duplicateMatch?.empresa || null;
 
   const allExistingTags = useMemo(() => {
     const tagsSet = new Set<string>();
@@ -1350,11 +1326,11 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                 <AlertCircle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                 <div>
                   <h4 className="text-xs font-bold text-amber-900">
-                    Posible proveedor duplicado detectado
+                    Proveedor duplicado detectado ({duplicateMatch?.reason})
                   </h4>
                   <p className="text-xs text-amber-700 mt-0.5">
-                    Ya existe una empresa registrada como <strong>"{duplicateEmpresa.nombre}"</strong>
-                    {duplicateEmpresa.nit ? ` con CIF/NIT "${duplicateEmpresa.nit}"` : ''}
+                    No se puede crear porque ya existe <strong>"{duplicateEmpresa.nombre}"</strong>
+                    {duplicateEmpresa.nit ? ` · CIF/NIT "${duplicateEmpresa.nit}"` : ''}
                     {duplicateEmpresa.duns ? ` · D-U-N-S "${duplicateEmpresa.duns}"` : ''}.
                   </p>
                 </div>

@@ -280,16 +280,16 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
           className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
         >
           {/* Header creación */}
-          <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between shrink-0">
-            <div className="flex-1 mr-4">
-              <span className="text-[10px] font-bold text-amber-200 uppercase tracking-widest">
-                Nueva Interacción
-              </span>
-              <div className="flex flex-wrap gap-2 mt-1">
+          <div className="px-5 py-3.5 bg-slate-900 text-white flex items-start justify-between gap-3 shrink-0">
+            <div className="flex-1 min-w-0 mr-2">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <span className="text-[10px] font-bold text-indigo-200 bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-400/20 uppercase tracking-wider">
+                  ✨ Nueva Interacción
+                </span>
                 <select
                   value={draftTipo}
                   onChange={(e) => setDraftTipo(e.target.value)}
-                  className="bg-amber-700/50 border border-amber-400 text-white rounded-lg py-1 px-2.5 text-xs font-semibold outline-none focus:border-amber-200 cursor-pointer"
+                  className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg py-1 px-2.5 text-xs font-semibold outline-none focus:border-indigo-400 cursor-pointer"
                 >
                   <option value="reunion">🤝 Reunión presencial</option>
                   <option value="videollamada">📹 Videollamada</option>
@@ -302,16 +302,20 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 <select
                   value={draftEstado}
                   onChange={(e) => setDraftEstado(e.target.value)}
-                  className="bg-amber-700/50 border border-amber-400 text-white rounded-lg py-1 px-2.5 text-xs font-semibold outline-none focus:border-amber-200 cursor-pointer"
+                  className={`rounded-lg py-1 px-2.5 text-xs font-bold outline-none cursor-pointer border ${
+                    draftEstado === 'completada'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                  }`}
                 >
-                  <option value="pendiente">Pendiente</option>
-                  <option value="completada">Completada</option>
+                  <option value="pendiente" className="bg-slate-900 text-slate-100">⏳ Pendiente</option>
+                  <option value="completada" className="bg-slate-900 text-slate-100">✅ Completada</option>
                 </select>
                 <input
                   type="date"
                   value={draftFecha}
                   onChange={(e) => setDraftFecha(e.target.value)}
-                  className="bg-amber-700/50 border border-amber-400 text-white rounded-lg py-0.5 px-2 text-xs font-semibold outline-none focus:border-amber-200"
+                  className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg py-0.5 px-2.5 text-xs font-semibold outline-none focus:border-indigo-400"
                 />
               </div>
               <input
@@ -319,7 +323,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 value={draftAsunto}
                 onChange={(e) => setDraftAsunto(e.target.value)}
                 placeholder="Asunto de la interacción..."
-                className="mt-2 w-full bg-amber-700/40 border border-amber-400 text-white placeholder-amber-200 rounded-lg py-1.5 px-3 text-lg font-bold outline-none focus:border-amber-100"
+                className="w-full bg-slate-800/80 border border-slate-700 text-white placeholder-slate-400 rounded-xl py-1.5 px-3 text-lg font-bold outline-none focus:border-indigo-400"
                 autoFocus
               />
             </div>
@@ -329,7 +333,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                   type="button"
                   onClick={onClose}
                   title="Volver a la ficha anterior"
-                  className="px-2.5 py-1 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700/80 bg-amber-700/50 transition-all cursor-pointer flex items-center gap-1 text-xs font-bold border border-amber-500/40"
+                  className="px-2.5 py-1 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 bg-slate-800/70 transition-all cursor-pointer flex items-center gap-1 text-xs font-bold border border-slate-700"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Volver</span>
@@ -338,7 +342,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
               <button
                 onClick={onClose}
                 title={hasHistory ? "Volver a la ficha anterior" : "Cerrar"}
-                className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -399,7 +403,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                   onChange={(e) => setLocalDescripcion(e.target.value)}
                   rows={8}
                   placeholder="Describe los temas tratados, puntos clave, acuerdos o minuta completa de la reunión/llamada..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 leading-relaxed placeholder-slate-400 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-100 outline-none transition-all resize-y min-h-[180px] shadow-2xs font-normal"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 leading-relaxed placeholder-slate-400 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition-all resize-y min-h-[180px] shadow-2xs font-normal"
                 />
               </div>
 
@@ -420,7 +424,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                   onChange={(e) => setLocalResolucion(e.target.value)}
                   rows={5}
                   placeholder="Acuerdos alcanzados, conclusiones o resolución de la interacción..."
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 leading-relaxed placeholder-slate-400 focus:bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-100 outline-none transition-all resize-y min-h-[120px] shadow-2xs font-normal"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-800 leading-relaxed placeholder-slate-400 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none transition-all resize-y min-h-[120px] shadow-2xs font-normal"
                 />
               </div>
 
@@ -640,13 +644,16 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
         className="w-full h-full bg-white shadow-2xl flex flex-col border-l border-slate-200 overflow-hidden transition-transform duration-300"
       >
         {/* Header */}
-        <div className="px-5 py-3.5 bg-amber-600 text-white flex items-start justify-between shrink-0">
-          <div className="flex-1 mr-4">
-            <div className="flex flex-wrap items-center gap-1.5 mb-1">
+        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-start justify-between gap-3 shrink-0">
+          <div className="flex-1 min-w-0 mr-2">
+            <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+              <span className="text-[10px] font-bold text-indigo-200 bg-indigo-500/20 px-2 py-0.5 rounded border border-indigo-400/20 uppercase tracking-wider">
+                Interacción
+              </span>
               <select
                 value={selectedInteraccion.tipo}
                 onChange={(e) => actualizarInteraccion({ tipo: e.target.value as any })}
-                className="bg-amber-700/60 border border-amber-400 text-white rounded-lg py-0.5 px-2 text-xs font-bold outline-none focus:border-amber-200 cursor-pointer"
+                className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg py-0.5 px-2 text-xs font-bold outline-none focus:border-indigo-400 cursor-pointer"
               >
                 <option value="reunion">🤝 Reunión presencial</option>
                 <option value="videollamada">📹 Videollamada</option>
@@ -659,24 +666,28 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
               <select
                 value={selectedInteraccion.estado}
                 onChange={(e) => actualizarInteraccion({ estado: e.target.value as any })}
-                className="bg-amber-700/60 border border-amber-400 text-white rounded-lg py-0.5 px-2 text-xs font-bold outline-none focus:border-amber-200 cursor-pointer"
+                className={`rounded-lg py-0.5 px-2 text-xs font-bold outline-none cursor-pointer border ${
+                  selectedInteraccion.estado === 'completada'
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                    : 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                }`}
               >
-                <option value="pendiente">⏳ Pendiente</option>
-                <option value="completada">✅ Completada</option>
+                <option value="pendiente" className="bg-slate-900 text-slate-100">⏳ Pendiente</option>
+                <option value="completada" className="bg-slate-900 text-slate-100">✅ Completada</option>
               </select>
               <input
                 type="date"
                 value={selectedInteraccion.fecha}
                 onChange={(e) => actualizarInteraccion({ fecha: e.target.value })}
-                className="bg-amber-700/60 border border-amber-400 text-white rounded-lg py-0.5 px-2 text-xs font-semibold outline-none focus:border-amber-200"
+                className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg py-0.5 px-2 text-xs font-semibold outline-none focus:border-indigo-400"
               />
               {selectedInteraccion.lugar && (
-                <span className="text-[11px] text-amber-100 flex items-center gap-1 bg-amber-700/40 px-2 py-0.5 rounded-lg border border-amber-500/30">
+                <span className="text-[11px] text-indigo-200 flex items-center gap-1 bg-indigo-500/20 px-2 py-0.5 rounded-lg border border-indigo-400/20">
                   📍 {selectedInteraccion.lugar}
                 </span>
               )}
             </div>
-            <h2 className="text-xl font-bold mt-0.5 text-slate-50">{selectedInteraccion.asunto}</h2>
+            <h2 className="text-xl font-bold text-slate-50 truncate">{selectedInteraccion.asunto}</h2>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             {hasHistory && (
@@ -684,7 +695,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
                 type="button"
                 onClick={onClose}
                 title="Volver a la ficha anterior"
-                className="px-2.5 py-1 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700/80 bg-amber-700/50 transition-all cursor-pointer flex items-center gap-1 text-xs font-bold border border-amber-500/40"
+                className="px-2.5 py-1 text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 bg-slate-800/70 transition-all cursor-pointer flex items-center gap-1 text-xs font-bold border border-slate-700"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Volver</span>
@@ -693,7 +704,7 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
             <button
               onClick={onClose}
               title={hasHistory ? "Volver a la ficha anterior" : "Cerrar"}
-              className="p-1.5 text-amber-100 hover:text-white rounded-lg hover:bg-amber-700 transition-colors cursor-pointer"
+              className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

@@ -41,6 +41,8 @@ import { Logo } from './components/Logo';
 import { WipeDatabaseModal } from './components/modals/WipeDatabaseModal';
 import { ImportAgendaModal, ImportAgendaResult } from './components/modals/ImportAgendaModal';
 import { DataQualityPanel } from './components/DataQualityPanel';
+import { DuplicateSuppliersPanel } from './components/DuplicateSuppliersPanel';
+import { findDuplicateEmpresa } from './utils/companyDuplicates';
 import { Pagination } from './components/Pagination';
 import { PendingApprovalView } from './components/PendingApprovalView';
 import { SuperAdminPanel } from './components/SuperAdminPanel';
@@ -1921,6 +1923,10 @@ export default function App() {
   };
 
   const handleCreateEmpresa = async (empresaData: Omit<Empresa, 'id'>) => {
+    const dup = findDuplicateEmpresa(empresaData, empresas);
+    if (dup) {
+      throw new Error(`Ya existe un proveedor registrado con estos datos: "${dup.empresa.nombre}" (${dup.reason}).`);
+    }
     const newId = await saveDocument('empresas', empresaData);
     setIsCreatingEmpresa(false);
     setCreatingEmpresaInitial(null);
@@ -2004,10 +2010,9 @@ export default function App() {
   };
 
   const handleQuickAddEmpresa = async (nombre: string, tipo: EmpresaTipo, extraTags?: string[]) => {
-    const cleanName = (nombre || '').trim().toLowerCase();
-    const existing = empresas.find(e => e.nombre.trim().toLowerCase() === cleanName);
-    if (existing) {
-      return existing.id;
+    const dup = findDuplicateEmpresa({ nombre }, empresas);
+    if (dup?.empresa?.id) {
+      return dup.empresa.id;
     }
     const cleanTags = Array.isArray(extraTags)
       ? Array.from(new Set(extraTags.map(t => t.trim()).filter(Boolean)))
@@ -2030,6 +2035,178 @@ export default function App() {
       esTambien: [],
     });
     return newId;
+  };
+
+  const handleMergeEmpresas = async (primaryId: string, duplicateIds: string[]) => {
+    const primary = empresas.find((e) => e.id === primaryId);
+    if (!primary || duplicateIds.length === 0) return;
+    const dupSet = new Set(duplicateIds);
+    const dupEmpresas = empresas.filter((e) => e.id && dupSet.has(e.id));
+    if (dupEmpresas.length === 0) return;
+
+    setSyncing(true);
+    try {
+      // 1. Enrich primary supplier with missing fields & merged arrays
+      const pick = (current: string | undefined, getter: (e: Empresa) => string | undefined) => {
+        if (current && current.trim()) return current;
+        for (const d of dupEmpresas) {
+          const v = getter(d);
+          if (v && v.trim()) return v;
+        }
+        return current || '';
+      };
+
+      const mergedTags = Array.from(
+        new Set([...(primary.tags || []), ...dupEmpresas.flatMap((d) => d.tags || [])])
+      );
+      const mergedEsTambien = Array.from(
+        new Set([...(primary.esTambien || []), ...dupEmpresas.flatMap((d) => d.esTambien || [])])
+      ).filter((t) => t !== primary.tipo);
+      const mergedUnspsc = [...(primary.unspscCodes || [])];
+      const seenUnspsc = new Set(mergedUnspsc.map((u) => u.code));
+      for (const d of dupEmpresas) {
+        for (const u of d.unspscCodes || []) {
+          if (!seenUnspsc.has(u.code)) {
+            seenUnspsc.add(u.code);
+            mergedUnspsc.push(u);
+          }
+        }
+      }
+      const mergedSedes = [...(primary.direccionesSecundarias || [])];
+      const seenSedes = new Set(mergedSedes.map((s) => `${s.nombre}::${s.direccion}`.toLowerCase()));
+      for (const d of dupEmpresas) {
+        for (const s of d.direccionesSecundarias || []) {
+          const key = `${s.nombre}::${s.direccion}`.toLowerCase();
+          if (!seenSedes.has(key)) {
+            seenSedes.add(key);
+            mergedSedes.push(s);
+          }
+        }
+      }
+      const mergedNotas = [
+        primary.notas,
+        ...dupEmpresas.map((d) => (d.notas ? `[Fusionado de ${d.nombre}]: ${d.notas}` : '')),
+      ]
+        .filter((x) => x && x.trim())
+        .join('\n\n');
+
+      const latSource = primary._lat && primary._lon ? primary : dupEmpresas.find((d) => d._lat && d._lon);
+
+      await saveDocument(
+        'empresas',
+        {
+          ...primary,
+          nit: pick(primary.nit, (d) => d.nit),
+          duns: pick(primary.duns, (d) => d.duns),
+          direccion: pick(primary.direccion, (d) => d.direccion),
+          cp: pick(primary.cp, (d) => d.cp),
+          ciudad: pick(primary.ciudad, (d) => d.ciudad),
+          provincia: pick(primary.provincia, (d) => d.provincia),
+          pais: pick(primary.pais, (d) => d.pais),
+          telefono: pick(primary.telefono, (d) => d.telefono),
+          email: pick(primary.email, (d) => d.email),
+          web: pick(primary.web, (d) => d.web),
+          grupo: pick(primary.grupo, (d) => d.grupo),
+          formaJuridica: pick(primary.formaJuridica, (d) => d.formaJuridica),
+          cnae: pick(primary.cnae, (d) => d.cnae),
+          iban: pick(primary.iban, (d) => d.iban),
+          plazoPago: pick(primary.plazoPago, (d) => d.plazoPago),
+          tags: mergedTags,
+          esTambien: mergedEsTambien,
+          unspscCodes: mergedUnspsc,
+          direccionesSecundarias: mergedSedes,
+          notas: mergedNotas,
+          ...(latSource?._lat && latSource?._lon
+            ? {
+                _lat: latSource._lat,
+                _lon: latSource._lon,
+                _manual: latSource._manual,
+                _geoAddr: latSource._geoAddr,
+              }
+            : {}),
+        },
+        primaryId,
+        true
+      );
+
+      // 2. Reassign contacts (current, secondary, previous, destination)
+      for (const c of contactos) {
+        if (!c.id) continue;
+        let changed = false;
+        let nextEmpresaId = c.empresaId;
+        if (c.empresaId && dupSet.has(c.empresaId)) {
+          nextEmpresaId = primaryId;
+          changed = true;
+        }
+        const nextEmpresaIds = (c.empresaIds || []).map((id) => {
+          if (dupSet.has(id)) {
+            changed = true;
+            return primaryId;
+          }
+          return id;
+        });
+        const nextPrevIds = (c.empresasAnterioresIds || []).map((id) => {
+          if (dupSet.has(id)) {
+            changed = true;
+            return primaryId;
+          }
+          return id;
+        });
+        let nextDestinoId = c.empresaDestinoId;
+        if (c.empresaDestinoId && dupSet.has(c.empresaDestinoId)) {
+          nextDestinoId = primaryId;
+          changed = true;
+        }
+        if (changed) {
+          await saveDocument(
+            'contactos',
+            {
+              ...c,
+              empresaId: nextEmpresaId,
+              empresaIds: Array.from(new Set(nextEmpresaIds)).filter((id) => id !== nextEmpresaId),
+              empresasAnterioresIds: Array.from(new Set(nextPrevIds)),
+              ...(nextDestinoId ? { empresaDestinoId: nextDestinoId } : {}),
+            },
+            c.id,
+            true
+          );
+        }
+      }
+
+      // 3. Reassign documents
+      for (const d of documentos) {
+        if (d.id && d.empresaId && dupSet.has(d.empresaId)) {
+          await saveDocument('documentos', { ...d, empresaId: primaryId }, d.id, true);
+        }
+      }
+
+      // 4. Reassign B2B relations (avoid self-relations and duplicates)
+      for (const r of relaciones) {
+        if (!r.id) continue;
+        const fabChanged = dupSet.has(r.fabricanteId);
+        const distChanged = dupSet.has(r.distribuidorId);
+        if (!fabChanged && !distChanged) continue;
+        const nextFab = fabChanged ? primaryId : r.fabricanteId;
+        const nextDist = distChanged ? primaryId : r.distribuidorId;
+        if (nextFab === nextDist) {
+          await deleteDoc(doc(db, getUserCollectionPath('relaciones'), r.id));
+        } else {
+          await saveDocument('relaciones', { ...r, fabricanteId: nextFab, distribuidorId: nextDist }, r.id, true);
+        }
+      }
+
+      // 5. Delete duplicate supplier documents
+      for (const dupId of duplicateIds) {
+        await deleteDoc(doc(db, getUserCollectionPath('empresas'), dupId));
+      }
+
+      setExportNotice({
+        message: `✅ Proveedores fusionados en "${primary.nombre}" (${duplicateIds.length} duplicado(s) eliminado(s)).`,
+      });
+      setTimeout(() => setExportNotice(null), 5000);
+    } finally {
+      setSyncing(false);
+    }
   };
 
   // Export & Import Helpers
@@ -3132,14 +3309,14 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100/70 text-slate-800 font-sans flex flex-col md:flex-row">
       {/* ─── 1. SLIM SIDEBAR (Menú lateral izquierdo - mínimo imprescindible: 64px) ─── */}
-      <aside className="hidden md:flex flex-col items-center justify-between w-16 bg-slate-950 border-r border-slate-850 py-3.5 px-2 shrink-0 z-50 select-none h-screen sticky top-0 shadow-lg">
+      <aside className="hidden md:flex flex-col items-center justify-between w-16 bg-slate-950 border-r border-slate-850 py-3.5 px-2 shrink-0 z-[70] select-none h-screen sticky top-0 shadow-lg">
         {/* Top: Logo & Main Navigation */}
         <div className="flex flex-col items-center gap-1.5 w-full">
           {/* Logo */}
           <div
             onClick={() => handleNavClick('empresas')}
             className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center p-1.5 shadow-md shadow-indigo-950/60 text-white shrink-0 cursor-pointer hover:scale-105 transition-all"
-            title={`SRM Aura v${APP_VERSION_INFO.version} — Proveedores`}
+            title={`Nexora SRM v${APP_VERSION_INFO.version} — Proveedores`}
           >
             <Logo className="w-6 h-6" />
           </div>
@@ -3345,7 +3522,7 @@ export default function App() {
           <div className="w-7 h-7 bg-indigo-600 rounded-lg flex items-center justify-center p-1 text-white">
             <Logo className="w-4 h-4" />
           </div>
-          <span className="font-extrabold text-sm text-white">SRM Aura</span>
+          <span className="font-extrabold text-sm text-white">Nexora</span>
           <span className="text-[10px] font-bold text-indigo-300 bg-indigo-950/80 border border-indigo-800/70 px-1.5 py-0.5 rounded">
             v{APP_VERSION_INFO.version}
           </span>
@@ -3414,7 +3591,7 @@ export default function App() {
         {updateAvailable && (
           <div className="bg-indigo-600 text-white px-4 py-2 text-xs font-medium flex items-center justify-between gap-3 shadow-sm">
             <span>
-              🚀 Hay una nueva versión disponible de <strong>SRM Aura (v{updateAvailable.version})</strong>.
+              🚀 Hay una nueva versión disponible de <strong>Nexora SRM (v{updateAvailable.version})</strong>.
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -4493,6 +4670,33 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Duplicate Suppliers Detector & Merger */}
+                  <DuplicateSuppliersPanel
+                    empresas={empresas}
+                    contactos={contactos}
+                    documentos={documentos}
+                    relaciones={relaciones}
+                    onOpenEmpresa={(id) => handleOpenEmpresa(id)}
+                    onMergeEmpresas={handleMergeEmpresas}
+                    onDeleteEmpresa={async (id) => {
+                      await deleteDoc(doc(db, getUserCollectionPath('empresas'), id));
+                    }}
+                    askConfirmation={(title, message, onConfirm, isDestructive, confirmLabel, cancelLabel) => {
+                      setUnsavedDialogState({
+                        isOpen: true,
+                        title,
+                        message,
+                        onConfirm: async () => {
+                          setUnsavedDialogState((prev) => ({ ...prev, isOpen: false }));
+                          await onConfirm();
+                        },
+                        isDestructive,
+                        confirmLabel,
+                        cancelLabel,
+                      });
+                    }}
+                  />
+
                   {/* Data Quality & Incomplete Records Audit */}
                   <DataQualityPanel
                     empresas={empresas}
@@ -5056,7 +5260,7 @@ export default function App() {
 
       {/* Global Search Modal overlay */}
       {showSearchModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-start justify-center pt-3 sm:pt-[10vh] px-3 sm:px-4">
+        <div className="fixed inset-0 md:left-16 bg-slate-900/60 backdrop-blur-sm z-50 flex items-start justify-center pt-3 sm:pt-[10vh] px-3 sm:px-4">
           <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[85vh]">
             {/* Search Header */}
             <div className="p-3.5 sm:p-4 bg-slate-50 border-b border-slate-100 flex items-center gap-2.5 sm:gap-3">
