@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <linearGradient id="ebBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0f172a" />
-      <stop offset="52%" stop-color="#3730a3" />
-      <stop offset="100%" stop-color="#4f46e5" />
+      <stop offset="0%" stop-color="#3730a3" />
+      <stop offset="50%" stop-color="#4f46e5" />
+      <stop offset="100%" stop-color="#4338ca" />
     </linearGradient>
     <linearGradient id="ebLoopA" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#ffffff" />
-      <stop offset="100%" stop-color="#cbd5e1" />
+      <stop offset="100%" stop-color="#e0e7ff" />
     </linearGradient>
     <linearGradient id="ebLoopB" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#38bdf8" />
-      <stop offset="100%" stop-color="#818cf8" />
+      <stop offset="0%" stop-color="#a5b4fc" />
+      <stop offset="100%" stop-color="#e0e7ff" />
     </linearGradient>
     <clipPath id="topWeaveClip">
       <rect x="175" y="110" width="160" height="135" />
@@ -19,7 +19,7 @@
   </defs>
 
   <rect width="512" height="512" rx="112" fill="url(#ebBg)" />
-  <circle cx="256" cy="256" r="186" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3" />
+  <circle cx="256" cy="256" r="186" fill="none" stroke="#ffffff" stroke-opacity="0.1" stroke-width="3" />
 
   <!-- 1. Base white loop (Loop A) -->
   <rect
@@ -31,10 +31,10 @@
     transform="rotate(-28 220 233)"
     fill="none"
     stroke="url(#ebLoopA)"
-    stroke-width="34"
+    stroke-width="36"
   />
 
-  <!-- 2. Cyan loop (Loop B) passes OVER Loop A at the bottom crossing -->
+  <!-- 2. Indigo-200 loop (Loop B) passes OVER Loop A at the bottom crossing -->
   <rect
     x="186"
     y="212"
@@ -43,8 +43,8 @@
     rx="67"
     transform="rotate(-28 292 279)"
     fill="none"
-    stroke="#1e1b4b"
-    stroke-width="50"
+    stroke="#4338ca"
+    stroke-width="52"
   />
   <rect
     x="186"
@@ -55,7 +55,7 @@
     transform="rotate(-28 292 279)"
     fill="none"
     stroke="url(#ebLoopB)"
-    stroke-width="34"
+    stroke-width="36"
   />
 
   <!-- 3. Re-draw top crossing of Loop A OVER Loop B -->
@@ -68,8 +68,8 @@
       rx="67"
       transform="rotate(-28 220 233)"
       fill="none"
-      stroke="#1e1b4b"
-      stroke-width="50"
+      stroke="#4338ca"
+      stroke-width="52"
     />
     <rect
       x="114"
@@ -80,13 +80,12 @@
       transform="rotate(-28 220 233)"
       fill="none"
       stroke="url(#ebLoopA)"
-      stroke-width="34"
+      stroke-width="36"
     />
   </g>
 
   <!-- Emerald green circles on the ring nodes -->
-  <circle cx="128" cy="282" r="24" fill="#10b981" stroke="#0f172a" stroke-width="8" />
-  <circle cx="384" cy="230" r="24" fill="#10b981" stroke="#0f172a" stroke-width="8" />
-  <!-- Top-right emerald accent -->
-  <circle cx="388" cy="136" r="18" fill="#10b981" stroke="#1e1b4b" stroke-width="6" />
+  <circle cx="128" cy="282" r="24" fill="#10b981" stroke="#4338ca" stroke-width="8" />
+  <circle cx="384" cy="230" r="24" fill="#10b981" stroke="#4338ca" stroke-width="8" />
+  <circle cx="388" cy="136" r="18" fill="#34d399" stroke="#4338ca" stroke-width="6" />
 </svg>

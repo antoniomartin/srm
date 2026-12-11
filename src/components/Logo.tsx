@@ -5,8 +5,9 @@ interface LogoProps {
 }
 
 /**
- * Enibond SRM geometric isotipo:
- * Two interlocking rings (Enishi + Bond) accented with emerald connection nodes.
+ * Enibond SRM geometric isotipo (transparent background):
+ * Two interlocking rings in white & indigo-200 with emerald-500 connection nodes,
+ * designed to sit seamlessly inside indigo-600 / dark-indigo app surfaces.
  */
 export function Logo({ className = "w-10 h-10" }: LogoProps) {
   return (
@@ -19,70 +20,77 @@ export function Logo({ className = "w-10 h-10" }: LogoProps) {
     >
       <defs>
         <clipPath id="enibondTopWeave">
-          <rect x="20" y="10" width="24" height="20" />
+          <rect x="18" y="6" width="28" height="24" />
         </clipPath>
       </defs>
-      <rect width="64" height="64" rx="14" fill="#312e81" />
+
+      {/* Loop A (white) */}
       <rect
-        x="12"
-        y="20"
-        width="28"
-        height="18"
-        rx="9"
-        transform="rotate(-28 26 29)"
+        x="8"
+        y="17"
+        width="34"
+        height="22"
+        rx="11"
+        transform="rotate(-28 25 28)"
         fill="none"
         stroke="#ffffff"
-        strokeWidth="5"
+        strokeWidth="6"
+      />
+
+      {/* Loop B (indigo-200) passing OVER Loop A at the bottom crossing */}
+      <rect
+        x="22"
+        y="25"
+        width="34"
+        height="22"
+        rx="11"
+        transform="rotate(-28 39 36)"
+        fill="none"
+        stroke="#4f46e5"
+        strokeWidth="10"
       />
       <rect
-        x="24"
-        y="26"
-        width="28"
-        height="18"
-        rx="9"
-        transform="rotate(-28 38 35)"
+        x="22"
+        y="25"
+        width="34"
+        height="22"
+        rx="11"
+        transform="rotate(-28 39 36)"
         fill="none"
-        stroke="#312e81"
-        strokeWidth="8.5"
+        stroke="#c7d2fe"
+        strokeWidth="6"
       />
-      <rect
-        x="24"
-        y="26"
-        width="28"
-        height="18"
-        rx="9"
-        transform="rotate(-28 38 35)"
-        fill="none"
-        stroke="#38bdf8"
-        strokeWidth="5"
-      />
+
+      {/* Re-draw top crossing of Loop A OVER Loop B */}
       <g clipPath="url(#enibondTopWeave)">
         <rect
-          x="12"
-          y="20"
-          width="28"
-          height="18"
-          rx="9"
-          transform="rotate(-28 26 29)"
+          x="8"
+          y="17"
+          width="34"
+          height="22"
+          rx="11"
+          transform="rotate(-28 25 28)"
           fill="none"
-          stroke="#312e81"
-          strokeWidth="8.5"
+          stroke="#4f46e5"
+          strokeWidth="10"
         />
         <rect
-          x="12"
-          y="20"
-          width="28"
-          height="18"
-          rx="9"
-          transform="rotate(-28 26 29)"
+          x="8"
+          y="17"
+          width="34"
+          height="22"
+          rx="11"
+          transform="rotate(-28 25 28)"
           fill="none"
           stroke="#ffffff"
-          strokeWidth="5"
+          strokeWidth="6"
         />
       </g>
-      <circle cx="14" cy="35" r="4" fill="#10b981" stroke="#1e1b4b" strokeWidth="1.6" />
-      <circle cx="50" cy="29" r="4" fill="#10b981" stroke="#1e1b4b" strokeWidth="1.6" />
-      <circle cx="48" cy="17" r="3.5" fill="#10b981" stroke="#1e1b4b" strokeWidth="1.5" />
+
+      {/* Emerald connection nodes on the rings */}
+      <circle cx="11" cy="35.5" r="4.6" fill="#10b981" stroke="#4f46e5" strokeWidth="1.8" />
+      <circle cx="53" cy="28.5" r="4.6" fill="#10b981" stroke="#4f46e5" strokeWidth="1.8" />
+      <circle cx="50" cy="14" r="3.8" fill="#34d399" stroke="#4f46e5" strokeWidth="1.6" />
     </svg>
   );
 }

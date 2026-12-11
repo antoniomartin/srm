@@ -13,6 +13,17 @@ export const APP_VERSION_INFO = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.1.0',
+    date: '2026-12-11',
+    title: 'Nueva identidad Enibond, gestión de duplicados y mejoras visuales',
+    highlights: [
+      'Nueva marca Enibond SRM con isotipo de aros entrelazados e icono móvil PWA integrado con la paleta índigo y esmeralda.',
+      'Bloqueo automático de proveedores duplicados al crear y nuevo Detector y Gestor de Duplicados en Configuración (fusión completa o borrado).',
+      'Rediseño del modal de Interacciones al estilo ejecutivo oscuro de Proveedores y Contactos.',
+      'Menú lateral siempre visible al abrir fichas desde el buscador global y relaciones bidireccionales entre empresas anteriores y contactos.',
+    ],
+  },
+  {
     version: '1.0.0',
     date: '2026-12-10',
     title: 'Lanzamiento oficial de Enibond SRM v1.0.0',
