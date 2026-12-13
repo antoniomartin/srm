@@ -1,11 +1,11 @@
 {
-  "name": "Enibond SRM",
-  "short_name": "Enibond",
-  "description": "Plataforma B2B de gestión de proveedores, interacciones y relaciones (SRM)",
+  "name": "manavend · Gestión de Proveedores y Contactos B2B",
+  "short_name": "manavend",
+  "description": "Plataforma B2B de gestión de proveedores, homologación, interacciones y relaciones (SRM)",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#4f46e5",
+  "background_color": "#F8FAFC",
+  "theme_color": "#0F2942",
   "orientation": "portrait-primary",
   "categories": ["business", "productivity"],
   "icons": [

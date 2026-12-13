@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="es" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>manavend — Gestión de Proveedores, Contactos e Interacciones B2B</title>
+  <meta
+    name="description"
+    content="Centraliza la homologación de proveedores, organigramas de contactos, minutas de reuniones, alertas ISO y mapa de sedes en una plataforma ágil sin ERP pesados."
+  />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            navy: '#0F2942',
+            copper: '#D97706',
+            sage: '#0D9488',
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-[#F8FAFC] text-[#1E293B] antialiased selection:bg-[#0F2942] selection:text-white">
+
+  <!-- ─── NAVBAR ─── -->
+  <header class="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-[#E2E8F0]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="#top" class="flex items-center gap-2.5 group">
+        <div class="w-10 h-10 bg-[#0F2942] rounded-lg flex items-center justify-center p-1.5 shadow-xs group-hover:scale-105 transition-transform text-white">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-7 h-7">
+            <path d="M14 49V16L49 49V30" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M29 30L49 13" stroke="currentColor" stroke-width="5.2" stroke-linecap="round" />
+            <circle cx="14" cy="49" r="5.5" fill="currentColor" />
+            <circle cx="49" cy="13" r="5.5" fill="currentColor" />
+            <circle cx="29" cy="30" r="6.2" fill="#D97706" />
+          </svg>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="font-display text-xl tracking-tight text-[#0F2942]">
+            <span class="font-medium">mana</span><span class="font-bold">vend</span>
+          </span>
+          <span class="hidden sm:inline-block font-mono text-[10px] font-bold uppercase tracking-wider text-[#0D9488] bg-[#0D9488]/10 border border-[#0D9488]/25 px-2 py-0.5 rounded-md">
+            SRM B2B
+          </span>
+        </div>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
+        <a href="#funcionalidades" class="hover:text-[#0F2942] transition-colors">Funcionalidades</a>
+        <a href="#sectores" class="hover:text-[#0F2942] transition-colors">Para quién es</a>
+        <a href="#precios" class="hover:text-[#0F2942] transition-colors">Precios</a>
+        <a href="#faq" class="hover:text-[#0F2942] transition-colors">FAQ</a>
+      </nav>
+
+      <div class="flex items-center gap-2.5">
+        <a
+          href="./"
+          class="px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#0F2942] hover:text-[#D97706] transition-colors"
+        >
+          Acceder
+        </a>
+        <a
+          href="./"
+          class="px-4 py-2 text-xs sm:text-sm font-bold bg-[#D97706] hover:bg-[#B45309] text-white rounded-lg shadow-xs transition-all"
+        >
+          Probar gratis
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ─── HERO SECTION ─── -->
+  <section id="top" class="relative overflow-hidden bg-gradient-to-b from-white via-[#F8FAFC] to-[#F8FAFC] pt-14 pb-20 sm:pt-20 sm:pb-24">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="text-center max-w-3xl mx-auto">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0F2942]/5 border border-[#0F2942]/15 text-[#0F2942] text-xs font-semibold mb-6">
+          <span class="w-2 h-2 rounded-full bg-[#0D9488]"></span>
+          <span>SRM de precisión para Compras, Calidad y Supply Chain</span>
+        </div>
+
+        <h1 class="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-[#0F2942] leading-[1.08]">
+          Conecta tus <span class="text-[#D97706]">proveedores, contactos e interacciones</span> en un solo lugar
+        </h1>
+
+        <p class="mt-6 text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl mx-auto">
+          Sustituye hojas de Excel dispersas, correos sueltos y carpetas compartidas por un sistema ordenado con homologación VIES, organigramas, minutas dictadas por voz, alertas ISO y mapa de sedes.
+        </p>
+
+        <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
+          <a
+            href="./"
+            class="w-full sm:w-auto px-7 py-3.5 bg-[#D97706] hover:bg-[#B45309] text-white font-bold text-sm rounded-lg shadow-sm transition-all flex items-center justify-center gap-2"
+          >
+            <span>Empezar gratis con datos de muestra</span>
+            <span aria-hidden="true">→</span>
+          </a>
+          <a
+            href="#funcionalidades"
+            class="w-full sm:w-auto px-6 py-3.5 bg-white hover:bg-slate-50 text-[#0F2942] font-semibold text-sm rounded-lg border border-[#E2E8F0] transition-all"
+          >
+            Ver funcionalidades
+          </a>
+        </div>
+
+        <p class="mt-4 text-xs text-slate-500 font-medium">
+          Sin tarjeta de crédito · Set de datos interactivo incluido · Exportación total a Excel y PDF
+        </p>
+      </div>
+
+      <!-- ─── PRODUCT UI MOCKUP ─── -->
+      <div class="mt-14 max-w-5xl mx-auto">
+        <div class="rounded-2xl border border-[#E2E8F0] bg-[#0F2942] shadow-xl overflow-hidden">
+          <!-- Window chrome -->
+          <div class="px-4 py-2.5 bg-[#0B1F33] border-b border-white/10 flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-[#D97706]"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-[#0D9488]"></span>
+            </div>
+            <div class="font-mono text-[11px] text-slate-300 bg-[#0F2942] px-3 py-0.5 rounded border border-white/10">
+              app.manavend.com · Ficha de Proveedor
+            </div>
+            <div class="font-mono text-[10px] font-semibold text-[#0D9488]">● VIES Válido</div>
+          </div>
+
+          <!-- Simulated App Workspace -->
+          <div class="flex bg-[#F8FAFC] min-h-[340px]">
+            <!-- Mini Sidebar -->
+            <div class="hidden sm:flex w-14 bg-[#0F2942] py-4 flex-col items-center gap-3 border-r border-white/10 shrink-0 text-white">
+              <div class="w-9 h-9 bg-[#163859] border border-white/15 rounded-lg flex items-center justify-center p-1">
+                <svg viewBox="0 0 64 64" fill="none" class="w-6 h-6">
+                  <path d="M14 49V16L49 49V30" stroke="#fff" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M29 30L49 13" stroke="#fff" stroke-width="5.2" stroke-linecap="round" />
+                  <circle cx="14" cy="49" r="5.5" fill="#fff" />
+                  <circle cx="49" cy="13" r="5.5" fill="#fff" />
+                  <circle cx="29" cy="30" r="6.2" fill="#D97706" />
+                </svg>
+              </div>
+              <div class="w-8 h-8 rounded-lg bg-[#D97706] text-white flex items-center justify-center text-sm font-bold">+</div>
+              <div class="w-8 h-8 rounded-lg bg-white/10 text-white flex items-center justify-center text-xs">🏢</div>
+              <div class="w-8 h-8 rounded-lg text-slate-300 flex items-center justify-center text-xs">👥</div>
+              <div class="w-8 h-8 rounded-lg text-slate-300 flex items-center justify-center text-xs">💬</div>
+              <div class="w-8 h-8 rounded-lg text-slate-300 flex items-center justify-center text-xs">📍</div>
+            </div>
+
+            <!-- Simulated Content -->
+            <div class="flex-1 flex flex-col">
+              <div class="bg-[#0F2942] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-display font-bold text-base sm:text-lg">Aceros y Fijaciones del Norte S.L.</span>
+                  <span class="font-mono text-[10px] font-medium px-2 py-0.5 rounded bg-white/10 text-slate-200">ESB48123456</span>
+                  <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#0D9488]/25 text-teal-300 border border-[#0D9488]/40">✓ Homologado</span>
+                </div>
+                <span class="text-[11px] font-bold bg-[#D97706] text-white px-2.5 py-1 rounded-md">📄 Exportar PDF</span>
+              </div>
+
+              <div class="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
+                <div class="bg-white rounded-lg border border-[#E2E8F0] p-3.5 space-y-2">
+                  <div class="text-[10px] font-bold uppercase text-slate-400">Evaluación &amp; Certificaciones</div>
+                  <div class="text-sm font-bold text-[#1E293B]">⭐ <span class="font-mono">4.7 / 5.0</span> <span class="text-xs font-medium text-[#0D9488]">(OTIF &amp; Calidad)</span></div>
+                  <div class="text-xs text-slate-700 bg-[#0D9488]/10 border border-[#0D9488]/25 rounded-md px-2.5 py-1.5">
+                    🛡️ ISO 9001:2015 · Vigente <span class="font-mono">Oct 2027</span>
+                  </div>
+                  <div class="text-xs text-slate-700 bg-[#D97706]/10 border border-[#D97706]/25 rounded-md px-2.5 py-1.5">
+                    ⚠️ Seguro RC · Caduca en <span class="font-mono">22 días</span>
+                  </div>
+                </div>
+
+                <div class="bg-white rounded-lg border border-[#E2E8F0] p-3.5 space-y-2">
+                  <div class="text-[10px] font-bold uppercase text-slate-400">Organigrama de Contactos</div>
+                  <div class="p-2 rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
+                    <div class="font-bold text-[#0F2942]">Carlos Mendoza</div>
+                    <div class="text-[11px] text-slate-500">Director Comercial · <span class="font-mono">944 531 200</span></div>
+                  </div>
+                  <div class="ml-4 p-2 rounded-md bg-white border border-[#E2E8F0] text-xs">
+                    <div class="font-bold text-[#1E293B]">Elena Navarro</div>
+                    <div class="text-[11px] text-slate-500">Key Account · Ex-Tornillería Ibérica</div>
+                  </div>
+                </div>
+
+                <div class="bg-white rounded-lg border border-[#E2E8F0] p-3.5 space-y-2">
+                  <div class="text-[10px] font-bold uppercase text-slate-400">Última Interacción · 🎙️ Voz</div>
+                  <div class="text-xs font-bold text-[#0F2942]">Revisión tarifa anual y stock</div>
+                  <div class="space-y-1 text-[11px] text-slate-600">
+                    <div class="flex items-center gap-1.5"><span class="text-[#0D9488] font-bold">✓</span> Enviar previsión Q1</div>
+                    <div class="flex items-center gap-1.5"><span class="text-[#D97706] font-bold">○</span> Validar muestra M12 · <span class="font-semibold text-[#0F2942]">En agenda</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── VALUE STRIP ─── -->
+  <section class="border-y border-[#E2E8F0] bg-white py-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+      <div>
+        <div class="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2942]">100%</div>
+        <div class="text-xs text-slate-500 font-medium mt-1">Diseñado para Compras y Calidad</div>
+      </div>
+      <div>
+        <div class="font-display text-2xl sm:text-3xl font-extrabold text-[#0D9488]">VIES + UNSPSC</div>
+        <div class="text-xs text-slate-500 font-medium mt-1">Validación oficial UE integrada</div>
+      </div>
+      <div>
+        <div class="font-display text-2xl sm:text-3xl font-extrabold text-[#D97706]">IA + Voz</div>
+        <div class="text-xs text-slate-500 font-medium mt-1">Dictado directo y Gemini Flash</div>
+      </div>
+      <div>
+        <div class="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2942]">0 € inicio</div>
+        <div class="text-xs text-slate-500 font-medium mt-1">Exportación libre Excel y PDF</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── FUNCIONALIDADES ─── -->
+  <section id="funcionalidades" class="py-20 max-w-7xl mx-auto px-4 sm:px-6">
+    <div class="text-center max-w-2xl mx-auto mb-14">
+      <span class="font-mono text-xs font-bold uppercase tracking-widest text-[#D97706]">Capacidades reales</span>
+      <h2 class="font-display text-3xl sm:text-4xl font-extrabold text-[#0F2942] mt-2">
+        Todo lo que un CRM de ventas no resuelve en Compras
+      </h2>
+      <p class="text-sm sm:text-base text-slate-600 mt-3">
+        Claridad operativa para encontrar a tu interlocutor en menos de tres segundos.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div class="bg-white rounded-xl border border-[#E2E8F0] p-6 hover:border-[#0F2942]/30 transition-colors">
+        <div class="w-10 h-10 rounded-lg bg-[#0F2942]/5 border border-[#0F2942]/10 text-[#0F2942] flex items-center justify-center text-lg mb-4">🛡️</div>
+        <h3 class="font-display font-bold text-[#0F2942] text-base">Homologación y Evaluación</h3>
+        <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+          Estados de proveedor, evaluación OTIF/Calidad/Flexibilidad, control de caducidad de ISO/seguros RC, catálogo UNSPSC y validación VIES oficial.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-xl border border-[#E2E8F0] p-6 hover:border-[#0D9488]/40 transition-colors">
+        <div class="w-10 h-10 rounded-lg bg-[#0D9488]/10 border border-[#0D9488]/20 text-[#0D9488] flex items-center justify-center text-lg mb-4">🌳</div>
+        <h3 class="font-display font-bold text-[#0F2942] text-base">Contactos, Organigrama y Trayectoria</h3>
+        <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+          Jerarquía visual de reporte, múltiples teléfonos/emails, entorno personal, empresas anteriores enlazadas y gestión inteligente de cambios de empresa.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-xl border border-[#E2E8F0] p-6 hover:border-[#D97706]/40 transition-colors">
+        <div class="w-10 h-10 rounded-lg bg-[#D97706]/10 border border-[#D97706]/20 text-[#D97706] flex items-center justify-center text-lg mb-4">🎙️</div>
+        <h3 class="font-display font-bold text-[#0F2942] text-base">Interacciones, Voz y Calendario</h3>
+        <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+          Minutas, resoluciones y próximas acciones con fechas límite en calendario. Dicta notas por voz en español y púlelas con Gemini IA en un clic.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-xl border border-[#E2E8F0] p-6 hover:border-[#0F2942]/30 transition-colors">
+        <div class="w-10 h-10 rounded-lg bg-[#0F2942]/5 border border-[#0F2942]/10 text-[#0F2942] flex items-center justify-center text-lg mb-4">📍</div>
+        <h3 class="font-display font-bold text-[#0F2942] text-base">Mapa Geográfico y Red B2B</h3>
+        <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+          Visualiza sedes principales y almacenes secundarios en mapa OpenStreetMap y conecta relaciones Fabricante ↔ Distribuidor Preferente.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-xl border border-[#E2E8F0] p-6 hover:border-[#0D9488]/40 transition-colors">
+        <div class="w-10 h-10 rounded-lg bg-[#0D9488]/10 border border-[#0D9488]/20 text-[#0D9488] flex items-center justify-center text-lg mb-4">✨</div>
+        <h3 class="font-display font-bold text-[#0F2942] text-base">IA Híbrida e Importación Inteligente</h3>
+        <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+          Extrae datos de firmas de correo, webs o fotos de tarjetas de visita. Importa contactos con triaje desde LinkedIn, vCard (.vcf) y Excel multi-hoja.
+        </p>
+      </div>
+
+      <div class="bg-white rounded-xl border border-[#E2E8F0] p-6 hover:border-[#D97706]/40 transition-colors">
+        <div class="w-10 h-10 rounded-lg bg-[#D97706]/10 border border-[#D97706]/20 text-[#D97706] flex items-center justify-center text-lg mb-4">📄</div>
+        <h3 class="font-display font-bold text-[#0F2942] text-base">PDFs Ejecutivos y Cero Duplicados</h3>
+        <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+          Genera fichas PDF de proveedores y contactos listas para dirección. Bloquea duplicados al crear y fusiona registros repetidos sin perder ni un dato.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── SECTORES ─── -->
+  <section id="sectores" class="bg-[#0F2942] text-white py-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6">
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <span class="font-mono text-xs font-bold uppercase tracking-widest text-[#D97706]">Equipos B2B</span>
+        <h2 class="font-display text-3xl sm:text-4xl font-extrabold mt-2">De compradores para compradores</h2>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div class="bg-white/5 border border-white/10 rounded-xl p-6">
+          <div class="font-mono text-xs font-bold uppercase tracking-wider text-[#0D9488] mb-2">01 · Industria</div>
+          <h3 class="font-display text-lg font-bold">Compras y Aprovisionamiento</h3>
+          <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+            Controla proveedores de materia prima, mecanizado y logística, condiciones de pago, alertas de seguimiento y red fabricante-distribuidor.
+          </p>
+        </div>
+
+        <div class="bg-white/5 border border-white/10 rounded-xl p-6">
+          <div class="font-mono text-xs font-bold uppercase tracking-wider text-[#D97706] mb-2">02 · ISO 9001</div>
+          <h3 class="font-display text-lg font-bold">Calidad y Homologación</h3>
+          <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+            Ten al día evaluaciones periódicas, certificados con alerta de caducidad, NIF/VIES verificado e histórico de incidencias y resoluciones.
+          </p>
+        </div>
+
+        <div class="bg-white/5 border border-white/10 rounded-xl p-6">
+          <div class="font-mono text-xs font-bold uppercase tracking-wider text-teal-300 mb-2">03 · Ingeniería</div>
+          <h3 class="font-display text-lg font-bold">Subcontratas y Sedes</h3>
+          <p class="text-sm text-slate-300 mt-2 leading-relaxed">
+            Localiza rápido quién te atiende en cada delegación, qué interlocutores cambiaron de empresa y qué acuerdos quedan pendientes.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── PRECIOS ─── -->
+  <section id="precios" class="py-20 max-w-7xl mx-auto px-4 sm:px-6">
+    <div class="text-center max-w-2xl mx-auto mb-10">
+      <span class="font-mono text-xs font-bold uppercase tracking-widest text-[#D97706]">Planes transparentes</span>
+      <h2 class="font-display text-3xl sm:text-4xl font-extrabold text-[#0F2942] mt-2">Empieza gratis, escala cuando crezcas</h2>
+      <p class="text-sm text-slate-600 mt-2">Sin permanencias ni implantaciones de consultoría.</p>
+
+      <div class="mt-6 inline-flex items-center gap-2 bg-white border border-[#E2E8F0] p-1 rounded-lg">
+        <button id="btnMonthly" type="button" onclick="setBilling('monthly')" class="px-4 py-1.5 rounded-md text-xs font-bold bg-[#0F2942] text-white transition-all cursor-pointer">
+          Mensual
+        </button>
+        <button id="btnAnnual" type="button" onclick="setBilling('annual')" class="px-4 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-[#0F2942] transition-all cursor-pointer">
+          Anual <span class="text-[#0D9488] font-extrabold">· 2 meses gratis</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div class="bg-white rounded-xl border border-[#E2E8F0] p-6 flex flex-col justify-between">
+        <div>
+          <h3 class="font-display font-bold text-[#0F2942] text-base">Free / Prueba</h3>
+          <p class="text-xs text-slate-500 mt-1">Para probar la plataforma</p>
+          <div class="mt-4 font-mono text-3xl font-bold text-[#0F2942]">0 €<span class="font-sans text-xs font-medium text-slate-400">/mes</span></div>
+          <ul class="mt-5 space-y-2.5 text-xs text-slate-600">
+            <li>✓ Hasta 15 proveedores</li>
+            <li>✓ 30 contactos y organigrama</li>
+            <li>✓ Set de datos de muestra incluido</li>
+            <li>✓ Exportación Excel y PDF</li>
+          </ul>
+        </div>
+        <a href="./" class="mt-6 block text-center py-2.5 px-4 rounded-lg border border-[#E2E8F0] hover:bg-[#F8FAFC] text-xs font-bold text-[#0F2942] transition-colors">
+          Probar gratis
+        </a>
+      </div>
+
+      <div class="bg-white rounded-xl border border-[#E2E8F0] p-6 flex flex-col justify-between">
+        <div>
+          <h3 class="font-display font-bold text-[#0F2942] text-base">Starter</h3>
+          <p class="text-xs text-slate-500 mt-1">Autónomos y micropymes</p>
+          <div class="mt-4 font-mono text-3xl font-bold text-[#0F2942]"><span class="price-val" data-m="19" data-a="16">19</span> €<span class="font-sans text-xs font-medium text-slate-400">/mes</span></div>
+          <ul class="mt-5 space-y-2.5 text-xs text-slate-600">
+            <li>✓ Hasta 100 proveedores</li>
+            <li>✓ Contactos e interacciones ilimitadas</li>
+            <li>✓ Calendario, Alertas y Mapa</li>
+            <li>✓ Dictado por voz y Excel bidireccional</li>
+          </ul>
+        </div>
+        <a href="./" class="mt-6 block text-center py-2.5 px-4 rounded-lg border border-[#0F2942]/20 bg-[#0F2942]/5 hover:bg-[#0F2942]/10 text-xs font-bold text-[#0F2942] transition-colors">
+          Elegir Starter
+        </a>
+      </div>
+
+      <div class="bg-[#0F2942] text-white rounded-xl border-2 border-[#D97706] p-6 flex flex-col justify-between shadow-lg relative">
+        <span class="absolute -top-3 right-5 bg-[#D97706] text-white text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full">
+          Recomendado
+        </span>
+        <div>
+          <h3 class="font-display font-bold text-base">Pro</h3>
+          <p class="text-xs text-slate-300 mt-1">Departamentos de Compras y Calidad</p>
+          <div class="mt-4 font-mono text-3xl font-bold"><span class="price-val" data-m="49" data-a="41">49</span> €<span class="font-sans text-xs font-medium text-slate-300">/mes (3 usuarios)</span></div>
+          <ul class="mt-5 space-y-2.5 text-xs text-slate-200">
+            <li>✓ Proveedores ilimitados</li>
+            <li>✓ Validación oficial VIES + UNSPSC</li>
+            <li>✓ Importador LinkedIn, vCard y Excel</li>
+            <li>✓ IA Gemini + Gestor de duplicados</li>
+          </ul>
+        </div>
+        <a href="./" class="mt-6 block text-center py-2.5 px-4 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-xs font-bold text-white transition-colors">
+          Empezar con Pro
+        </a>
+      </div>
+
+      <div class="bg-white rounded-xl border border-[#E2E8F0] p-6 flex flex-col justify-between">
+        <div>
+          <h3 class="font-display font-bold text-[#0F2942] text-base">Business</h3>
+          <p class="text-xs text-slate-500 mt-1">Grupos industriales y multi-sede</p>
+          <div class="mt-4 font-mono text-3xl font-bold text-[#0F2942]"><span class="price-val" data-m="149" data-a="124">149</span> €<span class="font-sans text-xs font-medium text-slate-400">/mes (10 usuarios)</span></div>
+          <ul class="mt-5 space-y-2.5 text-xs text-slate-600">
+            <li>✓ Todo lo incluido en Pro</li>
+            <li>✓ Roles y permisos avanzados</li>
+            <li>✓ Marca propia en informes PDF</li>
+            <li>✓ Migración asistida y soporte prioritario</li>
+          </ul>
+        </div>
+        <a href="./" class="mt-6 block text-center py-2.5 px-4 rounded-lg border border-[#E2E8F0] hover:bg-[#F8FAFC] text-xs font-bold text-[#0F2942] transition-colors">
+          Contactar ventas
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── FAQ ─── -->
+  <section id="faq" class="bg-white border-t border-[#E2E8F0] py-16">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6">
+      <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-[#0F2942] text-center mb-8">Preguntas frecuentes</h2>
+      <div class="space-y-3">
+        <details class="group bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4" open>
+          <summary class="font-bold text-sm text-[#0F2942] cursor-pointer flex items-center justify-between">
+            <span>¿Puedo importar los proveedores y contactos que ya tengo en Excel o LinkedIn?</span>
+            <span class="text-[#D97706] group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-xs sm:text-sm text-slate-600 mt-2.5 leading-relaxed">
+            Sí. manavend incluye importación desde Excel multi-hoja, archivos vCard (.vcf) y contactos de LinkedIn con pantalla de revisión y detección de duplicados antes de guardar.
+          </p>
+        </details>
+
+        <details class="group bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4">
+          <summary class="font-bold text-sm text-[#0F2942] cursor-pointer flex items-center justify-between">
+            <span>¿Necesito instalar algo en mis servidores?</span>
+            <span class="text-[#D97706] group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-xs sm:text-sm text-slate-600 mt-2.5 leading-relaxed">
+            No. Funciona 100% en navegador y puedes instalarla como app en tu móvil Android o iPhone (PWA) en segundos.
+          </p>
+        </details>
+
+        <details class="group bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4">
+          <summary class="font-bold text-sm text-[#0F2942] cursor-pointer flex items-center justify-between">
+            <span>¿Puedo exportar todos mis datos si decido cambiar?</span>
+            <span class="text-[#D97706] group-open:rotate-45 transition-transform">+</span>
+          </summary>
+          <p class="text-xs sm:text-sm text-slate-600 mt-2.5 leading-relaxed">
+            Siempre. Tus datos son tuyos: en cualquier momento puedes descargar un Excel completo con proveedores, contactos, interacciones, relaciones y notas históricas, además de fichas PDF individuales.
+          </p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── FINAL CTA & FOOTER ─── -->
+  <section class="bg-[#0F2942] text-white py-16">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 text-center">
+      <h2 class="font-display text-2xl sm:text-4xl font-extrabold">Ordena hoy tu red de proveedores y contactos</h2>
+      <p class="text-sm sm:text-base text-slate-300 mt-3 max-w-xl mx-auto">
+        Prueba manavend ahora con el set de datos de demostración y comprueba en 2 minutos cómo se conectan empresas, personas y seguimiento.
+      </p>
+      <div class="mt-7 flex justify-center">
+        <a
+          href="./"
+          class="px-7 py-3.5 bg-[#D97706] hover:bg-[#B45309] text-white font-bold text-sm rounded-lg shadow-lg transition-all"
+        >
+          Entrar en manavend →
+        </a>
+      </div>
+      <div class="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-300">
+        <span>© 2026 <strong class="font-semibold">manavend</strong> · Gestión de Proveedores y Relaciones B2B</span>
+        <span class="font-mono">v1.2.0 · Compras, Calidad e Industria</span>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    function setBilling(mode) {
+      const btnM = document.getElementById('btnMonthly');
+      const btnA = document.getElementById('btnAnnual');
+      const vals = document.querySelectorAll('.price-val');
+      if (mode === 'annual') {
+        btnA.className = 'px-4 py-1.5 rounded-md text-xs font-bold bg-[#0F2942] text-white transition-all cursor-pointer';
+        btnM.className = 'px-4 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-[#0F2942] transition-all cursor-pointer';
+        vals.forEach((el) => (el.textContent = el.getAttribute('data-a')));
+      } else {
+        btnM.className = 'px-4 py-1.5 rounded-md text-xs font-bold bg-[#0F2942] text-white transition-all cursor-pointer';
+        btnA.className = 'px-4 py-1.5 rounded-md text-xs font-bold text-slate-600 hover:text-[#0F2942] transition-all cursor-pointer';
+        vals.forEach((el) => (el.textContent = el.getAttribute('data-m')));
+      }
+    }
+  </script>
+</body>
+</html>

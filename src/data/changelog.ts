@@ -13,6 +13,16 @@ export const APP_VERSION_INFO = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.2.0',
+    date: '2026-12-13',
+    title: 'Identidad visual manavend (Deep Slate Navy, Cobre y Salvia)',
+    highlights: [
+      'Nueva marca manavend con imagotipo M-nexus de nodos conectados y tipografía dual-weight (mana Medium + vend Bold) en Plus Jakarta Sans / Inter.',
+      'Nueva paleta B2B de alto contraste para Compras: Azul Petróleo Profundo (#0F2942), Cobre Técnico (#D97706) y Verde Salvia (#0D9488).',
+      'Actualización completa de PWA (icon.svg, manifest.json), PDFs ejecutivos y landing page pública.',
+    ],
+  },
+  {
     version: '1.1.2',
     date: '2026-12-11',
     title: 'Barra lateral fija y siempre visible',

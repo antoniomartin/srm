@@ -3048,13 +3048,15 @@ export default function App() {
   // Auth Screen if not logged in
   if (!user) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-br from-[#0F2942] via-[#133454] to-[#0B1F33] flex items-center justify-center p-4">
         <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8 border border-slate-100 flex flex-col justify-between">
           <div className="text-center mb-6">
-            <div className="w-16 h-14 bg-indigo-600 rounded-2xl flex items-center justify-center p-2.5 mx-auto shadow-lg shadow-indigo-200 text-white">
+            <div className="w-16 h-16 bg-[#0F2942] border border-white/15 rounded-2xl flex items-center justify-center p-2 mx-auto shadow-lg text-white">
               <Logo className="w-11 h-11" />
             </div>
-            <h1 className="text-2xl font-black text-slate-800 mt-4 tracking-tight">SRM</h1>
+            <h1 className="text-2xl tracking-tight text-[#1E293B] mt-4" style={{ fontFamily: 'var(--font-display)' }}>
+              <span className="font-medium">mana</span><span className="font-bold">vend</span>
+            </h1>
             <p className="text-slate-500 text-sm mt-1">Gestión de Relaciones con Proveedores</p>
           </div>
 
@@ -3310,14 +3312,14 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100/70 text-slate-800 font-sans flex flex-col md:flex-row">
       {/* ─── 1. SLIM SIDEBAR (Menú lateral izquierdo - mínimo imprescindible: 64px) ─── */}
-      <aside className="hidden md:flex flex-col items-center justify-between w-16 bg-slate-950 border-r border-slate-850 py-2.5 px-2 shrink-0 z-[70] select-none md:fixed md:top-0 md:left-0 md:bottom-0 md:h-dvh overflow-y-auto overflow-x-hidden shadow-lg">
+      <aside className="hidden md:flex flex-col items-center justify-between w-16 bg-[#0F2942] border-r border-slate-800/60 py-2.5 px-2 shrink-0 z-[70] select-none md:fixed md:top-0 md:left-0 md:bottom-0 md:h-dvh overflow-y-auto overflow-x-hidden shadow-lg">
         {/* Top: Logo & Main Navigation */}
         <div className="flex flex-col items-center gap-1 w-full">
           {/* Logo */}
           <div
             onClick={() => handleNavClick('empresas')}
-            className="w-11 h-11 bg-indigo-600 rounded-xl flex items-center justify-center p-1 shadow-md shadow-indigo-950/60 text-white shrink-0 cursor-pointer hover:scale-105 transition-all"
-            title={`Enibond SRM v${APP_VERSION_INFO.version} — Proveedores`}
+            className="w-11 h-11 bg-[#163859] border border-white/15 rounded-xl flex items-center justify-center p-1 shadow-md text-white shrink-0 cursor-pointer hover:scale-105 transition-all"
+            title={`manavend v${APP_VERSION_INFO.version} — Proveedores`}
           >
             <Logo className="w-9 h-9" />
           </div>
@@ -3325,7 +3327,7 @@ export default function App() {
           {/* Quick Create + button */}
           <button
             onClick={handleCreateNav}
-            className="w-9 h-9 mt-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-md shadow-indigo-950/50 transition-all cursor-pointer hover:scale-105 shrink-0"
+            className="w-9 h-9 mt-1 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white flex items-center justify-center shadow-md transition-all cursor-pointer hover:scale-105 shrink-0"
             title={`Nuevo ${currentTab === 'empresas' ? 'Proveedor' : currentTab === 'contactos' ? 'Contacto' : 'Registro'}`}
           >
             <Plus className="w-5 h-5" />
@@ -3520,10 +3522,12 @@ export default function App() {
           onClick={() => handleNavClick('empresas')}
           className="flex items-center gap-2 cursor-pointer"
         >
-          <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center p-1 text-white">
+          <div className="w-8 h-8 bg-[#0F2942] border border-white/15 rounded-lg flex items-center justify-center p-1 text-white">
             <Logo className="w-6 h-6" />
           </div>
-          <span className="font-extrabold text-sm text-white">Enibond</span>
+          <span className="text-sm text-white tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
+            <span className="font-medium">mana</span><span className="font-bold">vend</span>
+          </span>
           <span className="text-[10px] font-bold text-indigo-300 bg-indigo-950/80 border border-indigo-800/70 px-1.5 py-0.5 rounded">
             v{APP_VERSION_INFO.version}
           </span>
@@ -3592,7 +3596,7 @@ export default function App() {
         {updateAvailable && (
           <div className="bg-indigo-600 text-white px-4 py-2 text-xs font-medium flex items-center justify-between gap-3 shadow-sm">
             <span>
-              🚀 Hay una nueva versión disponible de <strong>Enibond SRM (v{updateAvailable.version})</strong>.
+              🚀 Hay una nueva versión disponible de <strong>manavend (v{updateAvailable.version})</strong>.
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -3621,12 +3625,15 @@ export default function App() {
               type="button"
               onClick={() => handleNavClick('empresas')}
               className="hidden md:flex items-center gap-2 pr-3 border-r border-slate-200 shrink-0 cursor-pointer group"
-              title={`Enibond SRM v${APP_VERSION_INFO.version}`}
+              title={`manavend v${APP_VERSION_INFO.version}`}
             >
-              <span className="font-black text-base tracking-tight text-slate-900 group-hover:text-indigo-600 transition-colors">
-                Enibond
+              <span
+                className="text-base tracking-tight text-[#0F2942] group-hover:text-[#D97706] transition-colors"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                <span className="font-medium">mana</span><span className="font-bold">vend</span>
               </span>
-              <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-md">
+              <span className="text-[10px] font-mono font-bold text-[#0F2942] bg-[#0F2942]/5 border border-[#0F2942]/15 px-1.5 py-0.5 rounded-md">
                 v{APP_VERSION_INFO.version}
               </span>
             </button>
