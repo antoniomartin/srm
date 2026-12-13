@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amm-srm-cache-v2';
+const CACHE_NAME = 'manavend-cache-v1.2.0';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -55,8 +55,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-First for HTML navigation requests so new GitHub Pages builds load immediately
-  if (event.request.mode === 'navigate' || url.pathname.endsWith('index.html')) {
+  // Network-First for HTML navigation requests and version.json so new GitHub Pages builds load immediately
+  if (event.request.mode === 'navigate' || url.pathname.endsWith('index.html') || url.pathname.endsWith('version.json')) {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
