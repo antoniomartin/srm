@@ -7,7 +7,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { 
   X, Save, Trash2, Tag, Plus, File, MapPin, Check, Sparkles, AlertCircle, AlertTriangle,
   Search, Phone, Mail, ExternalLink, Calendar, Upload, FileText, Clock, ShieldCheck,
-  Building2, Loader2, DollarSign, Users, Landmark, CreditCard, Building, CheckCircle2, ChevronDown, ArrowLeft
+  Building2, Loader2, DollarSign, Users, Landmark, CreditCard, Building, CheckCircle2, ChevronDown, ArrowLeft, Pencil
 } from 'lucide-react';
 import { 
   Empresa, Contacto, Interaccion, Documento, Relacion, EmpresaTipo, EmpresaEstado,
@@ -350,6 +350,7 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     selectedEmpresa?.otrasDirecciones || []
   );
   const [showAddDireccionModal, setShowAddDireccionModal] = useState(false);
+  const [editingSedeId, setEditingSedeId] = useState<string | null>(null);
   const [newSedeNombre, setNewSedeNombre] = useState('');
   const [newSedeDireccion, setNewSedeDireccion] = useState('');
   const [newSedeCp, setNewSedeCp] = useState('');
@@ -649,32 +650,8 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     }
   };
 
-  const handleAddSede = async () => {
-    if (!newSedeNombre.trim() || !newSedeDireccion.trim()) {
-      alert('Por favor indica al menos el nombre de la sede y la dirección.');
-      return;
-    }
-    const newSede: DireccionSecundaria = {
-      id: `sede-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      nombre: newSedeNombre.trim(),
-      direccion: newSedeDireccion.trim(),
-      cp: newSedeCp.trim() || undefined,
-      ciudad: newSedeCiudad.trim() || localCiudad || '',
-      provincia: newSedeProvincia.trim() || localProvincia || '',
-      pais: localPais || 'España',
-      telefono: newSedeTelefono.trim() || undefined,
-      notas: newSedeNotas.trim() || undefined,
-    };
-
-    const updated = [...localOtrasDirecciones, newSede];
-    setLocalOtrasDirecciones(updated);
-    if (!isCreating && selectedEmpresa?.id) {
-      await onUpdateEmpresa({
-        ...selectedEmpresa,
-        otrasDirecciones: updated,
-      });
-    }
-
+  const resetSedeForm = () => {
+    setEditingSedeId(null);
     setNewSedeNombre('');
     setNewSedeDireccion('');
     setNewSedeCp('');
@@ -685,9 +662,73 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
     setShowAddDireccionModal(false);
   };
 
+  const handleStartEditSede = (sede: DireccionSecundaria) => {
+    setEditingSedeId(sede.id);
+    setNewSedeNombre(sede.nombre || '');
+    setNewSedeDireccion(sede.direccion || '');
+    setNewSedeCp(sede.cp || '');
+    setNewSedeCiudad(sede.ciudad || '');
+    setNewSedeProvincia(sede.provincia || '');
+    setNewSedeTelefono(sede.telefono || '');
+    setNewSedeNotas(sede.notas || '');
+    setShowAddDireccionModal(true);
+  };
+
+  const handleAddSede = async () => {
+    if (!newSedeNombre.trim() || !newSedeDireccion.trim()) {
+      alert('Por favor indica al menos el nombre de la sede y la dirección.');
+      return;
+    }
+
+    let updated: DireccionSecundaria[];
+    if (editingSedeId) {
+      updated = localOtrasDirecciones.map((s) =>
+        s.id === editingSedeId
+          ? {
+              ...s,
+              nombre: newSedeNombre.trim(),
+              direccion: newSedeDireccion.trim(),
+              cp: newSedeCp.trim() || undefined,
+              ciudad: newSedeCiudad.trim(),
+              provincia: newSedeProvincia.trim(),
+              pais: s.pais || localPais || 'España',
+              telefono: newSedeTelefono.trim() || undefined,
+              notas: newSedeNotas.trim() || undefined,
+            }
+          : s
+      );
+    } else {
+      const newSede: DireccionSecundaria = {
+        id: `sede-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        nombre: newSedeNombre.trim(),
+        direccion: newSedeDireccion.trim(),
+        cp: newSedeCp.trim() || undefined,
+        ciudad: newSedeCiudad.trim() || localCiudad || '',
+        provincia: newSedeProvincia.trim() || localProvincia || '',
+        pais: localPais || 'España',
+        telefono: newSedeTelefono.trim() || undefined,
+        notas: newSedeNotas.trim() || undefined,
+      };
+      updated = [...localOtrasDirecciones, newSede];
+    }
+
+    setLocalOtrasDirecciones(updated);
+    if (!isCreating && selectedEmpresa?.id) {
+      await onUpdateEmpresa({
+        ...selectedEmpresa,
+        otrasDirecciones: updated,
+      });
+    }
+
+    resetSedeForm();
+  };
+
   const handleRemoveSede = async (sedeId: string) => {
     const updated = localOtrasDirecciones.filter((s) => s.id !== sedeId);
     setLocalOtrasDirecciones(updated);
+    if (editingSedeId === sedeId) {
+      resetSedeForm();
+    }
     if (!isCreating && selectedEmpresa?.id) {
       await onUpdateEmpresa({
         ...selectedEmpresa,
@@ -2015,7 +2056,14 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
               </h4>
               <button
                 type="button"
-                onClick={() => setShowAddDireccionModal(!showAddDireccionModal)}
+                onClick={() => {
+                  if (showAddDireccionModal) {
+                    resetSedeForm();
+                  } else {
+                    setEditingSedeId(null);
+                    setShowAddDireccionModal(true);
+                  }
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 cursor-pointer transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -2101,13 +2149,16 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                     className="mt-1 w-full bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs outline-none focus:border-indigo-500"
                   />
                 </div>
-                <div className="flex justify-end">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-amber-800">
+                    {editingSedeId ? 'Editando sede seleccionada' : 'Nueva sede o almacén'}
+                  </span>
                   <button
                     type="button"
                     onClick={handleAddSede}
                     className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
                   >
-                    Guardar Sede
+                    {editingSedeId ? 'Guardar Cambios' : 'Guardar Sede'}
                   </button>
                 </div>
               </div>
@@ -2120,7 +2171,11 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                 {localOtrasDirecciones.map((sede) => (
                   <div
                     key={sede.id}
-                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-start justify-between gap-2"
+                    className={`p-3 border rounded-xl flex items-start justify-between gap-2 transition-colors ${
+                      editingSedeId === sede.id
+                        ? 'bg-amber-50/70 border-amber-300'
+                        : 'bg-slate-50 border-slate-200'
+                    }`}
                   >
                     <div className="min-w-0 space-y-0.5">
                       <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5 truncate">
@@ -2138,14 +2193,24 @@ export const EmpresaDetailModal: React.FC<EmpresaDetailModalProps> = ({
                       )}
                       {sede.notas && <p className="text-[10px] text-slate-400 italic">{sede.notas}</p>}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveSede(sede.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer shrink-0"
-                      title="Eliminar sede"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditSede(sede)}
+                        className="p-1.5 text-slate-400 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer"
+                        title="Editar sede"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSede(sede.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                        title="Eliminar sede"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
