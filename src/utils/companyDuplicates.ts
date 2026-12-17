@@ -93,8 +93,12 @@ export const findDuplicateEmpresa = (
     if (excludeId && e.id === excludeId) continue;
 
     const eNit = normalizeNit(e.nit);
-    if (candNit.length >= 5 && eNit && candNit === eNit) {
-      return { empresa: e, reason: `Mismo CIF/NIF (${e.nit})` };
+    if (candNit.length >= 5 && eNit.length >= 5) {
+      if (candNit === eNit) {
+        return { empresa: e, reason: `Mismo CIF/NIF (${e.nit})` };
+      }
+      // Distinto CIF/NIF: son entidades legales diferentes, no considerar duplicado por nombre/web/email
+      continue;
     }
 
     const eDuns = normalizeDuns(e.duns);
@@ -168,8 +172,11 @@ export const findDuplicateEmpresaGroups = (empresas: Empresa[]): DuplicateEmpres
       const a = pre[i];
       const b = pre[j];
 
-      if (a.nit.length >= 5 && a.nit === b.nit) {
-        union(i, j, `Mismo CIF/NIF (${empresas[i].nit})`, 'exact');
+      if (a.nit.length >= 5 && b.nit.length >= 5) {
+        if (a.nit === b.nit) {
+          union(i, j, `Mismo CIF/NIF (${empresas[i].nit})`, 'exact');
+        }
+        // Distinto CIF/NIF: entidades legales diferentes aunque compartan nombre parecido, web o teléfono
         continue;
       }
       if (a.duns.length >= 6 && a.duns === b.duns) {
