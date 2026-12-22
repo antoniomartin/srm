@@ -11,6 +11,8 @@ import { SearchSelect } from '../SearchSelect';
 import { TagInput } from '../TagInput';
 import type { ActiveFichaGuard } from '../FichasModales';
 import { VoiceTextControls } from '../VoiceTextControls';
+import { AiAutofillBox } from '../AiAutofillBox';
+import type { ExtractedInteraccionData } from '../../services/aiExtractService';
 
 export interface InteraccionDetailModalProps {
   guardRef?: React.MutableRefObject<ActiveFichaGuard | null>;
@@ -91,19 +93,20 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
   useEffect(() => {
     setCreateError(null);
     if (isCreating) {
-      // Reset draft fields when opening creation mode
-      setDraftAsunto('');
-      setDraftTipo('reunion');
-      setDraftFecha(new Date().toISOString().slice(0, 10));
-      setDraftEstado('pendiente');
-      setDraftFechaLimite('');
-      setDraftLugar('');
-      setDraftContactoIds([]);
-      setDraftPasos([]);
-      setDraftTags([]);
+      // Initialize from optional prefill (e.g. voice quick-create) or defaults
+      const initPasos = Array.isArray(selectedInteraccion?.pasos) ? selectedInteraccion.pasos : [];
+      setDraftAsunto(selectedInteraccion?.asunto || '');
+      setDraftTipo(selectedInteraccion?.tipo || 'reunion');
+      setDraftFecha(selectedInteraccion?.fecha || new Date().toISOString().slice(0, 10));
+      setDraftEstado(selectedInteraccion?.estado || 'pendiente');
+      setDraftFechaLimite(selectedInteraccion?.fechaLimite || '');
+      setDraftLugar(selectedInteraccion?.lugar || '');
+      setDraftContactoIds(Array.isArray(selectedInteraccion?.contactoIds) ? selectedInteraccion.contactoIds : []);
+      setDraftPasos(initPasos);
+      setDraftTags(Array.isArray(selectedInteraccion?.tags) ? selectedInteraccion.tags : []);
       setNewStepText('');
-      setLocalDescripcion('');
-      setLocalResolucion('');
+      setLocalDescripcion(selectedInteraccion?.descripcion || '');
+      setLocalResolucion(selectedInteraccion?.resolucion || '');
     } else if (selectedInteraccion) {
       setLocalDescripcion(deduplicateRepeatedTextBlock(selectedInteraccion.descripcion || ''));
       setLocalResolucion(deduplicateRepeatedTextBlock(selectedInteraccion.resolucion || ''));
@@ -351,6 +354,86 @@ export const InteraccionDetailModal: React.FC<InteraccionDetailModalProps> = ({
 
           {/* Body creación */}
           <div className="px-5 py-3.5 space-y-3 flex-1 min-h-0 overflow-y-auto">
+            <AiAutofillBox
+              entityType="interaccion"
+              existingTags={allInteractionTags}
+              onExtracted={(data: ExtractedInteraccionData) => {
+                let count = 0;
+                if (data.asunto && !draftAsunto.trim()) {
+                  setDraftAsunto(data.asunto);
+                  count++;
+                }
+                if (data.tipo && ['reunion', 'llamada', 'email', 'feria'].includes(data.tipo)) {
+                  setDraftTipo(data.tipo);
+                  count++;
+                }
+                if (data.fecha) {
+                  setDraftFecha(data.fecha);
+                  count++;
+                }
+                if (data.estado && ['pendiente', 'completada'].includes(data.estado)) {
+                  setDraftEstado(data.estado);
+                  count++;
+                }
+                if (data.fechaLimite && !draftFechaLimite) {
+                  setDraftFechaLimite(data.fechaLimite);
+                  count++;
+                }
+                if (data.lugar && !draftLugar.trim()) {
+                  setDraftLugar(data.lugar);
+                  count++;
+                }
+                if (data.descripcion && !localDescripcion.trim()) {
+                  setLocalDescripcion(data.descripcion);
+                  count++;
+                }
+                if (data.resolucion && !localResolucion.trim()) {
+                  setLocalResolucion(data.resolucion);
+                  count++;
+                }
+                if (Array.isArray(data.pasos) && data.pasos.length > 0 && draftPasos.length === 0) {
+                  setDraftPasos(
+                    data.pasos
+                      .filter((p) => p?.texto?.trim())
+                      .map((p) => ({
+                        texto: p.texto.trim(),
+                        fecha: p.fecha || data.fecha || draftFecha,
+                        completado: Boolean(p.completado),
+                      }))
+                  );
+                  count++;
+                }
+                if (data.contactoNombre || data.empresaNombre) {
+                  const cQuery = (data.contactoNombre || '').trim().toLowerCase();
+                  const eQuery = (data.empresaNombre || '').trim().toLowerCase();
+                  const matchedEmp = eQuery
+                    ? empresas.find((e) => e.nombre.toLowerCase().includes(eQuery) || eQuery.includes(e.nombre.toLowerCase()))
+                    : undefined;
+                  const matchedContacto = contactos.find((c) => {
+                    const nameMatch = cQuery && (c.nombre.toLowerCase().includes(cQuery) || cQuery.includes(c.nombre.toLowerCase()));
+                    if (matchedEmp) {
+                      return nameMatch && (c.empresaId === matchedEmp.id || (c.empresaIds || []).includes(matchedEmp.id));
+                    }
+                    return nameMatch;
+                  }) || (matchedEmp ? contactos.find((c) => c.empresaId === matchedEmp.id) : undefined);
+                  if (matchedContacto && !draftContactoIds.includes(matchedContacto.id)) {
+                    setDraftContactoIds((prev) => [...prev, matchedContacto.id]);
+                    count++;
+                  }
+                }
+                if (Array.isArray(data.suggestedTags) && data.suggestedTags.length > 0) {
+                  const existingLower = new Set(draftTags.map((t) => t.toLowerCase()));
+                  const newTags = data.suggestedTags
+                    .map((t) => String(t).trim())
+                    .filter((t) => t && !existingLower.has(t.toLowerCase()));
+                  if (newTags.length > 0) {
+                    setDraftTags((prev) => [...prev, ...newTags]);
+                    count++;
+                  }
+                }
+                return count;
+              }}
+            />
             {createError && (
               <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-700 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />

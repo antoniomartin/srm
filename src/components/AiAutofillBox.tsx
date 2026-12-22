@@ -4,8 +4,9 @@
  */
 
 import React, { useState, useRef } from 'react';
-import { Sparkles, ChevronDown, ChevronUp, Image as ImageIcon, X, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
-import { extractEntityWithAI } from '../services/aiExtractService';
+import { Sparkles, ChevronDown, ChevronUp, Image as ImageIcon, X, Loader2, CheckCircle2, AlertCircle, Mic, Square } from 'lucide-react';
+import { extractEntityWithAI, extractInteraccionWithAI, ExtractedInteraccionData } from '../services/aiExtractService';
+import { useSpeechDictation } from '../hooks/useSpeechDictation';
 
 export interface ExtractedEmpresaData {
   nombre?: string;
@@ -38,11 +39,11 @@ export interface ExtractedContactoData {
 }
 
 interface AiAutofillBoxProps {
-  entityType: 'empresa' | 'contacto';
+  entityType: 'empresa' | 'contacto' | 'interaccion';
   existingTags?: string[];
   defaultOpen?: boolean;
   onExtracted: (
-    data: ExtractedEmpresaData & ExtractedContactoData,
+    data: ExtractedEmpresaData & ExtractedContactoData & ExtractedInteraccionData,
     meta: { source: string; model?: string; isFallback?: boolean; notice?: string }
   ) => number; // returns count of fields filled
 }
@@ -59,6 +60,14 @@ export const AiAutofillBox: React.FC<AiAutofillBoxProps> = ({
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'warning' | 'error'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const speech = useSpeechDictation({
+    onTranscriptChunk: (chunk) => {
+      setRawText((prev) => (prev.trim() ? `${prev.trim()} ${chunk}` : chunk));
+      setStatus(null);
+    },
+    onError: (msg) => setStatus({ type: 'error', text: msg }),
+  });
 
   const handleFileChange = (file: File | null | undefined) => {
     if (!file || !file.type.startsWith('image/')) return;
@@ -97,17 +106,21 @@ export const AiAutofillBox: React.FC<AiAutofillBoxProps> = ({
     setStatus(null);
 
     try {
-      const json = await extractEntityWithAI({
-        entityType,
-        rawText,
-        imageBase64,
-        existingTags,
-      });
+      const json =
+        entityType === 'interaccion'
+          ? await extractInteraccionWithAI({ rawText, existingTags })
+          : await extractEntityWithAI({
+              entityType,
+              rawText,
+              imageBase64,
+              existingTags,
+            });
 
-      const filledCount = onExtracted(json.data || {}, {
+      const isFallback = 'isFallback' in json ? json.isFallback : json.source === 'local_engine';
+      const filledCount = onExtracted((json.data || {}) as any, {
         source: json.source || 'local_engine',
         model: json.model,
-        isFallback: json.isFallback,
+        isFallback,
         notice: json.notice,
       });
 
@@ -116,7 +129,7 @@ export const AiAutofillBox: React.FC<AiAutofillBoxProps> = ({
           type: 'warning',
           text: json.notice || 'No se encontraron nuevos campos vacíos que rellenar con esa entrada.',
         });
-      } else if (json.isFallback) {
+      } else if (isFallback) {
         setStatus({
           type: 'warning',
           text: `${filledCount} campo${filledCount === 1 ? '' : 's'} rellenado${filledCount === 1 ? '' : 's'} (motor local). ${json.notice || ''}`,
@@ -153,7 +166,9 @@ export const AiAutofillBox: React.FC<AiAutofillBoxProps> = ({
               Autocompletar con IA Gemini
             </span>
             <span className="hidden sm:inline text-[11px] text-indigo-700/80 ml-2">
-              Pega una firma de email, texto web o foto de tarjeta
+              {entityType === 'interaccion'
+                ? 'Dicta por voz o pega notas de la reunión para rellenar todo'
+                : 'Dicta por voz, pega una firma/texto o foto de tarjeta'}
             </span>
           </div>
         </div>
@@ -174,11 +189,21 @@ export const AiAutofillBox: React.FC<AiAutofillBoxProps> = ({
             rows={3}
             placeholder={
               entityType === 'empresa'
-                ? 'Pega aquí la firma de un correo, aviso legal de la web, datos de factura o Ctrl+V para pegar una imagen...'
-                : 'Pega aquí la firma de un email, perfil de LinkedIn o Ctrl+V para pegar la foto de una tarjeta...'
+                ? 'Dicta por voz o pega aquí la firma de un correo, aviso legal de la web, datos de factura o Ctrl+V para pegar una imagen...'
+                : entityType === 'contacto'
+                ? 'Dicta por voz o pega aquí la firma de un email, perfil de LinkedIn o Ctrl+V para pegar la foto de una tarjeta...'
+                : 'Dicta por voz o describe la interacción (ej: "Llamada con Laura de Finsa para revisar tarifas, pendiente enviar oferta el viernes")...'
             }
             className="w-full px-3 py-2 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400 resize-y text-slate-800 placeholder:text-slate-400"
           />
+
+          {speech.isListening && (
+            <div className="flex items-center gap-2 px-2.5 py-1.5 bg-rose-50 border border-rose-200 rounded-lg text-[11px] text-rose-700">
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0" />
+              <span className="font-semibold shrink-0">Escuchando...</span>
+              {speech.interimText && <span className="italic text-rose-600 truncate">{speech.interimText}</span>}
+            </div>
+          )}
 
           {imageBase64 && (
             <div className="flex items-center gap-2.5 p-2 bg-indigo-50/70 border border-indigo-200 rounded-lg">
@@ -222,6 +247,29 @@ export const AiAutofillBox: React.FC<AiAutofillBoxProps> = ({
                 <ImageIcon className="w-3.5 h-3.5" />
                 {imageBase64 ? 'Cambiar imagen' : 'Subir tarjeta / imagen'}
               </button>
+              {speech.isSupported && (
+                <button
+                  type="button"
+                  onClick={speech.toggle}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                    speech.isListening
+                      ? 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                  }`}
+                >
+                  {speech.isListening ? (
+                    <>
+                      <Square className="w-3 h-3 fill-current" />
+                      Detener voz
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="w-3.5 h-3.5" />
+                      Dictar por voz
+                    </>
+                  )}
+                </button>
+              )}
               {(rawText || imageBase64) && (
                 <button
                   type="button"

@@ -8,7 +8,7 @@ import {
   Building2, Users, MessageSquare, Settings, Search, Calendar, AlertTriangle, AlertCircle,
   LogOut, Plus, Upload, Download, RefreshCw, CheckCircle2, ChevronRight, X, Sparkles, Filter,
   LayoutGrid, List, Clock, CheckSquare, FileText, Check, ExternalLink, Paperclip, MapPin, Trash2, Tag,
-  Smartphone, ShieldCheck, ShieldAlert, Eye, EyeOff
+  Smartphone, ShieldCheck, ShieldAlert, Eye, EyeOff, Mic
 } from 'lucide-react';
 
 // Firebase core
@@ -43,6 +43,8 @@ import { ImportAgendaModal, ImportAgendaResult } from './components/modals/Impor
 import { DataQualityPanel } from './components/DataQualityPanel';
 import { DuplicateSuppliersPanel } from './components/DuplicateSuppliersPanel';
 import { findDuplicateEmpresa } from './utils/companyDuplicates';
+import { VoiceQuickCreateModal } from './components/modals/VoiceQuickCreateModal';
+import type { VoiceQuickCreateResult } from './services/aiExtractService';
 import { isContactLeftByCompanyChange } from './utils/companyLinks';
 import { Pagination } from './components/Pagination';
 import { PendingApprovalView } from './components/PendingApprovalView';
@@ -335,6 +337,7 @@ export default function App() {
     requestGuardedAction(() => {
       setSelectedInterId(null);
       setIsCreatingInteraccion(false);
+      setCreatingInteraccionInitial(null);
       popModalHistory();
     });
   };
@@ -345,6 +348,8 @@ export default function App() {
   const [isCreatingContacto, setIsCreatingContacto] = useState(false);
   const [creatingContactoInitial, setCreatingContactoInitial] = useState<Contacto | null>(null);
   const [isCreatingInteraccion, setIsCreatingInteraccion] = useState(false);
+  const [creatingInteraccionInitial, setCreatingInteraccionInitial] = useState<Interaccion | null>(null);
+  const [showVoiceQuickModal, setShowVoiceQuickModal] = useState(false);
   const [showAddRelacionModal, setShowAddRelacionModal] = useState(false);
 
   const [mainUnspscSearch, setMainUnspscSearch] = useState('');
@@ -1991,6 +1996,7 @@ export default function App() {
         setModalHistory(prev => [...prev, { type: 'empresa', id: selectedEmpId }]);
       }
       setIsCreatingInteraccion(true);
+      setCreatingInteraccionInitial(null);
       setSelectedInterId(null);
       setSelectedContactoId(null);
       setSelectedEmpId(null);
@@ -2000,6 +2006,7 @@ export default function App() {
   const handleCreateInteraccion = async (interData: Omit<Interaccion, 'id'>) => {
     const newId = await saveDocument('interacciones', interData);
     setIsCreatingInteraccion(false);
+    setCreatingInteraccionInitial(null);
     if (!isSavingBeforeExitRef.current) {
       if (modalHistory.length > 0) {
         popModalHistory();
@@ -3333,6 +3340,15 @@ export default function App() {
             <Plus className="w-5 h-5" />
           </button>
 
+          {/* Quick Voice Create button */}
+          <button
+            onClick={() => setShowVoiceQuickModal(true)}
+            className="w-9 h-9 mt-0.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white flex items-center justify-center shadow-md transition-all cursor-pointer hover:scale-105 shrink-0"
+            title="Alta rápida por voz con Gemini (Empresa, Contacto o Interacción)"
+          >
+            <Mic className="w-4 h-4" />
+          </button>
+
           <div className="w-8 h-px bg-slate-800/80 my-1" />
 
           {/* Primary Nav Icons */}
@@ -3651,6 +3667,15 @@ export default function App() {
               <kbd className="text-[10px] font-mono bg-white text-slate-400 px-1.5 py-0.5 rounded border border-slate-200 shadow-2xs">Ctrl K</kbd>
             </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowVoiceQuickModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold shadow-xs transition-all cursor-pointer shrink-0"
+              title="Dictar por voz para crear Empresa, Contacto o Interacción con Gemini"
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Alta por voz</span>
+            </button>
           </div>
 
           {/* Current view indicator & user */}
@@ -4972,7 +4997,11 @@ export default function App() {
             ? (creatingContactoInitial || { id: '', nombre: '', empresaId: '', cargo: '', reportaA: null, telefono: '', telefonosAdicionales: [], email: '', emailsAdicionales: [], linkedin: '', foto: '', notas: '', estado: 'activo', motivoInactivo: '', empresaDestinoId: '', empresaDestinoNombre: '', empresaConocido: [], empresasAnteriores: [], empresasAnterioresIds: [], intereses: [], relacionesPersonales: [], empresaIds: [], fecha_creacion: '' })
             : (contactos.find(c => c.id === selectedContId) || null)
         }
-        selectedInteraccion={interacciones.find(i => i.id === selectedInterId) || null}
+        selectedInteraccion={
+          isCreatingInteraccion
+            ? creatingInteraccionInitial
+            : (interacciones.find(i => i.id === selectedInterId) || null)
+        }
         onCloseEmpresa={handleCloseEmpresa}
         onCloseContacto={handleCloseContacto}
         onCloseInteraccion={handleCloseInteraccion}
@@ -5017,6 +5046,151 @@ export default function App() {
         onGeneratePDF={handleGenerateReportPDF}
         onGenerateContactoPDF={handleGenerateContactReportPDF}
         scores={scores}
+      />
+
+      <VoiceQuickCreateModal
+        isOpen={showVoiceQuickModal}
+        onClose={() => setShowVoiceQuickModal(false)}
+        existingEmpresaTags={availableEmpresaTags.map((t) => t.name)}
+        existingContactoTags={availableContactoTags.map((t) => t.name)}
+        existingInteraccionTags={availableInteraccionTags.map((t) => t.name)}
+        onResult={(result: VoiceQuickCreateResult) => {
+          setShowVoiceQuickModal(false);
+          if (result.entityType === 'empresa' && result.empresa) {
+            const d = result.empresa;
+            const validTipo: EmpresaTipo =
+              d.tipo && ['fabricante', 'distribuidor', 'servicios', 'otros'].includes(d.tipo.toLowerCase())
+                ? (d.tipo.toLowerCase() as EmpresaTipo)
+                : 'fabricante';
+            setCreatingEmpresaInitial({
+              id: '',
+              nombre: d.nombre || '',
+              tipo: validTipo,
+              estado: 'prospecto',
+              nit: d.nit || '',
+              formaJuridica: d.formaJuridica || '',
+              direccion: d.direccion || '',
+              cp: d.cp || '',
+              ciudad: d.ciudad || '',
+              provincia: d.provincia || '',
+              pais: d.pais || 'España',
+              telefono: d.telefono || '',
+              email: d.email || '',
+              web: d.web || '',
+              cnae: d.cnae || '',
+              iban: d.iban || '',
+              plazoPago: d.plazoPago || '',
+              grupo: '',
+              notas: '',
+              tags: Array.isArray(d.suggestedTags) ? d.suggestedTags : [],
+              esTambien: [],
+              unspscCodes: [],
+              fecha_creacion: '',
+            });
+            setSelectedEmpId(null);
+            setIsCreatingEmpresa(true);
+            setExportNotice({ message: '🎙️ Borrador de empresa rellenado con IA. Revisa y guarda.' });
+          } else if (result.entityType === 'contacto' && result.contacto) {
+            const d = result.contacto;
+            const empQuery = (d.empresaNombre || '').trim().toLowerCase();
+            const matchedEmp = empQuery
+              ? empresas.find(
+                  (e) =>
+                    e.nombre.toLowerCase().includes(empQuery) ||
+                    empQuery.includes(e.nombre.toLowerCase())
+                )
+              : undefined;
+            setCreatingContactoInitial({
+              id: '',
+              nombre: d.nombre || '',
+              empresaId: matchedEmp?.id || '',
+              cargo: d.cargo || '',
+              reportaA: null,
+              telefono: d.telefono || '',
+              telefonosAdicionales: [],
+              email: d.email || '',
+              emailsAdicionales: [],
+              linkedin: d.linkedin || '',
+              foto: '',
+              notas: d.notas || '',
+              estado: 'activo',
+              motivoInactivo: '',
+              empresaDestinoId: '',
+              empresaDestinoNombre: '',
+              empresaConocido: [],
+              empresasAnteriores: [],
+              empresasAnterioresIds: [],
+              intereses: [],
+              relacionesPersonales: [],
+              empresaIds: matchedEmp?.id ? [matchedEmp.id] : [],
+              tags: Array.isArray(d.suggestedTags) ? d.suggestedTags : [],
+              fecha_creacion: '',
+            });
+            setSelectedContactoId(null);
+            setIsCreatingContacto(true);
+            setExportNotice({
+              message: matchedEmp
+                ? `🎙️ Borrador de contacto vinculado a "${matchedEmp.nombre}". Revisa y guarda.`
+                : '🎙️ Borrador de contacto rellenado con IA. Revisa y guarda.',
+            });
+          } else if (result.entityType === 'interaccion' && result.interaccion) {
+            const d = result.interaccion;
+            const cQuery = (d.contactoNombre || '').trim().toLowerCase();
+            const eQuery = (d.empresaNombre || '').trim().toLowerCase();
+            const matchedEmp = eQuery
+              ? empresas.find(
+                  (e) =>
+                    e.nombre.toLowerCase().includes(eQuery) ||
+                    eQuery.includes(e.nombre.toLowerCase())
+                )
+              : undefined;
+            const matchedContacto =
+              contactos.find((c) => {
+                const nameMatch =
+                  cQuery &&
+                  (c.nombre.toLowerCase().includes(cQuery) ||
+                    cQuery.includes(c.nombre.toLowerCase()));
+                if (matchedEmp) {
+                  return (
+                    nameMatch &&
+                    (c.empresaId === matchedEmp.id || (c.empresaIds || []).includes(matchedEmp.id))
+                  );
+                }
+                return nameMatch;
+              }) || (matchedEmp ? contactos.find((c) => c.empresaId === matchedEmp.id) : undefined);
+
+            const today = new Date().toISOString().slice(0, 10);
+            setCreatingInteraccionInitial({
+              id: '',
+              asunto: d.asunto || '',
+              tipo:
+                d.tipo && ['reunion', 'llamada', 'email', 'feria'].includes(d.tipo)
+                  ? d.tipo
+                  : 'reunion',
+              fecha: d.fecha || today,
+              estado: d.estado === 'completada' ? 'completada' : 'pendiente',
+              fechaLimite: d.fechaLimite || '',
+              lugar: d.lugar || '',
+              contactoIds: matchedContacto ? [matchedContacto.id] : [],
+              pasos: Array.isArray(d.pasos)
+                ? d.pasos
+                    .filter((p) => p?.texto?.trim())
+                    .map((p) => ({
+                      texto: p.texto.trim(),
+                      fecha: p.fecha || d.fecha || today,
+                      completado: Boolean(p.completado),
+                    }))
+                : [],
+              tags: Array.isArray(d.suggestedTags) ? d.suggestedTags : [],
+              descripcion: d.descripcion || '',
+              resolucion: d.resolucion || '',
+              fecha_creacion: '',
+            });
+            setSelectedInterId(null);
+            setIsCreatingInteraccion(true);
+            setExportNotice({ message: '🎙️ Borrador de interacción rellenado con IA. Revisa y guarda.' });
+          }
+        }}
       />
 
       {/* Calendar Modal Overlay */}
